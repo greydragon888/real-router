@@ -626,6 +626,7 @@ describe("a navigation that leaves the document is redirected to the router's UR
     router.navigateToNotFound("/missing");
 
     const writes = pluginWrites(mock);
+    const traverse = vi.spyOn(mock, "traverseTo");
 
     mock.navigate(`${ORIGIN}${kase.href}`);
     mock.download(`${ORIGIN}/file.pdf`);
@@ -633,6 +634,8 @@ describe("a navigation that leaves the document is redirected to the router's UR
 
     expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
     expect(writes).toStrictEqual([]);
+    // The browser has not left the entry: there is nowhere to go back to.
+    expect(traverse).not.toHaveBeenCalled();
     expect(mock.currentUrl).toBe(`${ORIGIN}/home`);
   });
 

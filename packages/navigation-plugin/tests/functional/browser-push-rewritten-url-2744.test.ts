@@ -13,6 +13,7 @@ import type {
   Route,
   Options,
   Router,
+  RouterError,
 } from "@real-router/core";
 
 const paths = (mock: MockNavigation): string[] =>
@@ -311,43 +312,59 @@ describe("a navigation the browser makes to an alias of the route the router sho
     expect(started.getState()?.context.url?.hash).toBe("part");
   });
 
-  it("a navigation the browser starts before the plugin publishes the fragment is not refused as the same state", async () => {
-    const [kase] = CASES;
-    const mock = new MockNavigation("http://localhost/home");
-    const errors: unknown[] = [];
-    let published: unknown = "not read";
-    let thrown: unknown;
+  it.each([
+    {
+      name: "is not refused as the same state",
+      path: "/old#part",
+      hash: "part",
+      refused: [],
+    },
+    {
+      name: "is refused as the same state when it brings none",
+      path: "/old",
+      hash: "",
+      refused: ["SAME_STATES"],
+    },
+  ])(
+    "a navigation the browser starts before the plugin publishes the fragment $name",
+    async ({ path, hash, refused }) => {
+      const [kase] = CASES;
+      const mock = new MockNavigation("http://localhost/home");
+      const errors: unknown[] = [];
+      let published: unknown = "not read";
+      let thrown: unknown;
 
-    mock.disablePrecommit();
-    router = createRouter(kase.routes, { defaultRoute: "home" });
-    router.usePlugin(
-      () => ({
-        onTransitionError: (_toState, _fromState, error) => {
-          errors.push(error);
-        },
-        onTransitionSuccess: (toState) => {
-          if (toState.name === "users.list") {
-            published = toState.context.url;
+      mock.disablePrecommit();
+      router = createRouter(kase.routes, { defaultRoute: "home" });
+      router.usePlugin(
+        () => ({
+          onTransitionError: (_toState, _fromState, error) => {
+            errors.push((error as RouterError).code);
+          },
+          onTransitionSuccess: (toState) => {
+            if (toState.name === "users.list" && published === "not read") {
+              published = toState.context.url;
 
-            try {
-              mock.navigate("http://localhost/old#part");
-            } catch (error) {
-              thrown = error;
+              try {
+                mock.navigate(`http://localhost${path}`);
+              } catch (error) {
+                thrown = error;
+              }
             }
-          }
-        },
-      }),
-      navigationPluginFactory({}, createMockNavigationBrowser(mock)),
-    );
-    await router.start();
-    await router.navigate("users.list");
-    await settle();
+          },
+        }),
+        navigationPluginFactory({}, createMockNavigationBrowser(mock)),
+      );
+      await router.start();
+      await router.navigate("users.list");
+      await settle();
 
-    expect(published).toBeUndefined();
-    expect(thrown).toBeUndefined();
-    expect(errors).toStrictEqual([]);
-    expect(router.getState()?.context.url?.hash).toBe("part");
-  });
+      expect(published).toBeUndefined();
+      expect(thrown).toBeUndefined();
+      expect(errors).toStrictEqual(refused);
+      expect(router.getState()?.context.url?.hash).toBe(hash);
+    },
+  );
 
   it("control: a link to another route with a fragment is not a fragment-only navigation", async () => {
     const [kase] = CASES;

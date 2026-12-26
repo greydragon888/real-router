@@ -453,36 +453,48 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         ▼
   navigate event → handleNavigateEvent(event)
         │
-        ├── event.canIntercept === false? → return (cross-origin, traverse to another document)
+        ├── event.defaultPrevented, or router.isActive() === false? → return
         │
-        ├── router.isActive() === false? → return
+        ├── event.canIntercept === false? → leave() (cross-origin, traverse to another document)
         │
-        ├── event.info === PLUGIN_SYNC_INFO?
+        ├── event.info === PLUGIN_SYNC_INFO, or event.destination.key is that of
+        │   the entry held() started from (originOf())?
         │     YES: forget the last navigation taken;
-        │          event.intercept(NOOP_INTERCEPT) — no router call
-        │          (plugin-initiated event; identity-based check, timing-independent)
+        │          intercept(event, NOOP_INTERCEPT) — no router call
+        │          (the first is a plugin-initiated event: an identity-based check,
+        │          timing-independent; in the second the user goes back to the page
+        │          the router shows, as the plugin would)
         │
-        ├── downloadRequest set?
-        │     YES: return — the browser downloads, the document stays
-        │          (the last navigation taken aborted by it → on the next task,
-        │           returnToOrigin() with the entry that navigation started from)
-        │
-        ├── formData set, or navigationType === "reload"?
-        │     YES: return — the browser submits or reloads
+        ├── downloadRequest or formData set, or navigationType === "reload"?
+        │     YES: leave() — the browser downloads, submits or reloads
         │
         ├── Parse destination URL → path; reading = api.readPath(path);
         │     matchedState = reading.state, unless that is the not-found page
         │
         ├── !matchedState && !reading.refused && !event.destination.sameDocument?
-        │     YES: return — the browser loads the page
+        │     YES: leave() — the browser loads the page
         │
-        ├── record = take(): { signal, from, fromId, fromUrl, state: router.getState() }
-        │     from / fromId / fromUrl: the key, id and URL of the entry the router stands on —
-        │     browser.currentEntry's (the event fires before the commit), or the
-        │     last record's while the router is still in that record's state:
-        │     that navigation was cancelled or is running, and the browser
-        │     committed its entry
-        │     record becomes the last navigation taken
+        ├── record = take(): { signal, from, fromUrl, state: router.getState(), waits: false }
+        │     from / fromUrl: the key and the URL of the entry the router stands on —
+        │     browser.currentEntry's (the event fires before the commit), or
+        │     those of held(): that navigation was cancelled or is running, and
+        │     the browser committed its entry
+        │
+        ├── hashChange = bringsFragment():
+        │     at the router's own path and query (isOfPage()) — another fragment
+        │     than that of record.fromUrl, unless history.pushState() or
+        │     replaceState() writes it (writesHistory()); event.hashChange, when
+        │     the browser names no current entry;
+        │     at an alias of the route — a fragment the router has not published
+        │
+        ├── the last navigation taken = record
+        │     none, at the router's own path and query without another fragment:
+        │     the router holds nothing there
+        │
+        ├── follow(event, record, held()): the signal aborts while the handler has
+        │     not finished? → goBack(record)
+        │     A later listener of the event cancelled it → held() is the last
+        │     navigation taken again, and goBack() goes for that one
         │
         ├── meta = { navigationType, userInitiated, info, direction, sourceElement }
         │     read off the event (direction needs the entry before the commit);
@@ -493,7 +505,7 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │     call core refuses without starting a transition drops it.
         │     Written to toState.context.navigation in onTransitionStart
         │
-        └── event.intercept({
+        └── intercept(event, {
         │           precommitHandler — redirectBeforeCommit(): only for a navigation that
         │             leaves the document (!destination.sameDocument) to a URL the router
         │             rewrites, while the router has a state: redirect() to buildEntryUrl(matchedState.path,
@@ -504,13 +516,18 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │             "manual", read at the event; writesHistoryOnly(), a push or a
         │             replace in the document with no hashChange and no sourceElement,
         │             at the path and the query of the entry it leaves
+        │           focusReset: "manual" — added by intercept(), for the plugin's own
+        │             events too; left out when the browser would move the focus by
+        │             itself (movesFocus()), or when the call that starts this
+        │             navigation has ended such a one before its reset (RESET_SKIPPED)
         │           handler: () => withRecovery(() => matchedState
         │             ? reading.navigate({ ...transitionOptions, hash, signal: event.signal })
         │             : reading.navigate())
         │         })
-        │         (+ force, hashChange when the fragment differs from the one the router
-        │          publishes on the route it shows: event.hashChange, or an alias)
-        │         withRecovery: resolved / SAME_STATES → the router stands on the
+        │         (+ force and hashChange, when hashChange above)
+        │         withRecovery: rejected, signal aborted → nothing: what has ended
+        │                                     the navigation decides
+        │                       resolved / SAME_STATES → the router stands on the
         │                                     destination: its own record is dropped,
         │                                     a newer one taken since stays; a write
         │                                     after the transition aborted the navigation
@@ -529,8 +546,6 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │                                     rethrow (the intercept is pending meanwhile);
         │                                     a router that refused the watch → nothing,
         │                                     the record stays
-        │                       SAME_STATES of a navigation a newer one aborted
-        │                                     → nothing, the record stays
         │                       other RouterError, or any other error
         │                                     → returnToOrigin(), rethrow
         │         An address with no route's state takes no options, so no signal:
@@ -541,6 +556,31 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │         navigation aborted before the handler ran gets no event.scroll()
         │         (no silent navigateToDefault)
 
+held(): the last navigation taken, unless the router has committed another since
+
+goBack(record): on the next task, returnToOrigin(record), if it is still the
+        last navigation taken — nothing newer has come: window.stop(), a
+        download, a navigation a listener cancelled — and its handler does not
+        wait for the router's own navigation (waits), whose end decides
+
+leave(event): the browser performs this navigation itself
+  │
+  ├── held() answers nothing, or its handler waits for the router's own
+  │   navigation? → return
+  │
+  ├── this navigation takes the place of the held one: the last navigation
+  │   taken is held() with this event's signal, and follow() watches it
+  │
+  ├── a download?
+  │     YES: goBack() — with no entry to go back to the return is a write,
+  │          which would cancel the download within its event
+  │
+  └── a push, and originOf() finds the entry to go back to?
+        YES: returnToOrigin(record), within the event: the traversal ends no
+             load there, where a write would. After a link or a form
+             (event.sourceElement) goBack() as well: WebKit gives the first
+             return up for the load, and takes the second
+
 returnToOrigin(record)
   │   The browser stands on the refused destination: the Navigation API
   │   commits before the handler runs and does not undo a rejected one.
@@ -548,17 +588,16 @@ returnToOrigin(record)
   ├── router.getState() !== record.state?
   │     YES: return — a navigation committed since owns the URL
   │
-  ├── record.fromId known, and browser.currentEntry is that entry, at record.fromUrl?
-  │     YES: return — the browser never left it: a redirected navigation a
-  │          download cancelled before its commit
-  │
-  ├── record.from in browser.entries() and not the current entry?
+  ├── originOf(): record.from in browser.entries(), at record.fromUrl?
   │     YES: browser.traverseTo(record.from) — the return moves no entry;
   │          a refused push leaves its own entry ahead of the origin.
+  │          Already the current entry → nothing: a redirected navigation a
+  │          download cancelled before its commit never left it.
   │          The traversal carries PLUGIN_SYNC_INFO → NOOP_INTERCEPT.
   │          traverseTo throws → logged, then the branch below
   │
-  └── otherwise (a replace kept origin's key, or no origin is known):
+  └── otherwise (a replace kept origin's key or took its entry, a push removed
+      it, or no origin is known):
         syncUrlToRouterState() — browser.navigate(router's URL, { history: "replace" }),
         the URL built by buildEntryUrl from state.path, as onTransitionSuccess builds it;
         an entry whose URL already is the router's (isSameHref) is left alone;
@@ -570,7 +609,9 @@ returnToOrigin(record)
 
 ### Overlapping Navigations
 
-The Navigation API keeps one ongoing navigation: a navigation that starts while another is in flight aborts it, whose `event.signal` aborts the router's transition (`TRANSITION_CANCELLED`). No deferred event queue is needed, unlike browser-plugin's popstate handling. The browser has committed the aborted navigation's entry, which the router never reached — unless a redirect held it before the commit, and the abort came first — so the next navigation inherits the aborted one's origin while the router is still in the state it took that navigation in. Chromium runs microtasks between the abort and the next `navigate` event — the aborted navigation's handler has finished by then — so the rule asks the router's state, not whether that handler is done.
+The Navigation API keeps one ongoing navigation: a navigation that starts while another is in flight aborts it, whose `event.signal` aborts the router's transition (`TRANSITION_CANCELLED`). No deferred event queue is needed, unlike browser-plugin's popstate handling. The browser has committed the aborted navigation's entry, which the router never reached — unless a redirect held it before the commit, and the abort came first — so the next navigation inherits the aborted one's origin while the router is still in the state it took that navigation in.
+
+What has ended a navigation decides about its URL, and its own handler does not. When the user starts the next navigation, the browser runs the microtasks between the abort and the `navigate` event, and the handler of the aborted one finishes in them: a return from there would end a navigation the plugin has not heard of. So the event of the next one decides — the router takes it and inherits the origin, or `leave()` asks the browser back — and with no event by the next task, the abort does. The rule asks the router's state, not whether the aborted navigation's handler is done. A Back or a Forward to the entry the router stands on is the return itself, made by the user. A navigation of the router's own that has cancelled the browser's comes before all of these: its write goes to the entry the browser stands on, so nothing takes the browser back until it has ended.
 
 ## URL Utilities
 
@@ -648,7 +689,7 @@ Navigation metadata is delivered to `state.context.navigation` via the claim-bas
 ```
 Navigate event fires (browser-initiated)
   → meta = { navigationType, userInitiated, info, direction, sourceElement }  ← from event fields
-  → event.intercept({ handler: async () => { stage(meta, () => api.navigateToState(...)) } })
+  → intercept(event, { handler: async () => { stage(meta, () => reading.navigate(...)) } })
       → onTransitionStart(toState) → takes the record → claim.write(toState, meta)
       (core announces the transition within the call)
   → guards run → toState.context.navigation available
@@ -751,12 +792,12 @@ writes.run(options.state, (state) => {
 
 // navigate-handler.ts (createNavigateHandler)
 if (event.info === PLUGIN_SYNC_INFO) {
-  event.intercept({ handler: async () => {} });
+  intercept(event, NOOP_INTERCEPT);
   return;
 }
 ```
 
-The bare `return` is not enough — per Navigation API spec, a same-origin `canIntercept` event left un-intercepted triggers Chromium's cross-document fallback (full reload). The noop intercept cancels that fallback without running router logic.
+The bare `return` is not enough — per Navigation API spec, a same-origin `canIntercept` event left un-intercepted triggers Chromium's cross-document fallback (full reload). The noop intercept cancels that fallback without running router logic. Its `scroll: "manual"` keeps the browser from scrolling the page after the write, and the `focusReset: "manual"` that `intercept()` adds keeps it from resetting the focus: the History API does neither.
 
 **Why identity, not a flag**: Chromium fires `navigate` events synchronously inside `nav.navigate(...)`, but Safari 26.2 WKWebView delivers them on a subsequent task. A flag raised around the call is lowered by then, so the handler would take the plugin's own write for a user navigation and re-issue it — a render-loop in Tauri releases on macOS 26.2. `event.info` travels with the event, so detection is timing-independent.
 

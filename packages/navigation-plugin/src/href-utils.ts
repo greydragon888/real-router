@@ -28,8 +28,9 @@ export function buildEntryUrl(
  * Production callers: the same-URL guard in
  * `NavigationPlugin.onTransitionSuccess` (#580), and the navigate handler,
  * which redirects a navigation the router rewrites before its commit, leaves
- * alone an entry already at the router's URL (#2751), and compares a write
- * with the entry it leaves, both without the fragment (#3036).
+ * alone an entry already at the router's URL (#2751), and compares, without
+ * the fragment, a write with the entry it leaves (#3036) and a URL with the
+ * page the router shows (#2744, #3354).
  *
  * Why component-wise (not raw `.href` equality):
  *

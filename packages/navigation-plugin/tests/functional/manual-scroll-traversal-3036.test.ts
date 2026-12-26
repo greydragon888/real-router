@@ -335,6 +335,30 @@ describe('a traversal in a document whose history.scrollRestoration is "manual" 
 });
 
 /**
+ * A traversal no listener intercepts is the browser's own, and there the mode
+ * decides in every engine (measured on Chromium 159, Firefox 159 and WebKit
+ * 27.2).
+ */
+describe("MockNavigation scrolls a traversal no listener intercepts by the mode of the page (#3354)", () => {
+  afterEach(cleanUp);
+
+  it.each([
+    { mode: "auto", scrolls: [`${ORIGIN}/home`] },
+    { mode: "manual", scrolls: [] },
+  ] as const)("$mode", async ({ mode, scrolls }) => {
+    const mock = new MockNavigation(`${ORIGIN}/home`);
+
+    mock.historyPushState(`${ORIGIN}/about`);
+    history.scrollRestoration = mode;
+
+    await expect(scrollsOf(mock, () => mock.back())).resolves.toStrictEqual(
+      scrolls,
+    );
+    expect(mock.currentUrl).toBe(`${ORIGIN}/home`);
+  });
+});
+
+/**
  * `"manual"` covers traversals only, as under the History API: a push or a
  * replace keeps the browser's scroll to the top or to the fragment.
  */

@@ -801,7 +801,7 @@ const RESULTS = new Map<string, string>([
     TYPED_VALUE,
   ],
   [
-    "packages/navigation-plugin/src/navigate-handler.ts › returnToOrigin › call:NavigationBrowser.entries",
+    "packages/navigation-plugin/src/navigate-handler.ts › originOf › call:NavigationBrowser.entries",
     TYPED_VALUE,
   ],
   [

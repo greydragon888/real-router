@@ -15,7 +15,7 @@ import type { Router } from "@real-router/core";
  * entry where it was and the browser on the entry the navigation started from.
  * A refused push adds its own entry, ahead of that one, and nothing else. One
  * a newer router navigation cancels leaves what that navigation's end decides,
- * whenever it ends (#2802).
+ * whenever it ends (#2802); one the browser ends, what has ended it (#3354).
  */
 
 /** How a newer navigation that cancels the browser's one ends. */
@@ -52,6 +52,16 @@ const arbArc: fc.Arbitrary<Arc> = fc.oneof(
     name: fc.constantFrom(...NAMES),
   }),
 );
+
+/** Every arc from the entry at `index`: a push anywhere, a traversal elsewhere. */
+function arcsFrom({ entries, index }: Place): readonly Arc[] {
+  return [
+    ...NAMES.map((name): Arc => ({ type: "push", name })),
+    ...entries.flatMap((_entry, to): Arc[] =>
+      to === index ? [] : [{ type: "traverse", to }],
+    ),
+  ];
+}
 
 /** The route the arc leads to. */
 function targetOf(arc: Arc, urls: readonly string[]): string | undefined {
@@ -182,6 +192,45 @@ function refuseOnce(
   }
 }
 
+/** What ends a navigation of the browser that a guard holds. */
+const NEWER = [
+  "one the router allows",
+  "one it refuses",
+  "a file of the server",
+  "a stop",
+] as const;
+
+interface HistoryEntry {
+  readonly url: string;
+}
+
+interface Place {
+  readonly entries: readonly HistoryEntry[];
+  readonly index: number;
+}
+
+/** Where the history stands once the browser has performed the arc. */
+function follow(arc: Arc, { entries, index }: Place): Place {
+  if (arc.type === "traverse") {
+    return { entries, index: arc.to % entries.length };
+  }
+
+  const url = ORIGIN + PATHS[arc.name];
+
+  // A navigation to the URL of the entry replaces it.
+  return entries[index].url === url
+    ? { entries, index }
+    : { entries: [...entries.slice(0, index + 1), { url }], index: index + 1 };
+}
+
+/** The page of `origin` again, after navigations that have led to `place`. */
+function returned(origin: HistoryEntry, { entries, index }: Place): Place {
+  // A push has dropped the entry of the page: the current one becomes it.
+  return entries.includes(origin)
+    ? { entries, index: entries.indexOf(origin) }
+    : { entries: entries.with(index, origin), index };
+}
+
 const paramsOf = (name: string): Record<string, string> =>
   name === "users.view" ? { id: "1" } : {};
 
@@ -309,6 +358,118 @@ describe("refused browser navigation — navigation-plugin (#2740)", () => {
           expect(mockNav.currentEntry?.index).toBe(originIndex);
           expect(router.getState()?.name).toBe(origin);
         }
+      } finally {
+        router.stop();
+      }
+    },
+  );
+
+  test.prop(
+    [
+      fc.array(fc.constantFrom(...NAMES), { minLength: 1, maxLength: 5 }),
+      fc.nat({ max: 5 }),
+      fc.nat(),
+      fc.constantFrom(...NEWER),
+      fc.nat(),
+      fc.boolean(),
+    ],
+    { numRuns: NUM_RUNS.fast },
+  )(
+    "one the browser ends while a guard holds it leaves what has ended it, whoever starts that (#3354)",
+    async (journey, back, pickHeld, newer, pickNewer, byUser) => {
+      const mock = new MockNavigation("http://localhost/");
+      const router = createRouter(ROUTES, { defaultRoute: "home" });
+      const refusals: string[] = [];
+
+      router.usePlugin(navigationPluginOver(mock), () => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          refusals.push((error as RouterError).code);
+        },
+      }));
+      await router.start("/");
+
+      try {
+        await walk(router, mock, journey, back);
+
+        const origin = router.getState()?.name ?? "";
+        const before: Place = {
+          entries: mock.entries().map(({ url }) => ({ url })),
+          index: mock.currentEntry?.index ?? -1,
+        };
+        const urls = before.entries.map(({ url }) => url);
+        const leaving = arcsFrom(before).filter(
+          (candidate) => targetOf(candidate, urls) !== origin,
+        );
+        const held = leaving[pickHeld % leaving.length];
+        const between = follow(held, before);
+        const arcs = arcsFrom(between);
+        const arc = arcs[pickNewer % arcs.length];
+        const opens =
+          newer === "one the router allows" || newer === "one it refuses";
+        const after = opens ? follow(arc, between) : between;
+        const target = routeOf(after.entries[after.index].url) ?? "";
+
+        refusals.length = 0;
+
+        let asked = 0;
+
+        getLifecycleApi(router).addDeactivateGuard(origin, () => () => {
+          asked += 1;
+
+          return asked === 1
+            ? new Promise<boolean>(() => {})
+            : newer === "one the router allows";
+        });
+        mock.deferTraversals();
+        mock.loadNothing();
+
+        const make = (): void => {
+          if (newer === "a stop") {
+            mock.stop();
+          } else if (newer === "a file of the server") {
+            mock.navigate(`${ORIGIN}/files/report`);
+          } else if (arc.type === "push") {
+            mock.navigate(ORIGIN + PATHS[arc.name]);
+          } else {
+            mock.go(after.index - between.index);
+          }
+        };
+
+        perform(mock, held);
+        await settle();
+
+        // The browser starts every traversal as it starts the user's.
+        if (byUser || (opens && arc.type === "traverse")) {
+          await mock.byUser(make);
+        } else {
+          make();
+        }
+
+        await settle();
+
+        // A page the router shows already is left by no guard.
+        const allowed =
+          newer === "one the router allows" ||
+          (newer === "one it refuses" && target === origin);
+        const stood = before.entries[before.index];
+        const place = allowed ? after : returned(stood, after);
+        // A return to the entry it stands on asks the router for nothing.
+        const refusal =
+          target === origin
+            ? after.entries[after.index] !== stood && errorCodes.SAME_STATES
+            : newer === "one it refuses" && errorCodes.CANNOT_DEACTIVATE;
+
+        expect({
+          urls: mock.entries().map(({ url }) => url),
+          index: mock.currentEntry?.index,
+          route: router.getState()?.name,
+          refusals,
+        }).toStrictEqual({
+          urls: place.entries.map(({ url }) => url),
+          index: place.index,
+          route: allowed ? target : origin,
+          refusals: refusal ? [refusal] : [],
+        });
       } finally {
         router.stop();
       }
