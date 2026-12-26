@@ -143,7 +143,7 @@ pnpm test:e2e     # Playwright — 18 acceptance scenarios
 
 ## Selective hydration — empirical proof of React 19's flagship feature
 
-React 19 is one of the few stable frameworks that ships **out-of-order Suspense placeholders** + **selective hydration**: faster Suspense islands hydrate independently as their data lands, slower ones continue showing fallbacks. In this monorepo only Solid's `renderToStream` produces an equivalent wire signature; Vue 3 stable, Preact 10 (without `lazy()`), and Svelte 5 do not. Two e2e tests verify the wire signature:
+React 19 is one of the few stable frameworks that ships **out-of-order Suspense placeholders** + **selective hydration**: faster Suspense islands hydrate independently as their data lands, slower ones continue showing fallbacks. In this monorepo Solid's `renderToStream` and Preact's `renderToReadableStream` produce an equivalent wire signature; Vue 3 stable and Svelte 5 do not. Two e2e tests verify the wire signature:
 
 - **Scenario 17** — `<!--$?-->` Suspense placeholder markers appear in the streamed HTML alongside `<template id="B:0">` / `<template id="B:1">` resolved-content tags AND `<script>__rrDefer__("reviews", "...")</script>` settle calls. The fallback HTML AND the resolved sections both ship in the same response — proving React streamed the shell first, then resolved templates as their data became available.
 - **Scenario 18** — byte-offset analysis: `data-testid="reviews-section"` appears in the response BEFORE `data-testid="related-section"`, matching their resolution order (600 ms vs 1200 ms server delay). Fallback markers (`reviews-fallback`, `related-fallback`) appear earlier still — proving the shell shipped first.

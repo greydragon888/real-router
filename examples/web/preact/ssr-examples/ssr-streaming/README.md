@@ -22,20 +22,22 @@ This example demonstrates what Preact streaming SSR **actually can do**, with ho
 | `<Suspense>` + `lazy()` + dynamic import for code-split streaming | ✅ since `@6.6.x` (out-of-order via `<preact-island>` custom element) | **Used** for the specs section — see below |
 | `<Suspense>` + `use(promise)` for in-component data deferral | ✅ on Preact 11, from `preact/compat`; Preact 10 has no such hook | **`<Await>` from `@real-router/preact/ssr`**, which works on both majors: it throws the promise and keeps `.status`/`.value`/`.reason` on it (same shape React 19's internal `use()` cache uses); on Preact 11 `use(useDeferred(key))` reads the same promise. Reviews and related items are wired through `defer({ deferred: { reviews, related } })` |
 | Async function components inside `<Suspense>` (server-only render) | ⚠️ empirically: renderer treats async returns as undefined and silently skips | Not used; `<Await>` synchronously throws the deferred promise instead |
-| Selective hydration on individual islands | ⚠️ partial — out-of-order signature exists for `lazy()`; v11 promises broader story | `<preact-island>` swaps fallback → resolved on the client; deferred-data promises resolve via `__rrDefer__` settle scripts independently |
+| Selective hydration on individual islands | ⚠️ partial — a boundary whose code is still loading hydrates when the code arrives; no priorities by interaction | The client entry is a module script, so hydration starts once the whole response has arrived, the `__rrDefer__` settle scripts included |
 
 ### Out-of-order streaming with `<preact-island>` custom element
 
-When `<Suspense fallback={…}><Lazy /></Suspense>` is rendered with `renderToReadableStream`, Preact emits:
+When a `<Suspense>` boundary has to wait, for a `lazy()` component or for a promise that `<Await>` throws, `renderToReadableStream` emits:
 
-1. `<!--preact-island:-N-->` open marker + the inline fallback HTML.
-2. `<!--/preact-island:-N-->` close marker, then the rest of the page shell.
-3. Once the dynamic import resolves: a trailing `<div hidden>` with a small bootstrap `<script>` that defines a `<preact-island>` custom element, plus `<preact-island hidden data-target="-N">…resolved content…</preact-island>`.
+1. The page shell, with the fallback HTML of the boundary between two comment markers, `<!--$s:N-->` and `<!--/$s:N-->`.
+2. Right after the shell, a `<div hidden>` with a small bootstrap `<script>` that defines a `<preact-island>` custom element.
+3. For each boundary, once it resolves: `<preact-island hidden data-target="N">…resolved content…</preact-island>`. The chunks come in the order the boundaries resolve.
 4. The custom element's `connectedCallback` removes the fallback nodes between the markers and inserts the resolved children in their place — without any framework intervention.
+
+A boundary with nothing to wait for is rendered in place, without markers.
 
 This is functionally equivalent to React 19's `<!--$?-->` placeholder + `<template id="B:0">` mechanism, just with a different wire signature. **Verified end-to-end by 4 dedicated e2e tests** in `e2e/ssr-streaming.spec.ts`:
 - Resolved specs section is present in the streamed HTML.
-- Fallback presence ↔ bootstrap script presence (consistency invariant).
+- A `<preact-island>` and its bootstrap script are in the response.
 - Vite emits `ProductSpecs` as a separate client chunk under `dist/client/assets/`.
 - Post-hydration DOM contains the resolved specs.
 
@@ -43,11 +45,11 @@ This is functionally equivalent to React 19's `<!--$?-->` placeholder + `<templa
 
 `lazy(() => import("./X"))` caches the resolved module at module scope. The fallback is therefore emitted **only on the first SSR after server start**; subsequent renders see the cached module synchronously and skip the fallback entirely. This is identical to `React.lazy`'s behaviour and the reason the React streaming guide recommends `useMemo`-per-render promises for visible-on-every-request streaming.
 
-The e2e suite asserts what holds **regardless of cache state** (resolved content present, code-split chunk on disk, fallback↔bootstrap consistency) plus filesystem-level proof that code-splitting really happened. We deliberately do not assert "fallback is always present" — that would be flaky against the cache.
+The e2e suite asserts what holds **regardless of cache state** (resolved content present, code-split chunk on disk) plus filesystem-level proof that code-splitting really happened. We deliberately do not assert "fallback is always present" — that would be flaky against the cache.
 
 ### What's still beyond Preact
 
-- **True selective hydration of arbitrary Suspense boundaries** — only `lazy()` boundaries get the `<preact-island>` swap; broader story lands in v11.
+- **Prioritised hydration** — React 19 hydrates first the boundary that the user touches; Preact has no counterpart.
 - **Async function components** — silent skip in `renderToReadableStream`; do not use them in Preact streaming pipelines.
 
 ## Architecture
