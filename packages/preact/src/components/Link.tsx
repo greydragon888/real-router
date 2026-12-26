@@ -14,7 +14,7 @@ import { useIsActiveRoute } from "../hooks/useIsActiveRoute";
 import { useRouter } from "../hooks/useRouter";
 
 import type { LinkProps } from "../types";
-import type { FunctionComponent, TargetedMouseEvent } from "preact";
+import type { FunctionComponent, JSX, TargetedMouseEvent } from "preact";
 
 export const Link: FunctionComponent<LinkProps> = memo<LinkProps>(
   ({
@@ -114,13 +114,18 @@ export const Link: FunctionComponent<LinkProps> = memo<LinkProps>(
       className,
     );
 
+    // Preact 11 types an `<a>` with an `href` apart from one without, each with
+    // its own roles. A link can be either: `buildHref` returns `undefined` for a
+    // route it cannot print, and `role` comes from the app.
     return (
       <a
-        {...props}
-        target={target}
-        href={href}
-        className={finalClassName}
-        onClick={handleClick}
+        {...({
+          ...props,
+          target,
+          href,
+          className: finalClassName,
+          onClick: handleClick,
+        } as JSX.IntrinsicElements["a"])}
       >
         {children}
       </a>

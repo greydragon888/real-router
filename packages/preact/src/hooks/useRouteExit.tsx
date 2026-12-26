@@ -1,5 +1,5 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { useRouter } from "./useRouter";
 
@@ -152,7 +152,10 @@ export function useRouteExit(
     handlerRef.current = handler;
   });
 
-  useEffect(() => {
+  // A layout effect, whose cleanup runs during the unmount. Preact 11 leaves
+  // the cleanup of `useEffect` until after the next paint, and a navigation that
+  // starts before it would call the handler of a page that is gone (#2659).
+  useLayoutEffect(() => {
     // The same-route + reentrant-abort guards and the Promise passthrough
     // live in the shared listener (@real-router/sources, #1435). The ref-thunk
     // keeps the latest handler reachable from the long-lived subscription

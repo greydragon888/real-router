@@ -643,9 +643,9 @@ describe("RouterProvider — scrollSpy", () => {
 
     void act(() => {
       ioInstances.at(-1)?.trigger([buildEntry(s1, 50)]);
-      unmount();
-      vi.runAllTimers();
     });
+    unmount();
+    vi.runAllTimers();
 
     expect(navigateSpy).not.toHaveBeenCalled();
   });
@@ -1057,9 +1057,9 @@ describe("RouterProvider — scrollSpy", () => {
       // Fire the rAF shim so the trailing setTimeout is now armed, then destroy
       // (unmount) before it fires → debouncer.destroy clears the pending timeout.
       vi.advanceTimersByTime(1);
-      unmount();
-      vi.runAllTimers();
     });
+    unmount();
+    vi.runAllTimers();
 
     expect(navigateSpy).not.toHaveBeenCalled();
   });
@@ -1079,11 +1079,13 @@ describe("RouterProvider — scrollSpy", () => {
       // Arm the mutation-reconcile debounce, then destroy mid-flight.
       moInstances.at(-1)?.trigger([]);
       vi.advanceTimersByTime(50);
-      unmount();
-      vi.runAllTimers();
     });
+    unmount();
+    vi.runAllTimers();
 
     expect(activeIo?.disconnect).toHaveBeenCalled();
+    // A timer left running would observe the anchors again.
+    expect(activeIo?.observed.size).toBe(0);
   });
 
   it("clears a superseded trailing timeout across debounce batches", () => {

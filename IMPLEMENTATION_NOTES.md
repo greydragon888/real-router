@@ -7833,6 +7833,8 @@ Fix: split each navigation into two `act` blocks using manually-resolved `addAct
 - `@testing-library/preact@3.2.4` (current pin) does not yet ship a Preact 11 compatible release. Matrix-testing the adapter against Preact 11 is blocked on the testing library — the issue carries the `upstream` label for this reason.
 - Once `@testing-library/preact` ships an 11-compatible version, run the unit suite against both majors (manual matrix or pnpm-overrides per CI job) before publishing the 1.0 of the adapter.
 
+> **Updated (2026-12-26).** Both are done. `@testing-library/preact` 3.2.6 runs on Preact 11, and the unit suite runs on both majors: "The unit suite of the Preact adapter runs on both majors of its peer range".
+
 ## Replace Flag Propagation in `TransitionMeta` (#XXX)
 
 > ⚠ Refuted on 2026-12-01: `state.transition.replace` does not tell a replace
@@ -20361,3 +20363,49 @@ A hook leaves the child behind, since even a healthy answer takes 0.9 s from the
 - A hook that fails to report says nothing. Alert A1 watches CI's runs, which take the same way to the store.
 
 **The guard.** `verify-telemetry.test.mjs`, against a receiver on loopback. The request was also sent through the collector's image with the repository's config, its store swapped for a local page: two runs counted 2, and a wrong token was answered 401.
+
+## The Preact adapter drops the exit handler of a page as it unmounts (#2659, 2026-12-26)
+
+### Problem
+
+`useRouteExit` subscribed in `useEffect`. Preact 11 runs the cleanup of a `useEffect` after the next paint, so the handler of a page that has left stayed subscribed for about a frame, and a navigation that started in that frame called it again. Its refs are `null` by then: a handler that animates its own element threw, and the router refused the navigation.
+
+Measured in Chromium 159, with a handler that runs `ref.current.animate(…)` and `RouteView` inside a layout component:
+
+| The app | 10.28.0, 10.29.8 | 11.0.0, 11.3.0 | any of the four, with `useLayoutEffect` |
+| --- | --- | --- | --- |
+| awaits `navigate("b")`, then calls `navigate("c")` | lands on C, B does not hear its exit | refused, stays on B | lands on C, B hears its exit |
+| redirects to C from the `useLayoutEffect` of B | lands on C, B does not hear its exit | refused, stays on B | lands on C, B hears its exit |
+| calls `history.back()` twice, 0, 5 or 10 ms apart | goes back twice, B does not hear its exit | goes back once | goes back twice, B hears its exit |
+
+With `RouteView` directly under `RouterProvider`, the first case lands on 11.3.0 as well: that release runs the waiting cleanups before a render of its queue. The three jsdom cells of `useRouteExit.test.tsx` need the layout component for the same reason, and they navigate outside `act`, which would run the cleanup.
+
+### Solution
+
+The subscription is in `useLayoutEffect`. Its cleanup runs during the unmount on both majors.
+
+### Why
+
+- **Not a flag that mutes the handler of an unmounted page.** It would keep the page that has left quiet, and the page in between would still have no subscription when the second navigation starts.
+- **The React adapter keeps `useEffect`.** The second row of the table is refused there too (React 19.3.1), and `useLayoutEffect` mends it, but it breaks a plainer case. React cleans up the layout effects of a page that waits under its `fallback` again and keeps the passive ones, so with `useLayoutEffect` a user who leaves such a page leaves it unheard, and a draft saved on exit is lost. "a page that suspends again hears its exit" in the React suite holds that. Preact cleans up both kinds when a page suspends again, on 10 and on 11, so there the choice costs nothing.
+- **The other four adapters unsubscribe as the page is destroyed.** Measured with a page that redirects as it mounts and with two navigations in a row: none calls the handler of a page that is gone. Solid refuses the redirect itself (`REENTRANT_NAVIGATION`), since it renders inside the router's event.
+
+## The unit suite of the Preact adapter runs on both majors of its peer range (#2659, 2026-12-26)
+
+### Problem
+
+The peer range admits Preact 10.28 and later and all of 11, from one source and one build. With the devDependency on 11 nothing would run on 10, and 10 is still 90 % of the npm downloads of `preact` (the week to 2026-12-26).
+
+### Solution
+
+- **Two vitest projects in `packages/preact/vitest.config.mts`**, `preact 11` and `preact 10`. The second aliases `preact` to `preact-10`, a devDependency `npm:preact@10.28.2`, and inlines `@testing-library/preact` and `preact-render-to-string`: Vite applies an alias only to what it transforms, and both import `preact`. `resolve.dedupe` resolves `preact-10` from the package for both, which do not depend on it, and it is where knip sees the devDependency used: it does not read an alias.
+- **`tests/functional/peer-range.test.ts`** compares the major under test with the name of the project, and the minor of `preact-10` with the floor of the peer range. An alias that stopped applying would run 11 twice and stay green.
+- **`tests/helpers/testing-library.ts`** stands in for `@testing-library/preact` in the unit and the stress suites and unmounts inside `act`. 3.2.6 unmounts outside it, and on 11 the cleanups then run after the assertion, or in the next test. Without the file 10 unit tests and 3 stress tests fail on 11.
+
+### Why
+
+- **Projects, not a second config with a script of its own.** `test` stays one turbo task with one coverage report, and no list of configs, scripts or inputs has to learn a second name. The Angular adapter has the same layout.
+- **10.28.2, not 10.28.0.** 10.28.0 carries GHSA-36hm-qxxp-pg3m (CVE-2026-22028) and fails `lint:audit`, and an exception there would hold for every lockfile. 10.28.2 is the first release without it. The suite was run by hand on 10.28.0, 10.29.8 and 11.0.0 as well, and passes on each.
+- **An alias in the configs, not an import path in the tests.** The test files import `@testing-library/preact` as an app does, and a new one needs to know nothing of the helper.
+- **No entry in `dependabot.yml`.** Dependabot skips a dependency declared through an `npm:` alias, and `preact-10` moves by hand with the floor of the peer range, which `peer-range.test.ts` asks for.
+- **What it does not hold:** the property and the stress suites run on 11 only, and so does the type-check. The types of `src` were checked by hand on 10.28.0, 10.28.2, 10.29.8, 11.0.0 and 11.3.0.

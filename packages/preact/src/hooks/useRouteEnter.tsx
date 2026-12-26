@@ -59,11 +59,6 @@ export interface UseRouteEnterOptions {
  * `router.subscribe` directly (which fires before Preact schedules a
  * re-render — the well-known race in distributed components).
  *
- * Note: Preact does not expose a `StrictMode` equivalent, so the shared
- * gate's dedupe arm (`createRouteEnterGate`, `@real-router/sources`) is a
- * defensive no-op here — kept for parity with React and tested once in
- * sources.
- *
  * @example Direction-aware entry animation
  * ```tsx
  * useRouteEnter(({ route }) => {
@@ -119,11 +114,9 @@ export function useRouteEnter(
   // shared gate (@real-router/sources, #1435) — created once via useState's
   // lazy initializer so it stays stable (a ref write during render is
   // disallowed; the gate is never re-set, so no re-render is triggered).
-  // Preact has no StrictMode double-invoke, so the dedupe arm is a defensive
-  // no-op here (kept for parity with React), now tested once in sources rather
-  // than v8-ignored per adapter. The gate also owns the `!previousRoute`
-  // guard — the sole defense of the non-nullable
-  // `RouteEnterContext.previousRoute` contract (#1218).
+  // The gate also owns the `!previousRoute` guard — the sole defense of the
+  // non-nullable `RouteEnterContext.previousRoute` contract (#1218). All of it
+  // is tested once in sources, so no per-adapter v8-ignore is needed.
   const [gate] = useState(() => createRouteEnterGate());
   const skipSameRoute = options?.skipSameRoute ?? true;
 
@@ -134,6 +127,8 @@ export function useRouteEnter(
     handlerRef.current = handler;
   });
 
+  // A page that suspends again keeps its state on Preact 11, the gate with it,
+  // and runs this effect once more: the gate has handled that route and skips it.
   useEffect(() => {
     const context = gate(route, previousRoute, skipSameRoute);
 

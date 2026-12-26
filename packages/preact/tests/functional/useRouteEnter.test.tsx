@@ -1,7 +1,10 @@
-import { act, render } from "@testing-library/preact";
+import { act, render, screen } from "@testing-library/preact";
+import { lazy } from "preact/compat";
+import { useState } from "preact/hooks";
+import preact from "preact/package.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider, useRouteEnter } from "@real-router/preact";
+import { RouterProvider, RouteView, useRouteEnter } from "@real-router/preact";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -204,6 +207,67 @@ describe("useRouteEnter", () => {
     });
 
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  // The page loads a panel under the `fallback` of its own Match, so all of it
+  // suspends a second time. Preact 11 keeps its state and runs its effects
+  // again, and only the dedupe of `createRouteEnterGate` holds the handler back.
+  // Preact 10 mounts the page anew, the gate with it.
+  it("counts a page that suspends again as one entry, unless Preact mounts it anew", async () => {
+    const handler = vi.fn();
+    let openPanel!: () => void;
+    let load!: (module: { default: () => JSX.Element }) => void;
+    const panelModule = new Promise<{ default: () => JSX.Element }>(
+      (resolve) => {
+        load = resolve;
+      },
+    );
+    const Panel = lazy(() => panelModule);
+
+    function Page(): JSX.Element {
+      const [open, setOpen] = useState(false);
+
+      useRouteEnter(handler);
+      openPanel = () => {
+        setOpen(true);
+      };
+
+      return <div data-testid="page">{open && <Panel />}</div>;
+    }
+
+    render(
+      <RouterProvider router={router}>
+        <RouteView nodeName="">
+          <RouteView.Match
+            segment="about"
+            fallback={<p data-testid="fallback" />}
+          >
+            <Page />
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>,
+    );
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      openPanel();
+    });
+
+    expect(screen.getByTestId("fallback")).toBeInTheDocument();
+
+    await act(async () => {
+      load({ default: () => <p data-testid="panel" /> });
+      await panelModule;
+    });
+
+    expect(screen.getByTestId("page")).toBeInTheDocument();
+    expect(handler).toHaveBeenCalledTimes(
+      preact.version.startsWith("10.") ? 2 : 1,
+    );
   });
 
   it("does not fire on unmount", async () => {

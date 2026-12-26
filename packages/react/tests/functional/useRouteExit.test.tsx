@@ -1,7 +1,8 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { lazy, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider, useRouteExit } from "@real-router/react";
+import { RouterProvider, RouteView, useRouteExit } from "@real-router/react";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -197,6 +198,50 @@ describe("useRouteExit", () => {
     expect(receivedSignal).toBeInstanceOf(AbortSignal);
     // Signal is not aborted while the handler runs against an active leave.
     expect(receivedSignal?.aborted).toBe(false);
+  });
+
+  // Holds the subscription in `useEffect`. The Preact adapter has it in
+  // `useLayoutEffect`, but React cleans up the layout effects of a page that
+  // waits under its `fallback` again, and such a page would leave unheard.
+  it("a page that suspends again hears its exit", async () => {
+    const handler = vi.fn();
+    const Panel = lazy(() => new Promise<never>(() => {}));
+    let openPanel!: () => void;
+
+    function Page(): JSX.Element {
+      const [open, setOpen] = useState(false);
+
+      useRouteExit(handler);
+      openPanel = () => {
+        setOpen(true);
+      };
+
+      return <div>{open && <Panel />}</div>;
+    }
+
+    render(
+      <RouterProvider router={router}>
+        <RouteView nodeName="">
+          <RouteView.Match
+            segment="test"
+            fallback={<p data-testid="fallback" />}
+          >
+            <Page />
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>,
+    );
+    await act(async () => {
+      openPanel();
+    });
+
+    expect(screen.getByTestId("fallback")).toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("skips the handler when signal is already aborted (reentrant abort)", async () => {
