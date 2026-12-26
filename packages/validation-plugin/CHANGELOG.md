@@ -1,5 +1,25 @@
 # @real-router/validation-plugin
 
+## 0.48.1
+
+### Patch Changes
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Accept an absolute path that repeats the param of the root path ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  Under a root path with a param, such as `setRootPath("/:lang")`, `add` and `replace` refused every absolute (`~`) path, `~/login/:lang` included. That route works, and it is accepted now.
+
+  A `~` path that leaves `:lang` out is still refused, by `@real-router/core` and with its words: an `Error` that begins with `[router] Path "~/login" of route "login" drops ':lang'`, where this plugin threw a `TypeError`.
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Check a static `forwardTo` by the params its two URLs carry ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  The check at `usePlugin`, `add`, `replace` and `update` compared the params declared on the way to each route, without the root path's. A URL carries others: the root path's params are in it, and the `*splat` of a route above is not.
+
+  - A forward that works is no longer refused: `/signin` to `~/login/:lang` under `setRootPath("/:lang")`, or `/go` to the page `/edit` below `/files/*path`.
+  - A forward that cannot open by its URL is refused now, with the same message: the page `/edit` below `/files/*path` to `/wiki/*path`, because `/files/edit` holds no `path`. Without the plugin opening it fails with `[router.buildPath] Missing required param 'path'`. Forward such a page to a route that needs no `path`.
+
+- Updated dependencies [[`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e), [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e), [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e)]:
+  - @real-router/core@0.192.0
+
 ## 0.48.0
 
 ### Minor Changes

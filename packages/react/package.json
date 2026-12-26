@@ -142,7 +142,7 @@
     "vitest-react-profiler": "1.12.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.191.0",
+    "@real-router/core": "workspace:>=0.192.0",
     "@types/react": ">=18.0.0",
     "@types/react-dom": ">=18.0.0",
     "ink": ">=8.0.0",

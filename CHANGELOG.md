@@ -5,6 +5,75 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-26]
+
+### @real-router/core@0.192.0
+
+### Minor Changes
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse a route whose URL drops a path param bound above it ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  **Breaking Change:** `createRouter`, `add`, `replace` and `setRootPath` throw when a route's path leaves out a `:param` bound by a route above it or by the root path. In practice this is an absolute (`~`) path that does not repeat the param:
+
+  ```ts
+  { name: "users", path: "/users/:id", children: [{ name: "print", path: "~/print" }] }
+  // [router] Path "~/print" of route "users.print" drops ':id' (bound by "/users/:id"): …
+  ```
+
+  Such a route opened at `/print`, and a reload or a link to `/print` opened it again without `id`. A call that is refused leaves the routes and the root path as they were.
+
+  - A `~` route that only groups pages is refused too, even when every page repeats the param.
+  - So is a route below a `~` path that repeats the param as a splat, such as `/print` under `~/r/*repo`: a splat captures only at the end of a path.
+  - Only the path decides. A `forwardTo`, a `defaultParams` or a codec does not stand in for the param.
+  - `validateRoute` of `@real-router/core/validation` no longer judges a `~` path by the params of the root it is given.
+
+  **Migration:** repeat the param in the path, and put the `~` on the pages rather than on the route that groups them:
+
+  ```ts
+  { name: "print", path: "~/print/:id" }, // was "~/print"
+  { name: "plain", path: "/plain", children: [ // was "~"
+    { name: "edit", path: "~/edit/:id" }, // was "/edit/:id"
+  ] },
+  ```
+
+  A page that has no value for a param of the root path, such as a login page under `setRootPath("/:lang")`, cannot stay under that root. Bind the param on a route instead, `{ name: "app", path: "/:lang", children }`, and declare the page beside it. The routes below `app` then take its name as a prefix: `home` becomes `app.home`.
+
+### Patch Changes
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Clone a router whose root path keeps two routes apart ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  `cloneRouter` threw on routes the router itself holds when two paths meet only without the root path: `~/login` beside `/login` under `setRootPath("/app")`, a landing page at `~/` beside `/`, or `~/legal/:lang` beside `/legal/:section` under `setRootPath("/:lang")`. The clone now holds the same routes and opens the same page on each URL.
+
+  Server rendering clones the router for every request, through `createRequestScope` of `@real-router/ssr-utils` or `startServerRouter` of `@real-router/angular/ssr`, so every request of such an application failed.
+
+  - A clone under a root path builds its route table once instead of twice.
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Accept a path beside an absolute one that reads the same ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  With `@real-router/validation-plugin` installed, `add` refused `/x` where `~/x` was registered at the same level: `[router.addRoute] Path "/x" is already defined`. Under `setRootPath("/app")` the two are different URLs, `/app/x` and `/x`, and so they are under a parent with a path. Both are accepted now, as they are without the plugin.
+
+  Where the two are one URL the route is still refused, with `[router] Duplicate route path: …`.
+
+### @real-router/validation-plugin@0.48.1
+
+### Patch Changes
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Accept an absolute path that repeats the param of the root path ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  Under a root path with a param, such as `setRootPath("/:lang")`, `add` and `replace` refused every absolute (`~`) path, `~/login/:lang` included. That route works, and it is accepted now.
+
+  A `~` path that leaves `:lang` out is still refused, by `@real-router/core` and with its words: an `Error` that begins with `[router] Path "~/login" of route "login" drops ':lang'`, where this plugin threw a `TypeError`.
+
+- [#3367](https://github.com/greydragon888/real-router/pull/3367) [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e) Thanks [@greydragon888](https://github.com/greydragon888)! - Check a static `forwardTo` by the params its two URLs carry ([#2570](https://github.com/greydragon888/real-router/issues/2570))
+
+  The check at `usePlugin`, `add`, `replace` and `update` compared the params declared on the way to each route, without the root path's. A URL carries others: the root path's params are in it, and the `*splat` of a route above is not.
+
+  - A forward that works is no longer refused: `/signin` to `~/login/:lang` under `setRootPath("/:lang")`, or `/go` to the page `/edit` below `/files/*path`.
+  - A forward that cannot open by its URL is refused now, with the same message: the page `/edit` below `/files/*path` to `/wiki/*path`, because `/files/edit` holds no `path`. Without the plugin opening it fails with `[router.buildPath] Missing required param 'path'`. Forward such a page to a route that needs no `path`.
+
+- Updated dependencies [[`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e), [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e), [`9538e96`](https://github.com/greydragon888/real-router/commit/9538e964c1c7e634865895ebea578fbc7ff2e70e)]:
+  - @real-router/core@0.192.0
+
 ## [2026-12-25]
 
 ### @real-router/react@0.41.0
