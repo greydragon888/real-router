@@ -133,6 +133,11 @@ const CLIS = {
     args: [],
     ran: /usage: sync-config\.mjs --check \| --write/,
   },
+  // With nothing on stdin it prints its usage and sends nothing.
+  "scripts/verify-telemetry.mjs": {
+    args: [],
+    ran: /usage: verify-telemetry\.mjs < request\.json/,
+  },
   "scripts/verify.mjs": { args: [], ran: /usage: verify\.mjs --stage/ },
   "scripts/workarounds.mjs": {
     args: ["--bogus"],

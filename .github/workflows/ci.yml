@@ -13,7 +13,8 @@ concurrency:
 permissions:
   contents: read
 
-# turbo's remote cache, self-hosted, and its telemetry.
+# turbo's remote cache, self-hosted, and the telemetry of turbo and of the
+# checks `scripts/verify.mjs` runs.
 env:
   TURBO_API: ${{ vars.TURBO_API }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}

@@ -14276,6 +14276,8 @@ A Dependabot run and a human one land on the same `pr` series: no label tells th
 
 > **Updated (2026-10-12).** The two stamps are one file, `.github/actions/setup/stamp.sh`, which the setup action and `post-merge.yml` run — see "The telemetry stamp is one file, which the setup action and post-merge.yml run".
 
+> **Updated (2026-12-26).** The git hooks export too, where the machine has the ingest token, and there `ci.actor` is `agent` or `human` — see "The checks' timings go to the telemetry store, and the hooks export turbo's run metrics".
+
 **Why a class of `GITHUB_ACTOR`.**
 
 - A login would add a set of series per contributor, and the question is only whether Dependabot started the run.
@@ -20322,3 +20324,40 @@ browser-plugin publishes the fragment in each: a new document for the first, `po
 - Ten states of the page's fragment — none, the router's, another script's, written on the entry or pushed, one a script has taken off, a dialog over some of these — by 16 navigations, and a Back and a Back with a Forward where there is an entry behind. Of the 170 cells an engine, 131 end as on the release in Chromium and Firefox and 155 in WebKit; in ten more the focus alone differs, by the record above. The others are a link, a form and a script's navigation to the page without its fragment, which the release answered with `SAME_STATES`: 28 in Chromium and Firefox, and in WebKit four, a form each.
 - One cell goes the other way, in the three engines: a script has taken the router's fragment off, and a form without fields submits to the page. The release took its `/list?` for an alias and published `""`; it is `SAME_STATES` now, as a link to `/list` is there, and the fragment stays published.
 - From the URL of a held link the plugin publishes the fragment of the address after a link to a part of the page, a link to the page without its fragment and `history.go(-2)` onto a part of it, as browser-plugin does; the release published none of the three.
+
+## The checks' timings go to the telemetry store, and the hooks export turbo's run metrics (#2679, 2026-12-26)
+
+**Problem.** `verify.mjs` times every check of pre-commit, pre-push and Repo Lints, and dropped the numbers: CI wrote them to the step summary, a hook printed none. turbo's telemetry covers only what runs through turbo, one check of the 19 in Repo Lints. So nothing could say which check grew slower, which ever fails in a hook, and which a hook skips for a missing tool.
+
+**Solution.** `scripts/verify-telemetry.mjs`, which `verify.mjs` calls.
+
+- **The checks.** At the end of a run one OTLP request carries, per check and result (`passed`, `failed`, `skipped`), a delta count and a delta sum of milliseconds. In Prometheus they read `verify_check_runs_total` and `verify_check_duration_milliseconds_total`. A check that did not start has a count and no duration; one that an earlier failure left out has neither.
+- **The identity** is the one turbo's metrics have. In CI it is the stamp of the setup action, so `ci_job` is `repo-lints`. In a hook `ci_job` is `pre-commit` or `pre-push`, `ci_event` and `ci_runner` are `local`, and `ci_actor` is `agent` where Claude Code set `CLAUDECODE`, else `human`. The collector is unchanged.
+- **turbo in the hooks.** verify gives each check the `TURBO_EXPERIMENTAL_OTEL_*` settings, so its turbo runs export: the runs, their duration, and the tasks attempted and cached. `ci_check` names the check, in CI too.
+- **Who reports.** A hook does when `TELEMETRY_OTLP_ENDPOINT` and `TELEMETRY_OTLP_AUTH` are both set, as on the maintainer's machine. A contributor's hook and a fork's CI send nothing.
+
+**Why the request has a process of its own.** A hook must not wait for telemetry, and an aborted request does not free the process that made it. Measured with a name server that does not answer, on Node 26 in a Linux container:
+
+| The sender                                  | verify ends after |
+| ------------------------------------------- | ----------------- |
+| `fetch` in verify, aborted after 2 s        | 10.1 s            |
+| the same, then `process.exit()`             | 10.1 s            |
+| a child process, killed after 2 s           | 2.0 s             |
+| `verify.mjs --stage ci`, as committed       | 2.1 s             |
+| `verify.mjs --stage pre-push`, as committed | 0.05 s            |
+
+A hook leaves the child behind, since even a healthy answer takes 0.9 s from the maintainer's machine. In CI the runner kills what a job leaves, so there verify waits, for 2 s at most, and prints `telemetry not sent: <reason>`. The reason is a code or a status and never the error's message: for a header it refuses, `fetch` quotes the header, and the token with it.
+
+**Why turbo's timeout is set.** At the end of a run turbo waits for the collector, for 10 s by default. With `TURBO_EXPERIMENTAL_OTEL_TIMEOUT_MS=2000` the wait was 2.0–2.2 s in each case: packets dropped, a name server that does not answer, a server that accepts and stays silent. After a 20 s task it was the same. While the collector is down a commit waits once and a push five times, once per turbo run.
+
+**Why the hooks export no task metrics.** Three series per task, and `build` in pre-push alone runs 128 tasks. The store takes 10,000 active series. In the 13 days to 2026-12-26 CI held 4,134 at its 20-minute peak and 7,046 at its 3-hour peak, and a busy day of pushes on top could pass the quota (an estimate). A run costs 21 series. It gives the hit rate, which is what the hooks were missing, but not which task missed.
+
+**Why `ci_check`.** pre-push runs turbo from five checks. `test:stress` finds in the cache what `build` has just put there, so a rate over the whole push reads as a partial replay after a cold build.
+
+**Reading it.**
+
+- A laptop sleeps and runs several sessions at once, so its durations are good for medians over many runs. Counts are not affected.
+- `--no-verify` and `HUSKY=0` run no hook: no data does not mean no pushes.
+- A hook that fails to report says nothing. Alert A1 watches CI's runs, which take the same way to the store.
+
+**The guard.** `verify-telemetry.test.mjs`, against a receiver on loopback. The request was also sent through the collector's image with the repository's config, its store swapped for a local page: two runs counted 2, and a wrong token was answered 401.

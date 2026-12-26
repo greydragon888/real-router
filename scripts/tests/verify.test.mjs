@@ -13,11 +13,12 @@
 // that cannot fail proves nothing.
 //
 // ⚠ The harness drops GITHUB_ACTIONS, GITHUB_STEP_SUMMARY, VERIFY_STAGE and
-// every GIT_* variable from the environment it inherits, and each cell sets
-// what it needs. This suite runs inside `verify --stage ci` in CI and inside
-// pre-push on a push from a linked worktree; inherited, those would write the
-// fixtures into the summary of the real run and aim their git calls at this
-// repository.
+// every GIT_*, TELEMETRY_* and TURBO_* variable from the environment it
+// inherits, and each cell sets what it needs. This suite runs inside
+// `verify --stage ci` in CI and inside pre-push on a push from a linked
+// worktree; inherited, those would write the fixtures into the summary of the
+// real run, aim their git calls at this repository and report the fixtures to
+// the telemetry collector.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -72,7 +73,7 @@ const DROPPED = new Set([
 const ENV = {
   ...Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !key.startsWith("GIT_") && !DROPPED.has(key),
+      ([key]) => !/^(?:GIT|TELEMETRY|TURBO)_/.test(key) && !DROPPED.has(key),
     ),
   ),
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -492,7 +493,7 @@ test("a tool in node_modules/.bin of verify's root is found and runs, as `pnpm r
   // holds the tool, and the PATH the run inherits does not.
   const root = fresh("root");
   mkdirSync(join(root, "scripts"));
-  for (const name of ["verify.mjs", "git-env.mjs"]) {
+  for (const name of ["verify.mjs", "git-env.mjs", "verify-telemetry.mjs"]) {
     copyFileSync(join(repoRoot, "scripts", name), join(root, "scripts", name));
   }
   const bin = join(root, "node_modules", ".bin");

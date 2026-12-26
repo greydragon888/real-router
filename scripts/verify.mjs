@@ -24,6 +24,9 @@
 //     step passes in its env.
 //   - In CI each check runs in a `::group::`, and $GITHUB_STEP_SUMMARY gets a
 //     table of what ran.
+//   - Each check's result and duration go to the telemetry collector, when the
+//     environment names one (`scripts/verify-telemetry.mjs`). The report
+//     changes no exit code.
 
 import { spawnSync } from "node:child_process";
 import { accessSync, appendFileSync, constants, statSync } from "node:fs";
@@ -32,6 +35,7 @@ import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { gitEnvForStage } from "./git-env.mjs";
+import { checkEnv, report, telemetryEnv } from "./verify-telemetry.mjs";
 
 export const STAGES = ["pre-commit", "pre-push", "ci"];
 
@@ -229,18 +233,36 @@ function exitCode(run) {
 }
 
 /**
+ * What became of one check of the stage.
+ *
+ * @typedef {object} Outcome
+ * @property {string} id
+ * @property {"passed" | "failed" | "skipped" | "not run"} result `not run`: a
+ *   check before it failed
+ * @property {string} [reason] why it failed or was skipped
+ * @property {number} [ms]     how long it ran, if it started
+ */
+
+/** @param {Outcome} outcome */
+function summaryRow({ id, result, reason, ms }) {
+  const name = result === "failed" ? "FAILED" : result;
+  const time = ms === undefined ? "" : `${(ms / 1000).toFixed(1)} s`;
+  return `| ${id} | ${reason ? `${name}: ${reason}` : name} | ${time} |`;
+}
+
+/**
  * @param {string | undefined} file
  * @param {string} stage
- * @param {[string, string, string][]} rows
+ * @param {Outcome[]} outcomes
  */
-function writeSummary(file, stage, rows) {
+function writeSummary(file, stage, outcomes) {
   if (!file) return;
   const table = [
     `### verify --stage ${stage}`,
     "",
     "| Check | Result | Time |",
     "|---|---|---|",
-    ...rows.map((row) => `| ${row.join(" | ")} |`),
+    ...outcomes.map(summaryRow),
     "",
   ];
   appendFileSync(file, `${table.join("\n")}\n`);
@@ -275,9 +297,10 @@ async function main(argv) {
   };
   const context = args.context ?? (inCi ? contextsOf(process.env) : []);
   if (inCi) console.log(`CI contexts: ${context.join(", ") || "none"}`);
+  const telemetry = telemetryEnv(args.stage, process.env);
 
-  /** @type {[string, string, string][]} */
-  const rows = [];
+  /** @type {Outcome[]} */
+  const outcomes = [];
   let failed = 0;
 
   for (const { check, action, reason } of plan(
@@ -286,43 +309,45 @@ async function main(argv) {
     context,
     path,
   )) {
+    const { id } = check;
     if (failed) {
-      rows.push([check.id, "not run", ""]);
+      outcomes.push({ id, result: "not run" });
       continue;
     }
     if (action === "skip") {
-      console.log(`⏭️  SKIP ${check.id}: ${reason}`);
-      rows.push([check.id, `skipped: ${reason}`, ""]);
+      console.log(`⏭️  SKIP ${id}: ${reason}`);
+      outcomes.push({ id, result: "skipped", reason });
       continue;
     }
     if (action === "fail") {
-      console.log(`❌ ${check.id}: ${reason}`);
-      rows.push([check.id, `FAILED: ${reason}`, ""]);
+      console.log(`❌ ${id}: ${reason}`);
+      outcomes.push({ id, result: "failed", reason });
       failed = 127;
       continue;
     }
 
-    console.log(inCi ? `::group::${check.id}` : `▶ ${check.id} — ${check.why}`);
+    console.log(inCi ? `::group::${id}` : `▶ ${id} — ${check.why}`);
     const start = performance.now();
     const run = spawnSync(check.run[0], check.run.slice(1), {
       stdio: "inherit",
-      env,
+      env: { ...env, ...checkEnv(telemetry, id) },
     });
-    const time = `${((performance.now() - start) / 1000).toFixed(1)} s`;
+    const ms = performance.now() - start;
     if (inCi) console.log("::endgroup::");
 
     const code = exitCode(run);
-    if (run.error) console.log(`❌ ${check.id}: ${run.error.message}`);
+    if (run.error) console.log(`❌ ${id}: ${run.error.message}`);
     if (code === 0) {
-      rows.push([check.id, "passed", time]);
+      outcomes.push({ id, result: "passed", ms });
     } else {
-      console.log(`❌ ${check.id} failed with exit code ${code}`);
-      rows.push([check.id, `FAILED: exit ${code}`, time]);
+      console.log(`❌ ${id} failed with exit code ${code}`);
+      outcomes.push({ id, result: "failed", reason: `exit ${code}`, ms });
       failed = code;
     }
   }
 
-  writeSummary(process.env.GITHUB_STEP_SUMMARY, args.stage, rows);
+  writeSummary(process.env.GITHUB_STEP_SUMMARY, args.stage, outcomes);
+  report(args.stage, telemetry, outcomes);
   if (!failed) console.log(`✅ verify --stage ${args.stage}: no check failed`);
   return failed;
 }

@@ -89,6 +89,7 @@ export const TOOLING = new Set([
   "self-hosted-triggers",
   "sonar-producer",
   "verify",
+  "verify-telemetry",
   "workflow-env-reachability",
   "workflow-run-names",
   "workflow-timeouts",
