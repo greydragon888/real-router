@@ -1,7 +1,9 @@
+import { createRouter } from "@real-router/core";
 import { act, render } from "@testing-library/preact";
+import { useRef } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider, useRouteExit } from "@real-router/preact";
+import { RouterProvider, RouteView, useRouteExit } from "@real-router/preact";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -10,7 +12,7 @@ import type {
   RouteExitHandler,
   UseRouteExitOptions,
 } from "@real-router/preact";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
 function Probe({
   handler,
@@ -236,5 +238,83 @@ describe("useRouteExit", () => {
     }
 
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+// A page unsubscribes as it unmounts, not after the next paint: a navigation
+// that starts in between must reach the page on screen and no other. The
+// navigations run outside `act`, which would run what is left for the paint.
+describe("useRouteExit — two navigations within one frame (#2659)", () => {
+  function Layout({
+    children,
+  }: Readonly<{ children?: ComponentChildren }>): JSX.Element {
+    return <main>{children}</main>;
+  }
+
+  async function navigateTwiceInOneFrame(): Promise<{
+    heard: string[];
+    second: string;
+  }> {
+    const heard: string[] = [];
+    const router = createRouter([
+      { name: "a", path: "/a" },
+      { name: "b", path: "/b" },
+      { name: "c", path: "/c" },
+    ]);
+
+    await router.start("/a");
+
+    function Page({ id }: Readonly<{ id: string }>): JSX.Element {
+      const ref = useRef<HTMLParagraphElement>(null);
+
+      useRouteExit(({ route, nextRoute }) => {
+        heard.push(`${id}: ${route.name} to ${nextRoute.name}`);
+        ref.current!.classList.add("leaving");
+      });
+
+      return <p ref={ref}>{id}</p>;
+    }
+
+    render(
+      <RouterProvider router={router}>
+        <Layout>
+          <RouteView nodeName="">
+            <RouteView.Match segment="a">
+              <Page id="A" />
+            </RouteView.Match>
+            <RouteView.Match segment="b">
+              <Page id="B" />
+            </RouteView.Match>
+          </RouteView>
+        </Layout>
+      </RouterProvider>,
+    );
+
+    await router.navigate("b");
+
+    const second = await router.navigate("c").then(
+      (state) => `landed on ${state.name}`,
+      (error: unknown) => `rejected: ${String(error)}`,
+    );
+
+    return { heard, second };
+  }
+
+  it("the second navigation lands", async () => {
+    const { second } = await navigateTwiceInOneFrame();
+
+    expect(second).toBe("landed on c");
+  });
+
+  it("the page already gone does not hear it", async () => {
+    const { heard } = await navigateTwiceInOneFrame();
+
+    expect(heard).not.toContain("A: b to c");
+  });
+
+  it("the page in between hears its own exit", async () => {
+    const { heard } = await navigateTwiceInOneFrame();
+
+    expect(heard).toContain("B: b to c");
   });
 });

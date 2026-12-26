@@ -219,9 +219,13 @@ router emits TRANSITION_SUCCESS
 tests/
 ├── functional/           # Unit tests per hook/component
 ├── integration/          # Multi-hook interaction tests
-├── helpers/              # createTestRouter, wrapper factories
+├── helpers/              # createTestRouter, wrapper factories, the tests' own `@testing-library/preact`
 └── setup.ts              # JSDOM + @testing-library/jest-dom matchers
 ```
+
+**Two vitest projects, one run:** `vitest.config.mts` declares `test.projects` — `preact 11` on the `preact` devDependency, and `preact 10` on `preact-10`, an npm alias of the package at the minor the peer range starts from. One source and one build serve both majors, and `tests/functional/peer-range.test.ts` fails a project that runs the other major. The property and the stress suites run on 11.
+
+**Unmounting goes through `act`:** in the unit and the stress suites `@testing-library/preact` resolves to `tests/helpers/testing-library.ts`, which runs `unmount` and the cleanup after each test inside `act`. Preact 11 leaves the cleanup of a `useEffect` until after the next paint, and the library unmounts outside `act`.
 
 **Coverage:** enforced by vitest; the thresholds live in the vitest config, not here.
 
