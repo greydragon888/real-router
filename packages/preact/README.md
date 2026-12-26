@@ -16,7 +16,7 @@ as transitive deps (used internally by `useRouteUtils` / hook subscriptions).
 Add `@real-router/browser-plugin` (or `hash-plugin` / `navigation-plugin`) when
 you need History API integration — the Quick Start below uses it.
 
-**Peer dependencies:** `@real-router/core`, and `preact` >= 10.28.0 (Preact 10) or ^11.0.0-0 (Preact 11 beta and later). The adapter imports DOM types (`HTMLAttributes`, `TargetedMouseEvent`) from the top-level `preact` namespace, which preact exports since 10.27.2; Preact 11's JSX-namespace restructure preserves the same imports.
+**Peer dependencies:** `@real-router/core`, and `preact` >= 10.28.0 (Preact 10) or ^11.0.0-0 (Preact 11 beta and later). The adapter imports DOM types (`HTMLAttributes`, `TargetedMouseEvent`) from the top-level `preact` namespace, which preact exports since 10.27.2; Preact 11's JSX-namespace restructure preserves the same imports. Preact 11 ships ES modules only, so with it `require("@real-router/preact")` needs a Node.js that can `require()` an ES module: 20.19, 22.12 or later.
 
 ## Quick Start
 
