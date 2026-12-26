@@ -132,7 +132,7 @@ pnpm test:e2e     # Playwright tests
 - **Hydration**: Preact `hydrate(vnode, parent)` (parameter order reversed vs React's `hydrateRoot(container, vnode)`; no separate root object).
 - **Hooks**: `useId`, `useState` from `preact/hooks`. Preact's `useId` works since `preact-render-to-string@6.6.5` (Dec 2025).
 - **Vite plugin**: `@preact/preset-vite` instead of `@vitejs/plugin-react`. JSX import source set to `preact` via `tsconfig.json`'s `jsxImportSource`.
-- **Bundle size**: ~3-4× smaller client bundle than the React equivalent (Preact 10 is ~3 KB gzipped).
+- **Bundle size**: the client JavaScript is about half the size of the React equivalent, gzipped.
 - **No RSC**: Preact does not support React Server Components — see [`../README.md`](../README.md).
 
 ## Required: `resolve.dedupe` for Preact in monorepo Vite configs

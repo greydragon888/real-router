@@ -74,7 +74,7 @@ What's specific to the Preact adapter, expressed as Real-Router integration poin
 
 - **`renderToStringAsync` is a third SSR mode that React does not have.** `ssr/` uses it to await a `lazy(() => import("./Tagline"))` boundary inside the render call and inline the resolved content into one complete HTML string. Response carries `Content-Length`, **not** `Transfer-Encoding: chunked`. The router does nothing different — same `createRequestScope` + `start` + `renderToString*` shape — but the choice of renderer lets the application avoid a streaming pipeline while still resolving in-tree `lazy()` components.
 - **`<preact-island>` is the wire signature of out-of-order streaming on Preact.** Functionally equivalent to React 19's `<!--$?-->` placeholder + `<template id="B:0">` mechanism; verified end-to-end by 4 dedicated e2e tests in `ssr-streaming/`. Real-Router contributes nothing to this — it is a `preact-render-to-string` capability — but the streaming example proves the integration: the router pipes its renderer output through Express unchanged, the custom-element bootstrap script lands in the response, and hydration completes without intervention.
-- **Bundle-size headroom.** `ssr/README.md` notes a ~3-4× smaller client bundle vs the React equivalent (Preact 10 is ~3 KB gzipped). Real-Router's footprint is identical across adapters, so adapter choice is the lever.
+- **Bundle-size headroom.** The client JavaScript of `ssr/` is about half the size of its React equivalent, gzipped. Real-Router's footprint is identical across adapters, so adapter choice is the lever.
 
 ## Empirical findings
 
