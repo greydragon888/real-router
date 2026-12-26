@@ -45,7 +45,7 @@ The API reference lives on the wiki: [navigation-plugin](https://github.com/grey
 | The exported types and `PLUGIN_SYNC_INFO` | [Additional Exports](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#6c-additional-exports) |
 | Falling back to browser-plugin | [Feature Detection](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#7-feature-detection) · [Migration from browser-plugin](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#11-migration-from-browser-plugin) |
 | Links, forms, downloads the browser keeps | [Navigations the browser keeps](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#navigations-the-browser-keeps) |
-| Refused navigations, scroll, SSR, browser quirks | [Edge Cases](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#edge-cases) |
+| Refused navigations, scroll, focus, SSR, browser quirks | [Edge Cases](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#edge-cases) |
 | `canDeactivate` on back/forward | [Form Protection](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#12-form-protection) |
 | Examples | [Usage Examples](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#13-usage-examples) |
 | URL fragments in full: encoding, reload, active state | [Hash Fragment Support](https://github.com/greydragon888/real-router/wiki/Hash) |

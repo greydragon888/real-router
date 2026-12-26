@@ -22,7 +22,7 @@ export interface NavigationPluginOptions {
   base?: string;
 }
 
-/** What the plugin reads off the entry the browser stands on. */
+/** The entry the browser stands on, as a {@link NavigationBrowser} answers it. */
 export type CurrentEntry = Pick<
   NavigationHistoryEntry,
   "key" | "id" | "index" | "url"

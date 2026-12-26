@@ -7,6 +7,9 @@ let idCounter = 0;
 /** The promises of a navigation that left the document. */
 const PENDING = new Promise<never>(() => {});
 
+/** How many tasks a load takes to bring its document. */
+const LOAD_TASKS = 3;
+
 function generateKey(): string {
   return `key-${++entryCounter}`;
 }
@@ -50,6 +53,8 @@ function isFragmentNavigation(oldUrl: string, newUrl: string): boolean {
   }
 }
 
+/** Whether two URLs of one document differ in the fragment. */
+/** An empty fragment is another than none, `/list#` than `/list`. */
 function isHashChange(oldUrl: string, newUrl: string): boolean {
   try {
     const oldParsed = new URL(oldUrl);
@@ -59,7 +64,7 @@ function isHashChange(oldUrl: string, newUrl: string): boolean {
       oldParsed.origin === newParsed.origin &&
       oldParsed.pathname === newParsed.pathname &&
       oldParsed.search === newParsed.search &&
-      oldParsed.hash !== newParsed.hash
+      oldParsed.href !== newParsed.href
     );
   } catch {
     return false;
@@ -77,12 +82,17 @@ export class MockNavigationEntry implements NavigationHistoryEntry {
 
   constructor(
     url: string,
-    options: { key?: string; state?: unknown; index: number },
+    options: {
+      key?: string;
+      state?: unknown;
+      index: number;
+      sameDocument?: boolean;
+    },
   ) {
     this.url = url;
     this.key = options.key ?? generateKey();
     this.id = generateId();
-    this.sameDocument = true;
+    this.sameDocument = options.sameDocument ?? true;
     this._index = options.index;
     // A browser stores a structured clone of the state on write, and returns
     // a fresh one on every read (#2741).
@@ -131,7 +141,10 @@ export class MockNavigateEvent extends Event implements NavigateEvent {
   private _precommitHandlers: NavigationPrecommitHandler[] = [];
   private _abortController: AbortController;
   private _manualScroll = false;
+  private _manualFocus = false;
   private _scrolled = false;
+  /** Whether an element has got the focus since the navigation started. */
+  private _focusMoved = false;
   private readonly _precommitSupported: boolean;
   /** Records a scroll the browser applies for this navigation. */
   _onScroll: () => void = () => {};
@@ -166,9 +179,21 @@ export class MockNavigateEvent extends Event implements NavigateEvent {
     this.sourceElement = options.sourceElement ?? null;
     this.downloadRequest = options.downloadRequest ?? null;
     this.formData = options.formData ?? null;
+
+    document.addEventListener(
+      "focusin",
+      () => {
+        this._focusMoved = true;
+      },
+      { once: true },
+    );
   }
 
   intercept(options?: NavigationInterceptOptions): void {
+    if (this.defaultPrevented) {
+      throw new DOMException("The event was cancelled", "InvalidStateError");
+    }
+
     // A browser without precommit handlers ignores the option; one with them
     // refuses it on a navigation that cannot be cancelled — a traversal
     // without a user activation (measured on Chromium 153, #2740).
@@ -189,6 +214,12 @@ export class MockNavigateEvent extends Event implements NavigateEvent {
 
     if (options?.scroll === "manual") {
       this._manualScroll = true;
+    }
+
+    // The last call that names the option decides (measured on Chromium 159,
+    // Firefox 159 and WebKit 27.2, #3354).
+    if (options?.focusReset !== undefined) {
+      this._manualFocus = options.focusReset === "manual";
     }
   }
 
@@ -221,9 +252,36 @@ export class MockNavigateEvent extends Event implements NavigateEvent {
     }
   }
 
+  /** Runs the handlers; the browser resets the focus as the last one settles. */
   async _runHandlers(): Promise<void> {
-    for (const handler of this._interceptHandlers) {
-      await handler();
+    try {
+      for (const handler of this._interceptHandlers) {
+        await handler();
+      }
+    } finally {
+      this._resetFocus();
+    }
+  }
+
+  /**
+   * The browser's own move of the focus when the handlers have settled, a
+   * rejection included: to the first element with `autofocus`, or to the
+   * `<body>`. A navigation another one has aborted moves none, a
+   * `focusReset: "manual"` one neither, and an element that has got the focus
+   * since the navigation started keeps it, the one that had it before included
+   * (measured on Chromium 159, Firefox 159 and WebKit 27.2, #3354).
+   */
+  private _resetFocus(): void {
+    if (this.signal.aborted || this._manualFocus || this._focusMoved) {
+      return;
+    }
+
+    const target = document.querySelector<HTMLElement>("[autofocus]");
+
+    if (target) {
+      target.focus();
+    } else {
+      (document.activeElement as HTMLElement | null)?.blur();
     }
   }
 
@@ -346,7 +404,24 @@ export class MockNavigation implements Navigation {
   }
 
   navigate(url: string, options?: NavigationNavigateOptions): NavigationResult {
+    this._endLoad();
+
     return this._documentNavigation(url, options);
+  }
+
+  /**
+   * The document stays while the next one loads, and a navigation a script
+   * starts then ends the load. A traversal does in Chromium from the next task
+   * on, in WebKit from the microtask after a script's call; one asked for
+   * within the event of the load does in none. A replace does in WebKit
+   * whenever it comes, and within that event in every engine (measured on
+   * Chromium 159, Firefox 159 and WebKit 27.2).
+   */
+  private _endLoad(): void {
+    if (this._loading) {
+      this._loading = undefined;
+      this._crossDocumentNavigations.pop();
+    }
   }
 
   /**
@@ -377,6 +452,10 @@ export class MockNavigation implements Navigation {
       (historyBehavior === "auto" && resolvedUrl === currentUrl);
 
     const navigationType: NavigationType = isReplace ? "replace" : "push";
+    // A URL without a fragment loads a document, and its event reports no
+    // change of the fragment (measured on Chromium 159 and Firefox 159; WebKit
+    // 27.2 reports one).
+    const sameDocument = isFragmentNavigation(currentUrl, resolvedUrl);
 
     return this._performNavigation({
       navigationType,
@@ -385,8 +464,8 @@ export class MockNavigation implements Navigation {
       canIntercept: sameOrigin,
       userInitiated: link !== undefined,
       info,
-      hashChange: isHashChange(currentUrl, resolvedUrl),
-      sameDocument: isFragmentNavigation(currentUrl, resolvedUrl),
+      hashChange: sameDocument && isHashChange(currentUrl, resolvedUrl),
+      sameDocument,
       sourceElement: link ?? null,
     });
   }
@@ -424,7 +503,10 @@ export class MockNavigation implements Navigation {
     });
   }
 
-  /** A POST form submission to `url`. */
+  /**
+   * A POST form submission to `url`, by a button of the form: the event reports
+   * it as its `sourceElement`, and the form where a script submits it.
+   */
   submitForm(url: string, formData: FormData): NavigationResult {
     const resolvedUrl = new URL(url, this.currentUrl).href;
 
@@ -438,6 +520,7 @@ export class MockNavigation implements Navigation {
       hashChange: false,
       sameDocument: false,
       formData,
+      sourceElement: document.createElement("button"),
     });
   }
 
@@ -464,6 +547,24 @@ export class MockNavigation implements Navigation {
   traverseTo(key: string, options?: { info?: unknown }): NavigationResult {
     const targetIndex = this._entries.findIndex((entry) => entry.key === key);
 
+    if (this._givesReturnsUp && this._leaving) {
+      const committed = Promise.reject<MockNavigationEntry>(
+        new DOMException("Given up for the load", "AbortError"),
+      );
+      const finished = Promise.reject<MockNavigationEntry>(
+        new DOMException("Given up for the load", "AbortError"),
+      );
+
+      // Marked handled, as the browser does: see `_performNavigation`.
+      finished.catch(() => undefined);
+
+      return { committed, finished };
+    }
+
+    if (!this._givesReturnsUp || !this._loadOfElement) {
+      this._endLoad();
+    }
+
     // An unknown key returns rejected promises, nobody's handled — it does not
     // throw (measured on Chromium 153).
     if (targetIndex === -1) {
@@ -485,6 +586,11 @@ export class MockNavigation implements Navigation {
     return this._performTraversal(targetIndex, false, options?.info);
   }
 
+  /** The user's traversal over several entries, synchronous as `back()` is. */
+  go(delta: number): NavigationResult {
+    return this._performTraversal(this._currentIndex + delta, true);
+  }
+
   back(): NavigationResult {
     if (this._currentIndex <= 0) {
       throw new DOMException("Cannot go back", "InvalidStateError");
@@ -499,6 +605,43 @@ export class MockNavigation implements Navigation {
     }
 
     return this._performTraversal(this._currentIndex + 1, true);
+  }
+
+  /**
+   * A navigation the user makes in the browser, `make` being the call that
+   * starts it: a link, a form, Back. The browser aborts the running one with
+   * nothing on the stack: what that queues runs before the event of the new
+   * one, and a timer it sets fires after (measured on Chromium 159, Firefox
+   * 159 and WebKit 27.2). A bare call aborts and dispatches within the call,
+   * as a script's `navigation.navigate()` or `location.assign()` does.
+   */
+  async byUser(make: () => unknown): Promise<void> {
+    await new Promise<void>((resolve) => {
+      this._startWithNothingOnTheStack(() => true, resolve);
+    });
+    make();
+  }
+
+  /** `window.stop()`: ends the running navigation, and nothing follows it. */
+  stop(): void {
+    this._ongoingAbortController?.abort();
+    this._ongoingAbortController = null;
+  }
+
+  /**
+   * Puts an entry of another document before the ones there are: a traversal
+   * onto it leaves this document.
+   */
+  precededBy(url: string): void {
+    this._entries.unshift(
+      new MockNavigationEntry(url, { index: 0, sameDocument: false }),
+    );
+
+    for (const [index, entry] of this._entries.entries()) {
+      entry._setIndex(index);
+    }
+
+    this._currentIndex += 1;
   }
 
   reload(): NavigationResult {
@@ -608,7 +751,7 @@ export class MockNavigation implements Navigation {
       destinationKey: target.key,
       destinationId: target.id,
       destinationIndex: target.index,
-      canIntercept: true,
+      canIntercept: target.sameDocument,
       userInitiated,
       info,
       hashChange: isHashChange(this.currentUrl, target.url),
@@ -629,15 +772,18 @@ export class MockNavigation implements Navigation {
     }
 
     const landing = new Promise<NavigationResult>((resolve, reject) => {
-      setTimeout(() => {
-        const index = this._entries.findIndex((entry) => entry.key === key);
+      this._startWithNothingOnTheStack(
+        () => this._entries.some((entry) => entry.key === key),
+        () => {
+          const index = this._entries.findIndex((entry) => entry.key === key);
 
-        if (index === -1) {
-          reject(new DOMException("The entry is gone", "AbortError"));
-        } else {
-          resolve(this._performTraversal(index, false, info));
-        }
-      }, 0);
+          if (index === -1) {
+            reject(new DOMException("The entry is gone", "AbortError"));
+          } else {
+            resolve(this._performTraversal(index, false, info));
+          }
+        },
+      );
     });
 
     const committed = landing.then((result) => result.committed);
@@ -648,6 +794,23 @@ export class MockNavigation implements Navigation {
     finished.catch(() => undefined);
 
     return { committed, finished };
+  }
+
+  /**
+   * The browser aborts the running navigation, if `aborts()`, and starts the
+   * new one with the microtasks of the abort run in between (measured on
+   * Chromium 159, Firefox 159 and WebKit 27.2, #3354).
+   */
+  private _startWithNothingOnTheStack(
+    aborts: () => boolean,
+    start: () => void,
+  ): void {
+    setTimeout(() => {
+      if (aborts()) {
+        this._ongoingAbortController?.abort();
+      }
+    }, 0);
+    setTimeout(start, 0);
   }
 
   private _performNavigation(params: NavigationParams): NavigationResult {
@@ -690,7 +853,17 @@ export class MockNavigation implements Navigation {
       this._scrolls.push(this.currentUrl);
     };
 
+    this._leaving = !params.sameDocument;
     this._dispatch(event);
+    this._leaving = false;
+
+    // A listener cancelled it: the browser aborts it and commits nothing
+    // (measured on Chromium 159, Firefox 159 and WebKit 27.2).
+    if (event.defaultPrevented) {
+      this.stop();
+
+      return { committed: PENDING, finished: PENDING };
+    }
 
     // A precommit handler can redirect the navigation before it commits.
     let committedUrl = params.destinationUrl;
@@ -804,6 +977,12 @@ export class MockNavigation implements Navigation {
 
     this._ongoingAbortController = null;
 
+    // A traversal nobody intercepts: the browser restores the position of its
+    // entry, unless the page declares that it does.
+    if (isTraverse && history.scrollRestoration !== "manual") {
+      this._scrolls.push(this.currentUrl);
+    }
+
     return {
       committed: Promise.resolve(entry),
       finished: Promise.resolve(entry),
@@ -889,8 +1068,9 @@ export class MockNavigation implements Navigation {
     if (params.downloadRequest !== undefined) {
       this._ongoingAbortController = null;
 
-      // A navigation started during the download's own event cancels the
-      // download (measured on Chromium 153).
+      // A write within the download's own event cancels the download, and a
+      // traversal, which starts later, does not (measured on Chromium 159,
+      // Firefox 159 and WebKit 27.2).
       if (!signal.aborted) {
         this._downloads.push(params.destinationUrl);
       }
@@ -902,10 +1082,22 @@ export class MockNavigation implements Navigation {
       return undefined;
     }
 
-    // The session history keeps the entry, so it is applied; the old
-    // document, with every promise it holds, is gone, so these never settle.
+    if (this._loadsNothing) {
+      if (!this._abortsLeft) {
+        this._ongoingAbortController = null;
+      }
+
+      return { committed: PENDING, finished: PENDING };
+    }
+
     this._ongoingAbortController = null;
-    this._crossDocumentNavigations.push(params.destinationUrl);
+
+    // A write within its event has taken its place.
+    if (!signal.aborted) {
+      this._crossDocumentNavigations.push(params.destinationUrl);
+      this._loading = applyNavigation;
+      this._loadOfElement = params.sourceElement != null;
+    }
 
     if (params.canIntercept && this._strictIntercept) {
       throw new DOMException(
@@ -914,11 +1106,45 @@ export class MockNavigation implements Navigation {
       );
     }
 
-    applyNavigation();
+    // The session history keeps the entry. The old document, with every promise
+    // it holds, goes, so these never settle.
+    if (this._deferTraversals) {
+      this._arriveIn(LOAD_TASKS, applyNavigation);
+    } else {
+      applyNavigation();
+    }
 
     return { committed: PENDING, finished: PENDING };
   }
 
+  /**
+   * The new document comes `tasks` tasks from now with its entry, unless
+   * something ends its load.
+   */
+  private _arriveIn(tasks: number, load: () => MockNavigationEntry): void {
+    setTimeout(() => {
+      if (this._loading !== load) {
+        return;
+      }
+
+      if (tasks > 1) {
+        this._arriveIn(tasks - 1, load);
+      } else {
+        this._loading = undefined;
+        load();
+      }
+    }, 0);
+  }
+
+  /** Applies the load under way: the document it brings has not come yet. */
+  private _loading: (() => MockNavigationEntry) | undefined;
+  /** Whether an element, a link or a form, has started that load. */
+  private _loadOfElement = false;
+  /** Whether the event of a navigation to another document is under way. */
+  private _leaving = false;
+  private _givesReturnsUp = false;
+  private _loadsNothing = false;
+  private _abortsLeft = false;
   private _strictIntercept = false;
   private _precommitSupported = true;
   private readonly _scrolls: string[] = [];
@@ -957,7 +1183,8 @@ export class MockNavigation implements Navigation {
    * `traverseTo()` commits a task after the call, as a browser does (measured
    * on Chromium 153, Firefox 155 and WebKit 26.6). `back()` and `forward()`
    * stay synchronous: they stand for the user's traversal, which starts the
-   * scenario.
+   * scenario. A load takes its time as well: the document it brings, and its
+   * entry, come some tasks later.
    */
   deferTraversals(): void {
     this._deferTraversals = true;
@@ -973,8 +1200,8 @@ export class MockNavigation implements Navigation {
   }
 
   /**
-   * A browser without precommit handlers — released Safari, Chromium before
-   * 141 (MDN): `intercept()` ignores `precommitHandler`.
+   * A browser without precommit handlers — Safari before 27.3, Chromium
+   * before 141 (MDN): `intercept()` ignores `precommitHandler`.
    */
   disablePrecommit(): void {
     this._precommitSupported = false;
@@ -990,7 +1217,40 @@ export class MockNavigation implements Navigation {
     this._handlersWithinCall = true;
   }
 
-  /** URLs this document was left for: cross-document navigations no listener intercepted. */
+  /**
+   * No load brings a page from now on: a `mailto:` link, a file or a 204 the
+   * server answers with. The document stays with its entries, and in Firefox
+   * and WebKit nothing tells it so; Chromium aborts the event of such a
+   * navigation when the next one starts (measured on Chromium 159, Firefox 159
+   * and WebKit 27.2).
+   */
+  loadNothing(): void {
+    this._loadsNothing = true;
+  }
+
+  /**
+   * Chromium: the signal of a navigation left to the browser that has loaded
+   * nothing is aborted when the next one starts, or on a stop (measured on
+   * Chromium 159). Firefox and WebKit abort none.
+   */
+  abortLeftNavigations(): void {
+    this._abortsLeft = true;
+  }
+
+  /**
+   * WebKit: a `traverseTo()` within the event of a navigation to another
+   * document is given up for it: `committed` rejects, and no event comes. One
+   * on the next task goes, and ends the load only when no element has started
+   * it, as `location.assign()` does (measured on WebKit 27.2).
+   */
+  giveReturnsUp(): void {
+    this._givesReturnsUp = true;
+  }
+
+  /**
+   * URLs this document was left for: cross-document navigations no listener
+   * intercepted and nothing ended before the new document came.
+   */
   get crossDocumentNavigations(): readonly string[] {
     return this._crossDocumentNavigations;
   }
@@ -1002,7 +1262,8 @@ export class MockNavigation implements Navigation {
 
   /**
    * The document's URL each time the browser applied a navigation's scroll:
-   * when its handlers finished, or on `event.scroll()` (#2751).
+   * when its handlers finished, on `event.scroll()` (#2751), or as it committed
+   * a traversal no listener intercepted.
    */
   get scrolls(): readonly string[] {
     return this._scrolls;

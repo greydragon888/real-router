@@ -73,7 +73,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - `opts.hash === ""` → **clear** the fragment. `router.navigate("home", {}, undefined, { hash: "" })` lands on `/home`.
 - `opts.hash === "value"` (non-empty string) → **set** the fragment. `router.navigate("home", {}, undefined, { hash: "footer" })` lands on `/home#footer`. Decoded form (no leading `#`); the plugin encodes per RFC 3986 (`encodeHashFragment`).
 
-`state.context.url.hashChanged` is `true` only when the resolved hash differs from the previous transition's published hash (`fromState.context.url.hash`), or when the browser fires `event.hashChange === true` for a hash-only navigation. Subscribers should branch on `hashChanged`, not on the overloaded `force` flag.
+`state.context.url.hashChanged` is `true` only when the resolved hash differs from the previous transition's published hash (`fromState.context.url.hash`), or when the browser brings the page the router shows another fragment than its entry has (A10). Subscribers should branch on `hashChanged`, not on the overloaded `force` flag.
 
 **Initial transition (no `fromState`):** the plugin reads `location.hash` lazily via `getDecodedHash(browser)` in `onTransitionSuccess`, so F5 on `/page#anchor` preserves the fragment without explicit priming.
 
@@ -160,6 +160,46 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 **Test:** `tests/functional/history-write-scroll-3036.test.ts` owns the writes, the controls under both modes and a browser with no current entry; `tests/property/history-model.properties.ts` asserts no scroll for every `historyPush` that keeps the path and the query.
 
 **Why it matters:** The History API scrolls no write, and the browser scrolls a navigation the plugin intercepts when it finishes. Without the rule, opening a history-backed modal moves the page to the top, every scroll-spy write moves it to the anchor, and in modes `"restore"` and `"top"` Back from the modal stays at the top (measured on Chromium 153, Firefox 157 and WebKit 27.2).
+
+---
+
+### A9. The Focus Ends Where browser-plugin Leaves It (#3354)
+**Category:** Bidirectional Sync
+**Testable:** Example-based + PBT
+**Description:** Navigations leave the focus where it is, unless one of them would have loaded a document: then the browser resets it once, as the load does.
+
+**Precondition:**
+- The plugin intercepts the navigations: its own writes and traversals, and those the browser starts
+- No listener that runs after the plugin's names `focusReset`
+
+**Postcondition:**
+- After the plugin's own write or traversal, a Back or Forward, `history.pushState()` or `replaceState()`, a link to a fragment no element has, the intercept has said `focusReset: "manual"` and the focus is where it was — also when the router refuses the navigation or no route matches it. The browser's scroll to a fragment an element has takes the focus along, whatever the option
+- After a link, a GET form, `location.assign()` or `navigation.navigate()` that would load a document, or a link to a fragment an element has, the plugin has named no `focusReset`: the browser moves the focus to the first element with `autofocus`, or to the `<body>`, unless a listener that ran before the plugin's asked for `"manual"` or an element has got the focus since the navigation started
+- A write that ends one of those before its reset names no `focusReset` either, whichever router of the page made it; the navigation after it does
+- One of those that a traversal or a download ends, or that is cancelled, passes no reset on
+
+**Test:** `tests/functional/focus-reset-3354.test.ts` owns the navigations of each kind, on a `MockNavigation` that resets the focus as the browser does; `tests/property/focus-reset.properties.ts` asserts the rule for random sequences of navigations that overlap, with guards that redirect, wait and refuse.
+
+**Why it matters:** By default the browser moves the focus after every navigation a page intercepts. Then a search field that navigates on every input loses it at the first letter and keeps "c" of "cart" (measured on Chromium 159 and Firefox 159), and a `<select>` that navigates cannot be used from the keyboard.
+
+---
+
+### A10. A Navigation That Changes the Fragment of the Page Publishes It (#3354)
+**Category:** Bidirectional Sync
+**Testable:** Example-based + PBT
+**Description:** A navigation of the browser that brings the page the router shows another fragment, or takes its fragment off, publishes that.
+
+**Precondition:**
+- A link, a traversal, `location.href` or `navigation.navigate()` to the router's path and query, wherever the browser stands: on the entry the router stands on, or on that of a navigation the router holds
+- `history.pushState()` and `replaceState()` change the URL alone and publish nothing, so the entry the router stands on can have a fragment the router has not published
+
+**Postcondition:**
+- To another fragment than that entry has, an empty one or none included: one transition, and `state.context.url.hash` is the fragment of `currentEntry.url`, decoded
+- To the fragment that entry has: no transition, and `state.context.url.hash` stays — a link to the section in view, a Back that closes a dialog
+
+**Test:** `tests/functional/published-fragment-3354.test.ts` owns the arcs; `tests/property/published-fragment.properties.ts` asserts the rule for random sequences of links, traversals and writes over a navigation the router holds.
+
+**Why it matters:** `event.hashChange` misses a link to the page without its fragment, in Chromium and Firefox, and a link to a part of the page while a slow page is loading. By it alone `state.context.url.hash` keeps the old fragment there, and a tab chosen by the fragment stays open at a URL that no longer names it.
 
 ---
 
@@ -875,8 +915,8 @@ The guard is implemented by the pure helper `isSameHref(target, currentHref)` in
 - If error is not `RouterError`: returns to the router's entry; core's one line names the error, and `Critical error in navigate handler` names one the call threw before the navigation began
 - If error is a `RouterError` that refuses (`CANNOT_DEACTIVATE`, `CANNOT_ACTIVATE`, `ROUTE_NOT_FOUND`, …): returns to the router's entry, and nobody logs it
 - `SAME_STATES`: an entry at another path or query than the router's gets the router's URL (A5); a URL that differs only in its fragment keeps it
-- `TRANSITION_CANCELLED`: once a look finds none of the router navigations announced since running, nothing is done while another navigation owns the URL — one the browser started since, or one the router committed; with none — a quiet cancel, or a newer router navigation refused or cancelled in turn — it returns to the router's entry; a router whose listener limit refused the watch waits for nothing and does nothing — the URL is left to the other navigations, a quiet cancel included
-- `SAME_STATES` of a navigation a newer one has aborted: nothing is done — the newer one owns the URL
+- `TRANSITION_CANCELLED`: once a look finds none of the router navigations announced since running, nothing is done while another navigation owns the URL — one the router committed, or one of the browser's that has ended this one; with none — a quiet cancel, or a newer router navigation refused or cancelled in turn — it returns to the router's entry; a router whose listener limit refused the watch waits for nothing and does nothing — the URL is left to the other navigations, a quiet cancel included
+- A navigation the browser has ended, whatever it was refused with: its handler does nothing — what has ended it decides (F7)
 - After a return the intercept rejects with the error
 
 **Why it matters:** Distinguishes expected routing errors from unexpected exceptions.
@@ -970,6 +1010,30 @@ The guard is implemented by the pure helper `isSameHref(target, currentHref)` in
 **Test:** `tests/property/refused-navigation.properties.ts`; the arcs one by one in `tests/functional/return-keeps-redirect-2879.test.ts`.
 
 **Why it matters:** Nothing cancels a `traverseTo()`. A write in that moment either is overtaken by it, and the URL leaves the router's, or aborts it, and the browser reports an unhandled `AbortError`.
+
+---
+
+### F7. What Ends a Navigation Decides About Its URL (#3354)
+**Category:** Error Recovery
+**Testable:** Example-based + PBT
+**Description:** A navigation the browser ends while the router still holds it leaves the URL to what has ended it.
+
+**Precondition:**
+- A navigation the browser has committed and the router has not: a guard or a leave listener has not answered
+- The user, or a script, starts another navigation, or the first one is stopped
+
+**Postcondition:**
+- A newer navigation the router allows ends as if the first had arrived: the entry of the first stays behind it
+- A newer one the router refuses returns to the entry the router stands on; when a push has removed that entry, the current one gets the router's URL
+- A Back or a Forward of the user to the entry the router stands on ends there, and the router reports nothing
+- A newer one the browser performs loads its document. For a push the plugin asks the browser back within the navigate event, and only while the entry to go back to is there, at its URL; after a link or a form it asks again on the next task; for a replace, a reload and a traversal it asks nothing
+- With nothing newer — `window.stop()`, a download, a navigation a listener cancels — the browser returns to the entry the router stands on, on the next task
+- While a navigation of the router's own that has cancelled the held one runs, nothing takes the browser back, whatever ends the held one: the entry of a redirect with `replace: true` is the held navigation's, and the page behind stays in the history. The browser returns once that navigation is refused. A file, a `mailto:` or a download that the redirecting guard starts itself is the exception: the page behind can leave the history
+- An entry at the path and the query the router shows is left alone, whatever ends its navigation, unless that one brings another fragment (A10): the router holds nothing there
+
+**Test:** `tests/functional/overtaken-navigation-3354.test.ts` owns the table, in the user's order of events and in a script's; `tests/property/refused-navigation.properties.ts` asserts the rule for random traversals and pushes that another one, a file of the server or a stop ends.
+
+**Why it matters:** The browser aborts a navigation and runs the microtasks before it announces the one the user starts. A return from the aborted navigation's handler ends that one: a second press on a slow link opens no page, and two quick Backs leave the page where it is.
 
 ---
 
@@ -1276,6 +1340,8 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 | A6. The Browser's Scroll at the Router's URL (#2751) | Bidirectional | Example + PBT | High |
 | A7. No Browser Scroll for a Traversal the Page Restores (#3036) | Bidirectional | Example + PBT | High |
 | A8. No Browser Scroll for a History API Write That Keeps the Path and the Query (#3036) | Bidirectional | Example + PBT | High |
+| A9. The Focus Ends Where browser-plugin Leaves It (#3354) | Bidirectional | Example + PBT | High |
+| A10. A Navigation That Changes the Fragment of the Page Publishes It (#3354) | Bidirectional | Example + PBT | High |
 | B1. Entry-to-State Matching | History | PBT | Critical |
 | B2. peekBack Index | History | PBT | High |
 | B3. peekForward Index | History | PBT | High |
@@ -1314,6 +1380,7 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 | F4. Double-Error Handling | Error | Example | Medium |
 | F5. Refused Navigation Returns to Origin (#2740) | Error | PBT | Critical |
 | F6. Commit During the Return Stands (#2879) | Error | PBT | Critical |
+| F7. What Ends a Navigation Decides About Its URL (#3354) | Error | Example + PBT | Critical |
 | G1. Base Path Stripping | URL | PBT | High |
 | G2. Base Path Building | URL | PBT | High |
 | G3. URL Parsing Robustness | URL | PBT | High |

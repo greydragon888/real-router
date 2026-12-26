@@ -593,6 +593,34 @@ describe("#2802 — a browser navigation a newer router navigation cancels leave
     });
   });
 
+  it("a redirect the newer navigation's .catch() starts that commits the URL the Back reached lets the Back's navigation finish", async () => {
+    const { mock, router: r } = await setup();
+
+    await r.navigate("users.view", { id: "42" });
+
+    const end = gate(r, "users.list");
+
+    holdTheLeave(r);
+
+    const outcome = outcomeOf(mock.back());
+
+    await settle();
+
+    void r.navigate("users.list").catch(() => {
+      void r.navigate("home").catch(() => undefined);
+    });
+    await settle();
+    end(false);
+    await settle();
+
+    expect({ ...where(mock), back: outcome() }).toStrictEqual({
+      entries: ["/home", "/users/view/42"],
+      index: 0,
+      route: "home",
+      back: "finished",
+    });
+  });
+
   it.each([
     [
       "while the newer navigation runs",
@@ -725,6 +753,31 @@ describe("#2802 — a browser navigation a newer router navigation cancels leave
       cancelled: "finished",
       entries: ["/home", "/users/view/42"],
       index: 0,
+      route: "users.view",
+    });
+  });
+
+  it("a link that loads nothing takes the page back from the URL a refused watch has left", async () => {
+    const { mock, router: r } = await setup(1);
+
+    await r.navigate("users.view", { id: "42" });
+
+    const end = gate(r, "users.list");
+
+    holdTheLeave(r);
+    mock.back();
+    await settle();
+    void r.navigate("users.list").catch(() => undefined);
+    await settle();
+    end(false);
+    await settle();
+    mock.loadNothing();
+    await mock.byUser(() => mock.navigate("mailto:a@b.c"));
+    await settle();
+
+    expect(where(mock)).toStrictEqual({
+      entries: ["/home", "/users/view/42"],
+      index: 1,
       route: "users.view",
     });
   });
