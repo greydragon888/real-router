@@ -50,7 +50,7 @@ shared/
 | @changesets/cli | 3.2                                              | `toolchain/repo` `devDependencies`                                                             |
 | Prettier        | 3.10                                             | `toolchain/lint` `devDependencies`                                                             |
 | fast-check      | 5.0                                              | root `devDependencies` (property tests)                                                        |
-| OS              | dev: macOS 26 (Darwin 25.x) · CI: Ubuntu (Linux) | local `uname` / `runs-on` in workflows                                                         |
+| OS              | dev: macOS 27 (Darwin 27.x) · CI: Ubuntu (Linux) | local `uname` / `runs-on` in workflows                                                         |
 | bash            | dev: **3.2** (macOS) · CI: 5.x (Ubuntu)          | scripts must target the **3.2 lower bound** — no associative arrays, no `${v^^}`, no `mapfile` |
 
 Notes on the first three rows:
