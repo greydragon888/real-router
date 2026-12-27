@@ -1573,9 +1573,11 @@ const DIFFERENCE = {
     "shared/browser-env/popstate-handler.ts › onPopstate › handler",
     "shared/browser-env/validation.ts › createOptionsValidator › validate",
     "shared/dom-utils/scroll-spy.ts › createObserverPair › getContainer",
+    "shared/dom-utils/scroll-spy.ts › isRightAt › getContainer",
+    "shared/dom-utils/scroll-spy.ts › measure › getContainer",
+    "shared/dom-utils/scroll-spy.ts › meet › getContainer",
     "shared/dom-utils/scroll-spy.ts › observeMatches › getContainer",
     "shared/dom-utils/scroll-spy.ts › reconcile › getContainer",
-    "shared/dom-utils/scroll-spy.ts › start › getContainer",
   ],
 };
 

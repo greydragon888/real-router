@@ -112,15 +112,21 @@ function buildEntry(
   top: number,
   isIntersecting = true,
 ): IntersectionObserverEntry {
+  const rect = {
+    top,
+    bottom: top + 100,
+    left: 0,
+    right: 100,
+    height: 100,
+  } as DOMRect;
+
+  target.getBoundingClientRect = () => rect;
+
   return {
     target,
     isIntersecting,
     intersectionRatio: isIntersecting ? 1 : 0,
-    boundingClientRect: {
-      top,
-      bottom: top + 100,
-      height: 100,
-    } as DOMRectReadOnly,
+    boundingClientRect: rect,
     intersectionRect: {
       top,
       bottom: top + 100,
@@ -139,15 +145,21 @@ function buildEntryWithZone(
   height: number,
   zoneTop: number,
 ): IntersectionObserverEntry {
+  const rect = {
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 100,
+    height,
+  } as DOMRect;
+
+  target.getBoundingClientRect = () => rect;
+
   return {
     target,
     isIntersecting: true,
     intersectionRatio: 1,
-    boundingClientRect: {
-      top,
-      bottom: top + height,
-      height,
-    } as DOMRectReadOnly,
+    boundingClientRect: rect,
     intersectionRect: {
       top: zoneTop,
       bottom: zoneTop,
@@ -160,6 +172,41 @@ function buildEntryWithZone(
     } as DOMRectReadOnly,
     time: 0,
   };
+}
+
+// What a browser reports while nothing scrolls: a section once, soon after
+// `observe()`, and no more until it is observed anew.
+function installRestingObserver(inZone: HTMLElement): void {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      readonly #report: (entries: IntersectionObserverEntry[]) => void;
+      readonly #observed = new Set<Element>();
+
+      constructor(report: (entries: IntersectionObserverEntry[]) => void) {
+        this.#report = report;
+      }
+
+      public observe(target: HTMLElement): void {
+        if (this.#observed.has(target)) {
+          return;
+        }
+
+        this.#observed.add(target);
+        setTimeout(() => {
+          this.#report([buildEntry(target, 130, target === inZone)]);
+        }, 0);
+      }
+
+      public unobserve(target: Element): void {
+        this.#observed.delete(target);
+      }
+
+      public disconnect(): void {
+        this.#observed.clear();
+      }
+    },
+  );
 }
 
 function setupAnchors(ids: readonly string[]): HTMLElement[] {
@@ -541,7 +588,7 @@ describe("RouterProvider — scrollSpy", () => {
   });
 
   it("cooldown clears after the 500ms safety timeout", async () => {
-    const [s1] = setupAnchors(["section-1", "section-2"]);
+    const [s1] = setupAnchors(["section-1"]);
 
     render(
       <RouterProvider router={router} scrollSpy={{ selector: "[id]" }}>
@@ -551,7 +598,7 @@ describe("RouterProvider — scrollSpy", () => {
 
     await act(async () => {
       await router.navigate("test", {}, undefined, {
-        hash: "section-2",
+        hash: "renamed",
         force: true,
         hashChange: true,
       });
@@ -601,6 +648,77 @@ describe("RouterProvider — scrollSpy", () => {
   });
 
   // ── debounce coalescing ───────────────────────────────────────────────────
+
+  it("names the section in the zone after a link that leaves none in the address (#3369)", async () => {
+    const [section] = setupAnchors(["section-1", "section-2"]);
+
+    installRestingObserver(section);
+    render(
+      <RouterProvider router={router} scrollSpy={{ selector: "[id]" }}>
+        <div />
+      </RouterProvider>,
+    );
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(globalThis.location.hash).toBe("#section-1");
+
+    await router.navigate("test", {}, undefined, {
+      hash: "",
+      force: true,
+      hashChange: true,
+    });
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(globalThis.location.hash).toBe("#section-1");
+  });
+
+  it("keeps the section of a link until the reader scrolls (#3370)", async () => {
+    const [picked, next] = setupAnchors(["section-1", "section-2"]);
+    let scrolled = 0;
+
+    picked.getBoundingClientRect = () =>
+      ({
+        top: -scrolled,
+        bottom: 40 - scrolled,
+        left: 0,
+        right: 100,
+      }) as DOMRect;
+    vi.spyOn(document.documentElement, "scrollTop", "get").mockImplementation(
+      () => scrolled,
+    );
+    render(
+      <RouterProvider router={router} scrollSpy={{ selector: "[id]" }}>
+        <div />
+      </RouterProvider>,
+    );
+    await router.navigate("test", {}, undefined, {
+      hash: "section-1",
+      force: true,
+      hashChange: true,
+    });
+    // The page comes to the section, and the next one comes into the zone.
+    document.dispatchEvent(new Event("scroll"));
+    ioInstances.at(-1)?.trigger([buildEntryWithZone(next, 180, 40, 120)]);
+    document.dispatchEvent(new Event("scrollend", { bubbles: true }));
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(globalThis.location.hash).toBe("#section-1");
+
+    scrolled = 10;
+    document.dispatchEvent(new Event("scroll"));
+    ioInstances.at(-1)?.trigger([buildEntryWithZone(next, 170, 40, 120)]);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(globalThis.location.hash).toBe("#section-2");
+  });
 
   it("coalesces N intersection events into <= 1 navigate (rAF + 150ms debounce)", () => {
     const [s1, s2, s3] = setupAnchors(["section-1", "section-2", "section-3"]);

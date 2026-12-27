@@ -112,15 +112,21 @@ function buildEntry(
   top: number,
   isIntersecting = true,
 ): IntersectionObserverEntry {
+  const rect = {
+    top,
+    bottom: top + 100,
+    left: 0,
+    right: 100,
+    height: 100,
+  } as DOMRect;
+
+  target.getBoundingClientRect = () => rect;
+
   return {
     target,
     isIntersecting,
     intersectionRatio: isIntersecting ? 1 : 0,
-    boundingClientRect: {
-      top,
-      bottom: top + 100,
-      height: 100,
-    } as DOMRectReadOnly,
+    boundingClientRect: rect,
     intersectionRect: {
       top,
       bottom: top + 100,
@@ -139,15 +145,21 @@ function buildEntryWithZone(
   height: number,
   zoneTop: number,
 ): IntersectionObserverEntry {
+  const rect = {
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 100,
+    height,
+  } as DOMRect;
+
+  target.getBoundingClientRect = () => rect;
+
   return {
     target,
     isIntersecting: true,
     intersectionRatio: 1,
-    boundingClientRect: {
-      top,
-      bottom: top + height,
-      height,
-    } as DOMRectReadOnly,
+    boundingClientRect: rect,
     intersectionRect: {
       top: zoneTop,
       bottom: zoneTop,
@@ -541,7 +553,7 @@ describe("RouterProvider — scrollSpy", () => {
   });
 
   it("cooldown clears after the 500ms safety timeout", async () => {
-    const [s1] = setupAnchors(["section-1", "section-2"]);
+    const [s1] = setupAnchors(["section-1"]);
 
     render(
       <RouterProvider router={router} scrollSpy={{ selector: "[id]" }}>
@@ -551,7 +563,7 @@ describe("RouterProvider — scrollSpy", () => {
 
     await act(async () => {
       await router.navigate("test", {}, undefined, {
-        hash: "section-2",
+        hash: "renamed",
         force: true,
         hashChange: true,
       });

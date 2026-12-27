@@ -33,7 +33,7 @@ export const SECTIONS: Section[] = [
   {
     id: "section-5",
     title: "5. Cooldown gate",
-    body: "User-driven Link click triggers smooth scrollIntoView. Spy enters cooldown until scrollend or 500ms timeout.",
+    body: "User-driven Link click triggers smooth scrollIntoView. Spy waits until the page has come to rest: 150ms after a scrollend, or 500ms without a scroll.",
   },
   {
     id: "section-6",

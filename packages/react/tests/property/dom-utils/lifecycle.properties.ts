@@ -28,7 +28,8 @@
  *                                    skipTransition()
  * - `createScrollSpy`              — IntersectionObserver + MutationObserver +
  *                                    rAF + timers + getTransitionSource +
- *                                    2 router subscriptions: the richest-
+ *                                    2 router subscriptions + click, scroll
+ *                                    and scrollend listeners: the richest-
  *                                    resource factory, so the one whose
  *                                    teardown completeness most needs the
  *                                    cross-factory lock (#784). Its active path

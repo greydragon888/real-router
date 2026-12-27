@@ -4,9 +4,11 @@
  * The five reactive utilities (createRouteAnnouncer, createScrollRestoration,
  * createDirectionTracker, createViewTransitions, createScrollSpy) each register
  * resources that OUTLIVE the returned instance unless `destroy()` releases them:
- * `router.subscribe` / `router.subscribeLeave` registrations, plugin-API event
- * listeners (`getPluginApi(router).addEventListener`), global `pagehide` /
- * `popstate` listeners, and IntersectionObserver / MutationObserver instances.
+ * `router.subscribe` / `router.subscribeLeave` registrations, listeners of the
+ * shared transition source, plugin-API event listeners
+ * (`getPluginApi(router).addEventListener`), global listeners
+ * (`pagehide`, `popstate`, `click`, `scroll`, `scrollend`), and
+ * IntersectionObserver / MutationObserver instances.
  * A create→destroy cycle that forgets one teardown leaks one resource per cycle
  * into a long-lived router / global. Timers, rAF handles and DOM nodes are not
  * counted.
@@ -22,11 +24,11 @@
  * The ≥1000× gap is the proven discriminating power. To re-validate: delete an
  * `unsubscribe()` / `removeEventListener` / `disconnect()` call from any utility's
  * `destroy()` and the matching assertion fails with the leaked count — except in
- * scroll-spy's debouncer and cooldown, whose timers and `scrollend` listener only
- * an intersection or a hash navigation creates.
+ * scroll-spy's debouncer and cooldown, which hold timers alone.
  */
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
+import { getTransitionSource } from "@real-router/sources";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -80,27 +82,32 @@ const ROUTES = [
 const CYCLES = 1000;
 
 // Minimal URL-context plugin so createScrollSpy sees a `state.context.url` and
-// wires up its IntersectionObserver instead of warn-once + NOOP.
+// wires up its IntersectionObserver instead of warn-once + NOOP. The hash names
+// an element of the page, so the spy listens to the scrolls too.
 const urlContextPlugin: PluginFactory = (router) => {
   const claim = getPluginApi(router).claimContextNamespace("url");
 
   return {
     onTransitionSuccess: (toState) => {
-      claim.write(toState, { hash: "", hashChanged: false });
+      claim.write(toState, { hash: "anchor", hashChanged: true });
     },
   };
 };
 
 /**
  * Track the live (registered-but-not-released) `subscribe` / `subscribeLeave`
- * registrations and plugin-API listeners of `router`.
+ * registrations, plugin-API listeners and transition-source listeners of
+ * `router`.
  */
 function instrumentRouter(router: Router): {
   sub: number;
   leave: number;
   plugin: number;
+  transition: number;
 } {
-  const live = { sub: 0, leave: 0, plugin: 0 };
+  const live = { sub: 0, leave: 0, plugin: 0, transition: 0 };
+  // One for the life of the router, so its own listeners are taken before the count.
+  const source = getTransitionSource(router);
 
   pluginCounts.set(router, live);
 
@@ -130,28 +137,59 @@ function instrumentRouter(router: Router): {
     };
   };
 
+  const realTransition = source.subscribe.bind(source);
+
+  source.subscribe = (listener) => {
+    live.transition += 1;
+    const off = realTransition(listener);
+
+    return () => {
+      live.transition -= 1;
+      off();
+    };
+  };
+
   return live;
 }
 
+/** A listener is known by its type and by the phase it hears the event in. */
+const keyOf = (type: string, options: unknown): string =>
+  `${type} ${(options as AddEventListenerOptions | undefined)?.capture === true}`;
+
 describe("dom-utils reactive lifecycle — create→destroy leaks no resources", () => {
-  let liveListeners: Map<string, number>;
+  let liveListeners: Map<string, Set<unknown>>;
+
+  const countIn = (type: string, capture: boolean): number =>
+    liveListeners.get(keyOf(type, { capture }))?.size ?? 0;
+
+  const liveCount = (type: string): number =>
+    countIn(type, true) + countIn(type, false);
+
+  const spyListeners = (): number[] =>
+    ["click", "scroll", "scrollend"].map((type) => liveCount(type));
 
   beforeEach(() => {
-    // Track global event-listener balance by type (pagehide, popstate, …).
-    liveListeners = new Map<string, number>();
+    // Track the global listeners (pagehide, popstate, …). As in a browser, a
+    // listener counts once, and removing an absent one is no change.
+    liveListeners = new Map<string, Set<unknown>>();
     const realAdd = globalThis.addEventListener.bind(globalThis);
     const realRemove = globalThis.removeEventListener.bind(globalThis);
 
     vi.spyOn(globalThis, "addEventListener").mockImplementation(
       (type: string, ...rest: unknown[]) => {
-        liveListeners.set(type, (liveListeners.get(type) ?? 0) + 1);
+        const key = keyOf(type, rest[1]);
+
+        liveListeners.set(
+          key,
+          (liveListeners.get(key) ?? new Set()).add(rest[0]),
+        );
 
         (realAdd as (t: string, ...a: unknown[]) => void)(type, ...rest);
       },
     );
     vi.spyOn(globalThis, "removeEventListener").mockImplementation(
       (type: string, ...rest: unknown[]) => {
-        liveListeners.set(type, (liveListeners.get(type) ?? 0) - 1);
+        liveListeners.get(keyOf(type, rest[1]))?.delete(rest[0]);
 
         (realRemove as (t: string, ...a: unknown[]) => void)(type, ...rest);
       },
@@ -191,8 +229,8 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     }
 
     expect(live.sub).toBe(0);
-    expect(liveListeners.get("pagehide") ?? 0).toBe(0);
-    expect(liveListeners.get("popstate") ?? 0).toBe(0);
+    expect(liveCount("pagehide")).toBe(0);
+    expect(liveCount("popstate")).toBe(0);
 
     router.stop();
   });
@@ -210,7 +248,7 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
 
     expect(live.leave).toBe(0);
     expect(live.plugin).toBe(0);
-    expect(liveListeners.get("popstate") ?? 0).toBe(0);
+    expect(liveCount("popstate")).toBe(0);
 
     router.stop();
   });
@@ -250,7 +288,7 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     vi.unstubAllGlobals();
   });
 
-  it(`createScrollSpy: ${CYCLES} cycles before and after start release router.subscribe + every Intersection/Mutation observer`, async () => {
+  it(`createScrollSpy: ${CYCLES} cycles before and after start release the subscriptions, every Intersection/Mutation observer + the click and scroll listeners`, async () => {
     let liveObservers = 0;
 
     class CountingObserver {
@@ -304,13 +342,21 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     anchor.id = "anchor";
     document.body.append(anchor);
 
+    const spy = createScrollSpy(router, { selector: "[id]" });
+
+    // What the cycles below have to release.
+    expect(live).toStrictEqual({ sub: 1, leave: 0, plugin: 0, transition: 1 });
+    expect(spyListeners()).toStrictEqual([1, 1, 1]);
+
+    spy.destroy();
+
     for (let i = 0; i < CYCLES; i += 1) {
       createScrollSpy(router, { selector: "[id]" }).destroy();
     }
 
     expect(liveObservers).toBe(0);
-    expect(live.sub).toBe(0);
-    expect(live.leave).toBe(0);
+    expect(live).toStrictEqual({ sub: 0, leave: 0, plugin: 0, transition: 0 });
+    expect(spyListeners()).toStrictEqual([0, 0, 0]);
 
     router.stop();
     vi.unstubAllGlobals();

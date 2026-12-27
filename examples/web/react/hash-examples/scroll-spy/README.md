@@ -41,9 +41,9 @@ The example bundles **both** `@real-router/browser-plugin` and `@real-router/nav
 | Event | Result |
 | --- | --- |
 | Scroll past sections | URL hash tracks topmost visible h2; debounced ≤ 10/sec |
-| Click TOC `<Link hash>` to far section | URL goes directly to target; no flicker through intermediate sections (cooldown gate) |
-| F5 / direct load on `/article#section-5` | Scroll lands at section; spy preserves hash (same-hash check) |
-| Hash with no matching id (`/article#nonexistent`) | Spy self-heals to topmost real anchor on initial IO callback |
+| Click TOC `<Link hash>` to far section | URL goes directly to target; no flicker through intermediate sections (cooldown gate). The target stays until the reader scrolls |
+| F5 / direct load on `/article#section-5` | Scroll lands at section; its hash stays until the reader scrolls |
+| Hash with no matching id (`/article#nonexistent`) | Spy self-heals to the topmost real anchor in the zone, once the page has come to rest; after a link with such a hash, too |
 | Route without `[id]` anchors (`/about`) | Spy doesn't emit; previous hash preserved |
 | Invalid CSS selector | Spy enters `silenced` state, one `console.warn`, no emits |
 | Under `?plugin=browser` | Spy-emit `replace:true` → scroll-restoration skips (no magnetic snap) — foundation RFC §10.7 closure |
