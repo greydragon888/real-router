@@ -899,14 +899,26 @@ test("the program lists the runs page by page, reads their logs and writes the r
       workflow_runs: [
         apiRun(
           7,
-          "npm_and_yarn in /examples - Update #2",
+          "npm_and_yarn in /cross-router-bench - Update #2",
           "2026-12-15T03:14:07Z",
           ".github/workflows/x.yml",
+        ),
+        apiRun(
+          8,
+          "npm_and_yarn in /examples - Update #3",
+          "2026-12-15T03:14:07Z",
         ),
       ],
     },
     "/repos/o/r/actions/runs/46351248145/jobs": { jobs: [{ id: 11 }] },
     "/repos/o/r/actions/jobs/11/logs": LOG_46351248145,
+    "/repos/o/r/actions/runs/8/jobs": { jobs: [{ id: 12 }] },
+    "/repos/o/r/actions/jobs/12/logs": [
+      definition({ command: "version", directory: "/examples" }),
+      handled("@real-router/react"),
+      handled("vite"),
+      encountered(2),
+    ].join("\n"),
     "/repos/p/tool/releases/latest": release("v1.1.0", "2026-12-01T00:00:00Z"),
     "/repos/p/same/releases/latest": release("v2.0.0", "2026-12-01T00:00:00Z"),
   });
@@ -947,17 +959,18 @@ test("the program lists the runs page by page, reads their logs and writes the r
   const reading = JSON.parse(readFileSync(json, "utf8"));
   assert.equal(reading.markdown, printed);
   assert.equal(reading.clean, false);
-  // solid-js and the five the baseline does not hold; the examples' run is
-  // another workflow's, so the examples and the bench have no full run.
+  // The baseline holds @real-router/react of the examples and nothing else
+  // here; the bench's run is another workflow's, so the bench has no full run.
   assert.deepEqual(reading.keys, [
     "/ @size-limit/preset-small-lib: dependency_file_not_resolvable",
+    "/ @testing-library/jest-dom: dependency_file_not_resolvable",
     "/ @vitest/coverage-v8: dependency_file_not_resolvable",
     "/ @vitest/ui: dependency_file_not_resolvable",
     "/ size-limit: dependency_file_not_resolvable",
     "/ solid-js: dependency_file_not_resolvable",
     "/ vitest: dependency_file_not_resolvable",
+    "/examples vite: dependency_file_not_resolvable",
     "/ tool: aqua 1.0.0 behind 1.1.0",
-    "/examples no full run",
     "/cross-router-bench no full run",
   ]);
   assert.equal(

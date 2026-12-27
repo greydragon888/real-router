@@ -1,11 +1,5 @@
 {
-  "/": [
-    {
-      "dependency": "@testing-library/jest-dom",
-      "type": "dependency_file_not_resolvable",
-      "reason": "Its latest version is a major the root's peers refuse, and the root entry ignores no major of it: every run tries the major and fails until the stack takes it."
-    }
-  ],
+  "/": [],
   "/examples": [
     {
       "dependency": "@real-router/*",

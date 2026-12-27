@@ -8938,6 +8938,8 @@ Add the three transitive, override-pinned deps to the npm ecosystem's `ignore` l
 
 ## Dependabot npm job errors when it bumps ONE member of a peer-coupled set — nanostores, vite major (2026-07-02 / 2026-07-06)
 
+> **Updated (2026-12-27).** The root entry ignores the major of `@testing-library/jest-dom` too: "Dependabot leaves Stryker and the major of rollup to a bump by hand".
+
 > **Updated (2026-12-04).** Not every gated major gets the ignore below. `@testing-library/jest-dom` 8 and `preact` 11 are latest majors the stack does not take, and get no entry, by the owner's decision of 2026-12-03 (the 2026-12-03 banner of "The patches group takes production dependencies only"). The update of `jest-dom` to its major is among the known failures of Dependabot's runs, which no check reads yet (#3080).
 
 ### Problem
@@ -14540,6 +14542,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 > **Superseded in part (2026-10-02).** `babel-preset-solid` does not move by hand with `solid-js`: its patch may trail by one until a minor or major PR moves it — see "babel-preset-solid trails solid-js by a patch".
 
+> **Updated (2026-12-27).** The root entry ignores the major of `@testing-library/jest-dom` too: "Dependabot leaves Stryker and the major of rollup to a bump by hand".
+
 > **Updated (2026-12-03).** The group judges a dependency by the update to its latest version, and does not look for the latest version of a type it takes, so a member of the float set whose latest version is a major the stack does not take gets no patch. `solid-js` 2.0.0 shipped on 2026-11-17 and 1.9.20 on 2026-11-19. In the scheduled runs of 2026-11-30 — 46351248145 for the root, 46352001848 for the examples — the group read "Latest version is 2.0.3" for `solid-js` 1.9.19 and created no change for it, and the update to 2.0.3 that followed failed on the 1.x peers of the Solid build, `solid-refresh`, `vite-plugin-solid` and `babel-preset-solid` (`dependency_file_not_resolvable`); both lockfiles stayed on 1.9.19. The same root run is the control: `@babel/core`, whose major the `@babel/*` entry ignores, read "Latest version is 7.29.13", and `dev-dependencies` took it. So a major the stack does not take is ignored, as `vite`'s is: `solid-js` in both entries and `@solidjs/meta` in the examples, Solid 1 packages whose majors are Solid 2's — Solid 2 is to get an adapter package of its own (#512). `@testing-library/jest-dom` 8 and `preact` 11 are such latest majors too and get no entry (owner decision, 2026-12-03); neither 7.x nor 10.x has a patch waiting. The first run after the push is the check — a change of `dependabot.yml` starts one in every entry: "Creating dependency change for solid-js (1.9.20) in group patches" in both workspaces, and no update of `solid-js` to 2.x. The lag of `babel-preset-solid` that the banner of 2026-10-02 bounds by one has no bound: see "babel-preset-solid trails solid-js by a patch".
 
 > **Updated (2026-12-26).** Solid 2 gets no adapter package of its own: `@real-router/solid` itself moves to it — see "The peer range of the Solid adapter ends before Solid 2". The entries that ignore the majors of `solid-js` stay until the port.
@@ -18921,6 +18925,8 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 ## Dependabot's handled failures are read weekly against a baseline (#3080, 2026-12-17)
 
+> **Updated (2026-12-27).** The baseline holds nothing for the root: `dependabot.yml` ignores the major of `@testing-library/jest-dom`, so the run does not try it.
+
 > **Updated (2026-12-18).** The reader also reads each `aqua:` dependency of a tracked package.json against `releases/latest` of its repository: a pin behind a release older than `COOLDOWN` is a finding, and a release it cannot read is a problem. The tracker's title is "🔴 Updates Dependabot does not make" ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
 
 **Problem.** Dependabot ends most of its npm runs in failure for failures it already had, so a new one changes nothing anyone sees. From 2026-10-05 to 2026-12-03 the root's full runs failed 8 times in 23, the examples' 7 in 23 and the bench's 1 in 17. On 2026-11-30 the root's run 46351248145 and the examples' 46352001848 tried `solid-js` 2.0.3 and failed. The `patches` group created no change for 1.9.20, and the one line that set the root's run apart from the next was `Handled error whilst updating solid-js: dependency_file_not_resolvable`. Nothing read it. Since "pnpm refuses a trust downgrade in every workspace", a refused direct dependency is also no more than a log line.
@@ -20577,6 +20583,8 @@ On a server the store gets the snapshot itself.
 - **The examples keep the release that their lockfile records until the port.** pnpm accepts the ported examples next to an adapter with the open range and refuses them next to one with the capped range.
 
 ## Dependabot leaves Stryker and the major of rollup to a bump by hand (2026-12-27)
+
+> **Updated (2026-12-27).** The root entry ignores the major of `@testing-library/jest-dom` as well, and its entry leaves the baseline. `@solidjs/vite-plugin` 3.0.1, the latest, peers it up to 7, and each full run of the root ended in failure on 8.0.0, 52119524063 among them. The owner's decision of 2026-12-03 gave it no entry; that of 2026-12-27 does. No 7.x patch waited then and none waits now: what the entry buys is that a failed run says something new. The examples take 8 beside the plugin through a rule of their `peerDependencyRules`, which the root does not have.
 
 ### Problem
 

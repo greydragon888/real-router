@@ -173,6 +173,13 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "rollup"
         update-types: ["version-update:semver-major"]
+      # @solidjs/vite-plugin builds packages/solid and peers
+      # @testing-library/jest-dom up to 7: 8 fails the re-resolve and ends each
+      # full run of this entry in failure. Block the major only; it moves by hand
+      # once the plugin takes it.
+      # workaround: revisit:2027-06-14
+      - dependency-name: "@testing-library/jest-dom"
+        update-types: ["version-update:semver-major"]
       # Each release of @solidjs/web peers `solid-js` at its own version, and
       # Dependabot moves the dependencies of a run one at a time, this one
       # first: the update fails and fails the run, as those of another such
