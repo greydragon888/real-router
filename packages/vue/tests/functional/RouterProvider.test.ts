@@ -16,6 +16,7 @@ import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { RouteContext } from "@real-router/vue";
+import type { VueWrapper } from "@vue/test-utils";
 
 describe("RouterProvider component", () => {
   let router: Router;
@@ -190,6 +191,7 @@ function without(name: keyof typeof EVERY): Utilities {
 describe("RouterProvider makes a utility again for a change of its own alone", () => {
   let router: Router;
   let other: Router;
+  let mounted: VueWrapper;
 
   beforeEach(async () => {
     vi.stubGlobal(
@@ -207,7 +209,10 @@ describe("RouterProvider makes a utility again for a change of its own alone", (
     await other.start("/");
   });
 
+  // A spy that stays looks for its anchors again a moment after the page has
+  // changed, and by then the file can be over and its document gone.
   afterEach(() => {
+    mounted.unmount();
     router.stop();
     other.stop();
     vi.unstubAllGlobals();
@@ -240,7 +245,7 @@ describe("RouterProvider makes a utility again for a change of its own alone", (
   ): Promise<{ made: number; destroyed: number }> {
     const counted = countUtilities(router);
 
-    mount(
+    mounted = mount(
       defineComponent({
         setup: () => () =>
           h(RouterProvider, given(), { default: () => h("div") }),
