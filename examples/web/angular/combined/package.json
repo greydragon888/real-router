@@ -38,12 +38,12 @@
     "@angular/cli": "~22.3.0",
     "@angular/compiler": "~22.3.0",
     "@angular/compiler-cli": "~22.3.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@real-router/memory-plugin": "*",
     "jsdom": "31.3.0",
     "sirv-cli": "3.0.1",
     "typescript": "6.0.3",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }

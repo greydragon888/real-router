@@ -20,14 +20,14 @@
     "solid-js": "~2.0.6"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@solidjs/testing-library": "~1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@testing-library/jest-dom": "~8.0.0",
     "@testing-library/user-event": "~14.6.1",
     "jsdom": "31.3.0",
     "typescript": "6.0.3",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }
