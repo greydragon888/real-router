@@ -21,13 +21,13 @@
     "vue": "~3.5.39"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",
-    "@vitejs/plugin-vue": "6.1.1",
+    "@vitejs/plugin-vue": "6.1.2",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "vite": "8.4.2",
-    "vue-tsc": "3.4.1"
+    "vite": "8.4.4",
+    "vue-tsc": "3.4.3"
   }
 }

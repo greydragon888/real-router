@@ -23,7 +23,7 @@
     "rsc-html-stream": "0.0.8"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -31,6 +31,6 @@
     "@vitejs/plugin-rsc": "0.5.41",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   }
 }
