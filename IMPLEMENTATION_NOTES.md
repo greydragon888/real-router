@@ -8480,6 +8480,8 @@ The group is kept (with a comment in `syncpack.config.mjs` recording this).
 
 > **Updated (2026-10-12).** syncpack 15.3.3 reads the `overrides` of `pnpm-workspace.yaml`, as the type `pnpmOverrides`, and none of `package.json#pnpm`: an `overrides` block there gives it no instance, beside a `pnpm-workspace.yaml` or not. The group is required for the reason above — measured on the tree, without it `@types/node` is `SameRangeMismatch`.
 
+> **Superseded (2026-12-27).** The group is removed: syncpack 15.6.0 reads an override's key as the package it overrides and its `$name` value as a reference. `@types/node: $@types/node` is `IsOverrideReference`, and a key with a parent or a range (`@sonar/scan>axios`, `parse5@7`) is `IsScopedOverride`; both are valid. Measured without the group: `lint:deps` finds nothing in either workspace on 15.6.0, and on 15.5.0 it still reports `@types/node`. An override with a bare name, such as `qs`, now stands in the `sameRange` group with the manifests' own entries: a manifest that declares `qs` below the floor is `SameRangeMismatch`, which the group used to hide.
+
 ### What only a real release can confirm
 
 OIDC trusted publishing on pnpm 11's native publish path cannot be validated by

@@ -98,17 +98,6 @@ export default {
       dependencyTypes: ["prod"],
       isBanned: true,
     },
-    // Required: syncpack reads the `overrides` of pnpm-workspace.yaml as the type
-    // `pnpmOverrides` (not those of package.json#pnpm), and without this group
-    // `@types/node: $@types/node` there trips SameRangeMismatch against the
-    // pinned devDependency.
-    {
-      label: "Ignore pnpm overrides",
-      packages: ["**"],
-      dependencies: ["**"],
-      dependencyTypes: ["pnpmOverrides"],
-      isIgnored: true,
-    },
     {
       label: "Ignore local package versions",
       packages: ["**"],
