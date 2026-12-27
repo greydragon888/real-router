@@ -45,8 +45,6 @@ minimumReleaseAge: 0
 # an exclusion is written and pruned, and why trustLockfile is `true`.
 trustPolicy: no-downgrade
 trustPolicyExcludePrune: true
-trustPolicyExclude:
-  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
 trustLockfile: true
 allowBuilds:
   '@parcel/watcher': true
