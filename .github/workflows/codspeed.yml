@@ -184,7 +184,7 @@ jobs:
       # from codspeed.io, which this host often cannot reach. It needs cargo on
       # the runner.
       - name: Run core hot-path benchmarks under CodSpeed
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           mode: simulation
           runner-version: rev:v4.18.4
@@ -261,7 +261,7 @@ jobs:
       # ⚠ The action, `mode`, `runner-version` and the absent `token:` are the
       # ones of `core`.
       - name: Run adapter benchmarks under CodSpeed
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           mode: simulation
           runner-version: rev:v4.18.4
