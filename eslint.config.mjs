@@ -1059,6 +1059,19 @@ const blocks = tsEslint.config(
         "error",
         { checkFallbackExpressions: false },
       ],
+
+      // ============================================
+      // v81 — 7 new rules, 5 of them in `recommended`; the recommended ones not
+      // named here have zero hits and stay on as forward-guards.
+      // ============================================
+      // Wants a named constant for every numeric escape in a string. Here the
+      // escape is the value under test or a one-off key, and it reads best in
+      // place (`"a\u0000b"`, `"\u0000Date"`).
+      "unicorn/no-magic-escape-sequences": "off",
+      // Its fix, `String(x as number)`, does not survive the other rules: the cast
+      // is stripped as unnecessary, and `no-base-to-string` reports the bare
+      // `unknown` — the type a route param has in a codec.
+      "unicorn/prefer-string-coercion": "off",
     },
   },
 

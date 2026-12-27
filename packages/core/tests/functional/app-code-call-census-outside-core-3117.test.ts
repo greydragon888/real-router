@@ -2153,7 +2153,7 @@ describe("the census of the calls into the application's code outside core (#311
       .filter(([, verdict]) => RESULT_UNSUPPORTED.has(verdict))
       .filter(([key, verdict]) => {
         const place = placeOf.get(key);
-        const admits =
+        const admits: boolean =
           place?.calls.some((call) =>
             admitsThenable(place.unit.checker, place.unit.promise, call),
           ) ?? true;

@@ -454,8 +454,8 @@ describe("Route Management (getRoutesApi) Properties", () => {
       // The independent oracle: the subtree is a CONTAINMENT relation spelled by
       // `children`, never by the dots in the name.
       const inside = (name: string): boolean =>
-        // eslint-disable-next-line unicorn/prefer-simplified-conditions -- one disjunct per containment case
         name === target ||
+        // eslint-disable-next-line unicorn/prefer-simplified-conditions -- one disjunct per containment case
         (target === a && nestB && name === bFull) ||
         (target === a && nestB && nestC && name === cFull) ||
         (target === bFull && nestC && name === cFull);
