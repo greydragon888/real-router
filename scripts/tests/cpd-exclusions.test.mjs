@@ -62,16 +62,6 @@ const { minLines, minTokens } = JSON.parse(
 const SOURCE = `${Array.from({ length: Math.max(minLines, Math.ceil(minTokens / 8)) + 1 }, (_, i) => `export const v${i} = ${i} + ${i};`).join("\n")}\n`;
 
 /**
- * The text of the `index`-th file of a fixture. Its size is its own, so a row
- * of jscpd's report names its file by `bytes`.
- *
- * @param {number} index
- * @returns {string}
- */
-const source = (index) =>
-  `${SOURCE}export const pad = "${"x".repeat(index)}";\n`;
-
-/**
  * A fresh directory holding `files`, each with a few lines of TypeScript.
  *
  * @param {string[]} files
@@ -79,10 +69,10 @@ const source = (index) =>
  */
 function fixture(files) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "cpd-exclusions-")));
-  files.forEach((file, index) => {
+  for (const file of files) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), source(index));
-  });
+    writeFileSync(join(root, file), SOURCE);
+  }
   return root;
 }
 
@@ -196,8 +186,8 @@ const FILES = [
  * so an entry meets each path as walked from a root given on the command line.
  * `ignore` is the list of a configuration of the cell's own, and `undefined`
  * leaves jscpd the fixture's `.jscpd.json`, found as the gate finds it. A row of
- * the report names its file from its scan root, so the same names in two roots
- * are told apart by size.
+ * the report names its file from the folder that holds every scan root, which
+ * is the fixture's root.
  *
  * @param {string} root
  * @param {string[]} [ignore]
@@ -244,19 +234,7 @@ function analysed(root, ignore) {
     const report = JSON.parse(
       readFileSync(join(out, "jscpd-report.json"), "utf8"),
     );
-    const bySize = new Map(
-      FILES.map((file, index) => [Buffer.byteLength(source(index)), file]),
-    );
-    return new Set(
-      report.summary.files.map((row) => {
-        const file = bySize.get(row.bytes);
-        assert.ok(
-          file?.endsWith(`/${row.path}`),
-          `report row ${row.path} of ${row.bytes} bytes`,
-        );
-        return file;
-      }),
-    );
+    return new Set(report.summary.files.map((row) => row.path));
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
