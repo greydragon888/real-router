@@ -297,6 +297,20 @@ const PAGES = {
     ["finding", "finding"],
   ],
 
+  // a path that an installed package does not export is not the reader's
+  "installed-subpath.md": [
+    ts(`import { hydrate } from "solid-js/web";\nhydrate();`),
+    ["finding"],
+  ],
+  "installed-scoped-subpath.md": [
+    ts(`import { hydrate } from "@solidjs/web/client";\nhydrate();`),
+    ["finding"],
+  ],
+  "reader-subpath.md": [
+    ts(`import { hydrate } from "library-of-the-reader/web";\nhydrate();`),
+    ["clean"],
+  ],
+
   // the shapes a page shows that are not modules
   "React-placeholder.md": [
     tsx(

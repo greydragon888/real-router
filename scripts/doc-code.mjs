@@ -36,7 +36,8 @@
 //   - A module the repository cannot resolve — the reader's own file, a
 //     library the repository does not install — exports, as `any`, what the
 //     page imports from it. An `@real-router/*` specifier that no package
-//     exports stays an error.
+//     exports stays an error, and so does a path that an installed library
+//     does not export.
 //   - A fence that opens with an object literal, or that holds sibling JSX
 //     elements, is read as the module it stands for (`readExcerpt`).
 //
@@ -455,6 +456,17 @@ function createEnvironment({ root, ts, readerValues, readerGlobals }) {
   const realHost = ts.createCompilerHost(options);
   const parsed = new Map(); // real files, parsed once for every program
 
+  /** Whether the repository installs the package a specifier names. */
+  const isInstalled = (spec) => {
+    const name = spec
+      .split("/")
+      .slice(0, spec.startsWith("@") ? 2 : 1)
+      .join("/");
+    return [root, ...adapterDirs].some((dir) =>
+      existsSync(path.join(dir, "node_modules", name)),
+    );
+  };
+
   /** A module of the reader's: what the page imports from it, typed `any`. */
   function readerModule(virtual, spec) {
     const file = path.join(
@@ -585,6 +597,7 @@ function createEnvironment({ root, ts, readerValues, readerGlobals }) {
               );
               if (other.resolvedModule) return other;
             }
+            if (isInstalled(spec)) return found;
           }
           return isBlock(containingFile) ? readerModule(virtual, spec) : found;
         });

@@ -43,7 +43,8 @@ reads it:
   `declare global`.
 - **A module the repository cannot resolve** — `./Dashboard`, `zod` — exports, as
   `any`, what the page imports from it. An `@real-router/*` specifier that no
-  package exports stays an error.
+  package exports stays an error, and so does a path that an installed library
+  does not export.
 - **Two excerpt shapes are rewritten rather than set aside.** A fence that opens
   with an object literal is a value, checked as part of a `Route` when the object
   has a `name`; sibling JSX elements are a fragment. Fifteen README fences parse
@@ -132,6 +133,14 @@ fence.
 `Window.__SSR_STATE__` is `any`; `ssr.md`, `RSC-Integration.md` and
 `SSR-Hydration.md` declare their own, optional and typed, and two declarations
 of one member must agree (TS2687, TS2717).
+
+**Why a missing path of an installed library is an error (#512).** `solid-js` 2 has
+no `./web`. While such a path counted as a module of the reader's, four wiki
+fences that take `hydrate` and `renderToString` from `solid-js/web` compiled after
+the move to Solid 2, beside the eight that the wiki's checker refused. The rule
+asks whether the root or an adapter has the package in its `node_modules`.
+Measured when it was added: over the READMEs and the wiki it finds those four and
+nothing else.
 
 **Why only markup's `{/* … */}` is a placeholder (#2715).** `{null as any}`
 stands in a JSX child for the reader's content. As a text pattern the rewrite
