@@ -697,10 +697,10 @@ const blocks = tsEslint.config(
       // ============================================
       "jsdoc/require-hyphen-before-param-description": "warn",
       "jsdoc/tag-lines": ["warn", "any", { startLines: 1 }],
-      // NOTE: jsdoc/no-multi-asterisks intentionally NOT enabled — its
-      // preventAtEnd autofix strips the leading `*` from compact closings
-      // like `* text */` (the dominant multi-line style here), corrupting
-      // valid comments. Cannot distinguish that from the `**/` typo it targets.
+      // NOTE: jsdoc/no-multi-asterisks is off: by default it takes Markdown
+      // emphasis for a typo, and its fix breaks it. A line that starts with
+      // `*word*` loses the first asterisk, and `**word** */` becomes `**word*/`.
+      // With `allowWhitespace: true` it leaves both alone.
 
       // ============================================
       // PROHIBITIONS
