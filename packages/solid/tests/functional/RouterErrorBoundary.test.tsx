@@ -227,6 +227,86 @@ describe("RouterErrorBoundary", () => {
     });
   });
 
+  // Two refusals in a row, with no navigation and no reset between them.
+  describe("errors that follow each other (#3188)", () => {
+    const renderDismissable = (onError: () => void = () => {}) =>
+      render(
+        () => (
+          <RouterErrorBoundary
+            onError={onError}
+            fallback={(error, resetError) => (
+              <button data-testid="fallback" onClick={resetError}>
+                {`${labelOf(error)} ${(error as RouterError).segment ?? ""}`}
+              </button>
+            )}
+          >
+            <div>App</div>
+          </RouterErrorBoundary>
+        ),
+        { wrapper },
+      );
+
+    // Both refusals have one code: the error itself is what is new.
+    it("the fallback shows the second error", async () => {
+      const lifecycle = getLifecycleApi(router);
+
+      lifecycle.addActivateGuard("dashboard", () => () => false);
+      lifecycle.addActivateGuard("settings", () => () => false);
+      renderDismissable();
+
+      for (const name of ["dashboard", "settings"]) {
+        await expect(router.navigate(name)).rejects.toMatchObject({
+          code: errorCodes.CANNOT_ACTIVATE,
+        });
+
+        expect(screen.getByTestId("fallback").textContent).toBe(
+          `${errorCodes.CANNOT_ACTIVATE} ${name}`,
+        );
+      }
+    });
+
+    it("resetError() of the second fallback hides it", async () => {
+      getLifecycleApi(router).addActivateGuard("dashboard", () => () => false);
+      renderDismissable();
+
+      await expect(router.navigate("dashboard")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
+      });
+      await expect(router.navigate("missing")).rejects.toMatchObject({
+        code: errorCodes.ROUTE_NOT_FOUND,
+      });
+
+      expect(screen.getByTestId("fallback").textContent).toContain(
+        errorCodes.ROUTE_NOT_FOUND,
+      );
+
+      fireEvent.click(screen.getByTestId("fallback"));
+
+      expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
+    });
+
+    // Core reports SAME_STATES with one error object, so nothing has changed
+    // for the fallback to show.
+    it("a repeated SAME_STATES refusal keeps the fallback on the page", async () => {
+      const onError = vi.fn();
+
+      renderDismissable(onError);
+
+      await expect(router.navigate("home")).rejects.toMatchObject({
+        code: errorCodes.SAME_STATES,
+      });
+
+      const shown = screen.getByTestId("fallback");
+
+      await expect(router.navigate("home")).rejects.toMatchObject({
+        code: errorCodes.SAME_STATES,
+      });
+
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("fallback")).toBe(shown);
+    });
+  });
+
   it("onError called on error", async () => {
     const lifecycle = getLifecycleApi(router);
 

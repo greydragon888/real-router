@@ -6,9 +6,8 @@
  *
  * Invariants:
  *
- * - **Initial state mirrors a spread of getSnapshot()** — the store is
- *   constructed from `{ ...source.getSnapshot() }`, so the values match
- *   field-by-field at creation time.
+ * - **Initial state mirrors getSnapshot()** — the values match field by field
+ *   at creation time.
  * - **Reconcile preserves identity for unchanged paths** — the main reason to
  *   pick a store over a signal. After re-emitting a snapshot in which one
  *   sub-object is shallow-equal but a freshly-allocated reference, that
@@ -19,22 +18,30 @@
  *   field change propagates the new value into the store at that path.
  * - **Cleanup unsubscribes** — after the owner disposes, source emits no
  *   longer affect the store.
+ * - **The store holds copies** — no emission writes into a snapshot, after each
+ *   one the store shows the snapshot that it carried, and a Solid store in a
+ *   snapshot stays live (#3170).
  */
 
 import { fc, test } from "@fast-check/vitest";
 import { createRoot } from "solid-js";
+import { unwrap } from "solid-js/store";
 import { describe, expect } from "vitest";
 
 import { createStoreFromSource } from "../../src/createStoreFromSource";
 import {
   arbSnapshot,
+  arbStates,
+  commitStates,
   createMockSource,
+  type DrawnState,
   NUM_RUNS,
   type RouteSnapshotLike,
+  type StateLike,
 } from "./helpers";
 
 describe("createStoreFromSource — Property Tests (Solid)", () => {
-  describe("Invariant 1: initial state mirrors a spread of getSnapshot()", () => {
+  describe("Invariant 1: initial state mirrors getSnapshot()", () => {
     test.prop([arbSnapshot], { numRuns: NUM_RUNS.thorough })(
       "store fields match snapshot fields at creation time",
       (initial) => {
@@ -284,68 +291,210 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 7: initial-spread is shallow — nested objects keep input ref-equivalence (Sprint B.4 — audit-6 Stage-2 #13)", () => {
-    // The bridge does `{ ...initialSnapshot }` at construction —
-    // shallow spread, not deep clone. Nested objects (route, params)
-    // should structurally equal the source values. A regression to
-    // deep clone (e.g. via `structuredClone`) would break value
-    // semantics for consumers that compare route by ref at the path
-    // level. We assert structurally rather than by reference here
-    // because Solid's store proxy intercepts property access — direct
-    // ref compare via `.toBe(initial.route)` would fail even with a
-    // shallow spread.
-    test.prop([arbSnapshot], { numRuns: NUM_RUNS.standard })(
-      "store.route deep-equals initial.route at construction",
-      (initial) => {
-        fc.pre(initial.route !== undefined);
+  describe("Invariant 7: the store holds copies (#3170)", () => {
+    // The snapshots of a router: each names the state it moved to and the one
+    // it left, so an emission carries an object the store has already read.
+    interface StatesSnapshot {
+      route: StateLike | undefined;
+      previousRoute: StateLike | undefined;
+    }
 
-        const { source } = createMockSource(initial);
+    interface Menu {
+      items: { title: string; menu?: Menu }[];
+    }
 
-        createRoot((dispose) => {
-          const store = createStoreFromSource(source);
+    // Among the runs whatever the generator draws: values that the second state
+    // would write over.
+    const overwritten: [DrawnState[]] = [
+      [1, 2].map((visit) => ({
+        name: "home",
+        search: { tags: { kind: "data", data: [visit] } },
+        context: {
+          data: { kind: "data", data: [{ id: 1, label: visit }] },
+          visit: { kind: "data", data: null },
+        },
+      })),
+    ];
 
-          // Structural equality covers both "same ref" (shallow) and
-          // "deep clone but same values" — we accept either. What we
-          // EXPLICITLY reject (via Invariant 6's `not.toThrow`) is a
-          // deep clone that fails on non-cloneable inputs (functions,
-          // symbols, classes).
-          expect(store.route).toStrictEqual(initial.route);
-
-          dispose();
-        });
-      },
-    );
-
-    test("nested mutation via the source DOES propagate to the store proxy", () => {
-      // Stronger guarantee that the spread is shallow: if reconcile
-      // saw a sub-object whose identity matches what the store proxy
-      // holds, mutating that sub-object externally would be visible
-      // through the store. (This is a documenting test for "shallow
-      // spread is intentional".)
-      const params = { id: "1" };
-      const initial: RouteSnapshotLike = {
-        route: { name: "users", params },
+    /** Emits every state, and calls `check` with the store after each one. */
+    function emitStates(
+      states: readonly StateLike[],
+      check: (store: StatesSnapshot, index: number) => void,
+    ): void {
+      const { source, emit } = createMockSource<StatesSnapshot>({
+        route: states[0],
         previousRoute: undefined,
-      };
-      const { source, emit } = createMockSource(initial);
+      });
+
+      // One state alone would emit nothing.
+      expect(states.length).toBeGreaterThan(1);
 
       createRoot((dispose) => {
         const store = createStoreFromSource(source);
 
-        // Initial mirror.
-        expect(store.route?.params.id).toBe("1");
+        for (let i = 1; i < states.length; i++) {
+          emit({ route: states[i], previousRoute: states[i - 1] });
+          check(store, i);
+        }
 
-        // Emit a new snapshot with a fresh route + same params ref.
-        emit({
-          route: { name: "users", params },
-          previousRoute: undefined,
+        dispose();
+      });
+    }
+
+    test.prop([arbStates], {
+      numRuns: NUM_RUNS.thorough,
+      examples: [overwritten],
+    })("no emission writes into a snapshot", (drawn) => {
+      const { states } = commitStates(drawn);
+
+      emitStates(states, () => {});
+
+      expect(states).toStrictEqual(commitStates(drawn).states);
+    });
+
+    test.prop([arbStates], {
+      numRuns: NUM_RUNS.thorough,
+      examples: [overwritten],
+    })("the store shows the last snapshot after every emission", (drawn) => {
+      const { states: expected } = commitStates(drawn);
+
+      emitStates(commitStates(drawn).states, (store, i) => {
+        expect(store.route).toStrictEqual(expected[i]);
+        expect(store.previousRoute).toStrictEqual(expected[i - 1]);
+      });
+    });
+
+    test.prop([arbStates], { numRuns: NUM_RUNS.thorough })(
+      "a write into a published Solid store shows at once",
+      (drawn) => {
+        const { states, writes } = commitStates(drawn);
+
+        emitStates(states, (store, i) => {
+          for (const [index, write] of writes.entries()) {
+            write(i * 100 + index);
+          }
+
+          expect(store.route).toStrictEqual(states[i]);
+          expect(store.previousRoute).toStrictEqual(states[i - 1]);
         });
+      },
+    );
 
-        // Solid's reconcile preserves params identity via deep
-        // structural compare — and shallow-spread at construction
-        // means the inner refs ARE the input refs, locked through
-        // reconcile's identity-preserving traversal.
+    test("a list right in the snapshot is a copy too", () => {
+      const first = { rows: [{ id: 1, label: "a" }] };
+      const { source, emit } = createMockSource(first);
+
+      createRoot((dispose) => {
+        const store = createStoreFromSource(source);
+
+        emit({ rows: [{ id: 1, label: "b" }] });
+
+        expect(store.rows).toStrictEqual([{ id: 1, label: "b" }]);
+        expect(first.rows).toStrictEqual([{ id: 1, label: "a" }]);
+
+        dispose();
+      });
+    });
+
+    // On its own source: a next snapshot need not have what the last one had.
+    test.each([
+      ["menu", (menu: Menu): object => menu],
+      ["list", (menu: Menu): object => menu.items],
+    ])("a frozen %s that its items know is not written into", (_, partOf) => {
+      const menu: Menu = { items: [] };
+      const next: Menu = { items: [{ title: "news" }] };
+
+      menu.items.push({ title: "guide", menu });
+      Object.freeze(partOf(menu));
+
+      const { source, emit } = createMockSource({
+        route: { context: { part: partOf(menu) } },
+      });
+
+      createRoot((dispose) => {
+        const store = createStoreFromSource(source);
+
+        emit({ route: { context: { part: partOf(next) } } });
+
+        expect(store.route.context.part).toStrictEqual(partOf(next));
+        expect(menu.items[0].title).toBe("guide");
+
+        dispose();
+      });
+    });
+
+    test("an object in very many places gets a copy in each, up to a bound", () => {
+      const item = { label: "a" };
+      const places = Array.from({ length: 12_000 }, (_, id) => ({ id, item }));
+      const last = [{ label: "b" }];
+      const { source } = createMockSource({
+        route: { rows: places, items: places.map((row) => row.item), last },
+      });
+
+      createRoot((dispose) => {
+        const { route } = unwrap(createStoreFromSource(source));
+
+        // As many as there are rows, and ten thousand more.
+        expect(route.rows.every((row) => row.item !== item)).toBe(true);
+        expect(route.items.indexOf(item)).toBeGreaterThan(10_000);
+        expect(route.items.at(-1)).toBe(item);
+        // What stands in one place has its copy whatever came before it.
+        expect(route.last[0]).not.toBe(last[0]);
+
+        dispose();
+      });
+    });
+
+    test("a long line of objects is copied down to a bound", () => {
+      interface Link {
+        depth: number;
+        next: Link | undefined;
+      }
+
+      let line: Link | undefined;
+
+      for (let depth = 1499; depth >= 0; depth--) {
+        line = { depth, next: line };
+      }
+
+      const { source } = createMockSource({ route: { context: { line } } });
+
+      createRoot((dispose) => {
+        let held = unwrap(createStoreFromSource(source)).route.context.line;
+        let given = line;
+
+        while (held !== given) {
+          held = held?.next;
+          given = given?.next;
+        }
+
+        expect(given?.depth).toBe(1000);
+
+        dispose();
+      });
+    });
+
+    test("a write into a snapshot after its emission does not reach the store", () => {
+      const params: Record<string, string> = { id: "1" };
+      const { source, emit } = createMockSource<RouteSnapshotLike>({
+        route: { name: "users", params },
+        previousRoute: undefined,
+      });
+
+      createRoot((dispose) => {
+        const store = createStoreFromSource(source);
+
+        params.id = "2";
+
         expect(store.route?.params.id).toBe("1");
+
+        emit({ route: { name: "users", params }, previousRoute: undefined });
+
+        expect(store.route?.params.id).toBe("2");
+
+        params.id = "3";
+
+        expect(store.route?.params.id).toBe("2");
 
         dispose();
       });

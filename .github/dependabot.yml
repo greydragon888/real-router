@@ -165,7 +165,7 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
-      # solid-js stays on 1.x: Solid 2 is to get an adapter package of its own.
+      # solid-js stays on 1.x until @real-router/solid is ported to Solid 2.
       # The `patches` group judges a dependency by the update to its latest
       # version, not by its latest patch: while that latest is a major, the
       # group proposes no patch at all, and the update to the major alone fails

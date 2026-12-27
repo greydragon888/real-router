@@ -1,6 +1,7 @@
 // packages/solid/tests/property/helpers.ts
 
 import { fc } from "@fast-check/vitest";
+import { createStore } from "solid-js/store";
 import { vi } from "vitest";
 
 import type { RouterSource } from "@real-router/sources";
@@ -272,6 +273,215 @@ export const arbSnapshot: fc.Arbitrary<RouteSnapshotLike> = fc.record({
     { nil: undefined },
   ),
 });
+
+/** A committed state, as far as the store bridge reads it. */
+export interface StateLike {
+  name: string;
+  search: Record<string, unknown>;
+  context: Record<string, unknown>;
+}
+
+// Plain data of a query or of a plugin's namespace: a scalar or none, a list, a
+// list of rows with an `id` — the key `reconcile` matches rows by — an object.
+const arbData: fc.Arbitrary<unknown> = fc.oneof(
+  fc.option(arbPrimitive),
+  fc.array(arbPrimitive, { maxLength: 3 }),
+  fc.uniqueArray(
+    fc.record({ id: fc.integer({ min: 1, max: 4 }), label: arbPrimitive }),
+    { maxLength: 3, selector: (row) => row.id },
+  ),
+  fc.record({
+    at: arbPrimitive,
+    tags: fc.array(arbPrimitive, { maxLength: 3 }),
+  }),
+);
+
+/**
+ * What a plugin publishes, as fast-check draws and shrinks it: `commitStates`
+ * makes the value. `again` is an object made before, in this state or in an
+ * earlier one, and `edited` is such a list with `rows` in the place of one row.
+ * An `object` and a `list` are plain data; a `table`, a list with a field of its
+ * own, a `store`, a `getter`, a `cycle` and an `instance` go into the route store
+ * as they are.
+ */
+export type Published =
+  | { kind: "data"; data: unknown }
+  | { kind: "again"; index: number }
+  | { kind: "edited"; index: number; row: number; rows: Published[] }
+  | { kind: "list" | "table"; rows: Published[] }
+  | {
+      kind: "object" | "store" | "getter" | "cycle" | "instance";
+      id: number | undefined;
+      fields: Record<string, Published>;
+    };
+
+// Two keys only: a place in one state often leads through an object of another.
+const { published: arbPublished } = fc.letrec<{ published: Published }>(
+  (tie) => ({
+    published: fc.oneof(
+      { maxDepth: 3 },
+      fc.record({ kind: fc.constant("data" as const), data: arbData }),
+      fc.record({ kind: fc.constant("again" as const), index: fc.nat(20) }),
+      fc.record({
+        kind: fc.constant("edited" as const),
+        index: fc.nat(20),
+        row: fc.nat(3),
+        rows: fc.array(tie("published"), { maxLength: 2 }),
+      }),
+      fc.record({
+        kind: fc.constantFrom("list" as const, "table" as const),
+        rows: fc.array(tie("published"), { maxLength: 4 }),
+      }),
+      fc.record({
+        kind: fc.constantFrom(
+          "object" as const,
+          "store" as const,
+          "getter" as const,
+          "cycle" as const,
+          "instance" as const,
+        ),
+        id: fc.option(fc.nat(2), { nil: undefined }),
+        fields: fc.dictionary(fc.constantFrom("at", "own"), tie("published"), {
+          noNullPrototype: true,
+        }),
+      }),
+    ),
+  }),
+);
+
+/** A state as fast-check draws it. */
+export interface DrawnState {
+  name: string;
+  search: Record<string, Published>;
+  context: Record<string, Published>;
+}
+
+/**
+ * What a router commits one state after another. The few keys repeat from state
+ * to state, so an emission meets values it can write over.
+ */
+export const arbStates: fc.Arbitrary<DrawnState[]> = fc.array(
+  fc.record({
+    name: fc.constantFrom("home", "users", "users.view"),
+    search: fc.dictionary(fc.constantFrom("tags", "q"), arbPublished, {
+      noNullPrototype: true,
+    }),
+    context: fc.dictionary(fc.constantFrom("data", "visit"), arbPublished, {
+      noNullPrototype: true,
+    }),
+  }),
+  { minLength: 2, maxLength: 5 },
+);
+
+class Instance {
+  readonly name = "instance";
+}
+
+/**
+ * States as core commits them: frozen one level deep, with `context` and the
+ * values of `search` left open. `writes` has one write for every Solid store in
+ * them. Each call makes the same states anew, from copies of what was drawn.
+ */
+export function commitStates(drawn: readonly DrawnState[]): {
+  states: StateLike[];
+  writes: ((value: number) => void)[];
+} {
+  const made: object[] = [];
+  const writes: ((value: number) => void)[] = [];
+
+  const publishAll = (
+    fields: Record<string, Published>,
+  ): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(fields).map(([key, field]) => [key, publish(field)]),
+    );
+
+  const makeObject = (
+    kind: string,
+    fields: Record<string, unknown>,
+  ): object => {
+    switch (kind) {
+      case "store": {
+        const [store, setStore] = createStore(fields);
+
+        writes.push((value) => {
+          setStore("at", value);
+        });
+
+        return store;
+      }
+      case "getter": {
+        return {
+          ...fields,
+          get latest() {
+            return Object.keys(fields).length;
+          },
+        };
+      }
+      case "cycle": {
+        return Object.assign(fields, { self: fields });
+      }
+      case "instance": {
+        return Object.assign(new Instance(), fields);
+      }
+      default: {
+        return fields;
+      }
+    }
+  };
+
+  const makeList = (
+    value: Extract<Published, { rows: Published[] }>,
+  ): unknown[] => {
+    const rows = value.rows.map((row) => publish(row));
+
+    if (value.kind === "edited") {
+      const lists = made.filter((object) => Array.isArray(object));
+
+      return (lists[value.index % lists.length] ?? []).toSpliced(
+        value.row,
+        1,
+        ...rows,
+      );
+    }
+
+    return value.kind === "table"
+      ? Object.assign(rows, { total: rows.length })
+      : rows;
+  };
+
+  const publish = (value: Published): unknown => {
+    if (value.kind === "data") {
+      return structuredClone(value.data);
+    }
+
+    if (value.kind === "again") {
+      return made[value.index % made.length] ?? null;
+    }
+
+    const object =
+      "rows" in value
+        ? makeList(value)
+        : makeObject(value.kind, {
+            ...(value.id !== undefined && { id: value.id }),
+            ...publishAll(value.fields),
+          });
+
+    made.push(object);
+
+    return object;
+  };
+
+  const states = drawn.map(({ name, search, context }) =>
+    Object.freeze({
+      name,
+      search: Object.freeze(publishAll(search)),
+      context: publishAll(context),
+    }),
+  );
+
+  return { states, writes };
+}
 
 /**
  * A path the no-URL-plugin `buildHref` gives the `/.` prefix, because it would

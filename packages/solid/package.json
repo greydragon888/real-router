@@ -104,6 +104,6 @@
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.192.0",
-    "solid-js": ">=1.7.0"
+    "solid-js": ">=1.7.0 <2.0.0"
   }
 }

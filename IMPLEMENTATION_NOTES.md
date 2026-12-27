@@ -14508,6 +14508,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 > **Updated (2026-12-03).** The group judges a dependency by the update to its latest version, and does not look for the latest version of a type it takes, so a member of the float set whose latest version is a major the stack does not take gets no patch. `solid-js` 2.0.0 shipped on 2026-11-17 and 1.9.20 on 2026-11-19. In the scheduled runs of 2026-11-30 — 46351248145 for the root, 46352001848 for the examples — the group read "Latest version is 2.0.3" for `solid-js` 1.9.19 and created no change for it, and the update to 2.0.3 that followed failed on the 1.x peers of the Solid build, `solid-refresh`, `vite-plugin-solid` and `babel-preset-solid` (`dependency_file_not_resolvable`); both lockfiles stayed on 1.9.19. The same root run is the control: `@babel/core`, whose major the `@babel/*` entry ignores, read "Latest version is 7.29.13", and `dev-dependencies` took it. So a major the stack does not take is ignored, as `vite`'s is: `solid-js` in both entries and `@solidjs/meta` in the examples, Solid 1 packages whose majors are Solid 2's — Solid 2 is to get an adapter package of its own (#512). `@testing-library/jest-dom` 8 and `preact` 11 are such latest majors too and get no entry (owner decision, 2026-12-03); neither 7.x nor 10.x has a patch waiting. The first run after the push is the check — a change of `dependabot.yml` starts one in every entry: "Creating dependency change for solid-js (1.9.20) in group patches" in both workspaces, and no update of `solid-js` to 2.x. The lag of `babel-preset-solid` that the banner of 2026-10-02 bounds by one has no bound: see "babel-preset-solid trails solid-js by a patch".
 
+> **Updated (2026-12-26).** Solid 2 gets no adapter package of its own: `@real-router/solid` itself moves to it — see "The peer range of the Solid adapter ends before Solid 2". The entries that ignore the majors of `solid-js` stay until the port.
+
 **Problem.** The change of "Dependabot carries the float-set patches" (`62bad03b7`) started a run of every entry, and the root and `/examples` runs failed (Actions runs 36841032542 and 36841032694). The patches arrived as intended — #2635 and #2639, the `~` ones as lockfile changes alone — and three things did not:
 
 - A dev dependency matches `*` in `patches` and in `dev-dependencies` equally, and Dependabot gave the tie to the group listed first; the log reads `Skipping @types/node for group 'dev-dependencies' - belongs to more specific group 'patches'`. `patches` takes no minor, so the minors of the examples' dev dependencies arrived as PRs of their own (#2640–#2642) instead of one `dev-dependencies` PR.
@@ -20433,3 +20435,89 @@ Dependabot's #3258 carried the bump. Its lockfile also recorded 17 `@real-router
 - **Why Dependabot's lockfile went back is not known.** Its commands, replayed on the same base under the same release-age gate, move `preact` alone, so a rebuilt PR may carry the older releases again. This prints them for a branch: `git diff master...<branch> -- examples/pnpm-lock.yaml | grep -E "^[-+]  '@real-router/[^(]*:$"`.
 - **Measured on 11.3.0.** The 20 examples type-check, build and lint, and their e2e passes 296 tests of 296, with this checkout's packages and with the recorded releases. The e2e of React's six SSR examples passes 134 of 134.
 - **What it does not hold.** No workflow runs the unit tests of the examples. The six Preact examples that have them pass on 11.3.0, 89 tests.
+
+## The Solid stores hold copies of the router's states (#3170, 2026-12-26)
+
+### Problem
+
+`useRouteStore()` and `useRouteNodeStore()` gave the router's snapshot to `createStore` and `reconcile` as it was. Solid 1 copies a frozen object that it takes into a store and adopts one that is not frozen, and `reconcile` writes the next snapshot into what the store holds. A state is frozen one level deep: the arrays in its `search` and `params`, its `context` and what plugins publish there are not. So a navigation wrote the new page into the state of the page before it:
+
+- `previousRoute` showed the values of the current route, and the array that the caller had passed to `navigate()` changed.
+- A state that the application kept and gave back to `navigateToState()` opened with the query of another page.
+- The store itself could be wrong. In Chromium 159, under browser-plugin and under navigation-plugin, Back from `?tags=c&tags=d` to `?tags=a&tags=b` left the store on `["c","d"]`, with the router and the address right.
+
+### Solution
+
+`createStoreFromSource` copies the plain objects and the arrays of each snapshot, at every depth, before the store sees them: at its creation and on every emission.
+
+What has no copy goes in as it is: a class instance, what a Solid store holds, an object with a getter, a list with a class or a field of its own, and an object that is inside itself. The bridge keeps these in a set. Before an update it walks the store's copies beside the new ones, in the pairs that `reconcile` makes. Wherever `reconcile` would merge two values while one of them is in that set, or holds something that is, the new value gets a getter in its place in the copy. When `reconcile` reads it, the getter puts the value itself in its place in the store, by Solid's setter. `reconcile` then meets one and the same value there and passes over it. So it writes into nothing but the store's own copies.
+
+On a server the store gets the snapshot itself.
+
+### Why
+
+- **In the adapter, not in core.** Core copies the channels one level deep by decision (`packages/core/INVARIANTS.md`, "State immutability", row 6), and the store is the only thing in the six adapters that writes into a snapshot.
+- **No cache of the copies.** With one copy per source object, an object reachable by two paths would stay one object in the store. But the store writes into its copy, and the next snapshot that carries the same source object would get the written one: the rows `a b c` came out as `a c c`.
+- **A getter and a Solid store are not copied.** A copy would have their values at the navigation and follow their signals no more, and a page that reads them through the store is live.
+- **The mark of a store is `$PROXY`, not `$RAW`.** Only the proxy of a store answers to `$RAW`. When `unwrap` meets one inside what was published, it puts the object itself in the proxy's place. The next component copied that object, and followed the application's store only from one navigation to the next. Solid leaves `$PROXY` on every object that a store has wrapped.
+- **What has no copy is replaced, by object.** Three earlier forms of the fix failed on it. The first gave it to `reconcile` as it was: the next navigations wrote into it, a getter that threw did so out of `setState`, and the effects of the page stopped for good. The second replaced `route` and `previousRoute` as a whole: a component that had taken `const { route } = useRouteStore()` followed the router no more. The third kept the places of such objects, not the objects. A place of one page led through an object of the application that another page had published under the same key, and the update deleted a field of it.
+- **The rows are paired as `reconcile` pairs them**: by `id`, and those without one in their order. A form that went by place alone wrote a published store into the one that had stood before it, and built a whole list again when its last row went. When several rows have one `id`, the pairs hang on the rows around them, and the list is put in as a whole.
+- **The value itself, not a stand-in for it.** One form put an object of its own there for `reconcile` to write over. A component that read the place for the first time while a transition was pending got that object. The stand-in also took the `id` of what it stood for, and the one of `{ get id() { return user().id } }` threw when the user had signed out: the update ended there, and the store stayed at the old page.
+- **In its turn, not ahead of the update.** Solid runs effects in the order in which the values that they read were written. One form put all these values before the update, and the effects on a published store ran before those on `path`: a form that every navigation clears, and an effect fills from the page, stayed empty. Within one list the rows may still be told in another order: `reconcile` reads them from the end when it compares their ids.
+- **An `id` is not copied.** `reconcile` compares ids by reference, and a copy of one that is a list or an object is equal to nothing: the rows with such ids were built again at every navigation.
+- **The ids are read once, before the update.** `reconcile` reads them as it writes, and an `id` that throws, that of an entity whose record has been deleted, ended it in the middle; so it did in 0.29.1. Now the list with such a row is put in as a whole.
+- **A class instance is in the set.** `reconcile` does not go into it, until the application gives it to `createMutable()`.
+- **A published store goes in as its proxy.** Solid takes the object under a proxy without a look inside, and walks through an object that it gets as such: 10,000 rows with a store in each took 99 ms a navigation instead of 52.
+- **The copies are bounded by the size of the snapshot.** An object gets a copy in each of its places, for as many repeats as the snapshot has objects and ten thousand more. A plugin that publishes the visited states gives every state the list of its own time, and copies of all of it doubled with every navigation: 3 s at the 17th. Ten copies of one object, an earlier bound, broke an ordinary page: of 30 posts by one author the last 20 shared an object, and a component that had taken `post.author` kept the old one. An object that stands in one place gets its copy beyond the bound too: a thousand rows with 15 shared objects in each are 15,000 repeats, and without this rule the rows went in as they were and were built again at every navigation.
+- **The copies go a thousand levels deep.** States that each have the one before make a line that grows with every navigation. Without the bound it ended the stack at the 849th.
+- **A cycle is found by the objects around a value.** Copied lap after lap until the stack ended, a folder of 1,000 files with a link to its parent cost 1.7 s at each navigation.
+- **No copy on a server.** Solid's server store is the object that it was given. It writes into nothing below its top level, and a published store is no different from plain data there. A copy made before the page renders missed what the page then wrote into such a store.
+
+### What it costs
+
+- An ordinary state: 33 → 41 µs per navigation. With 10,000 rows published: 18 → 31 ms for new rows, and 8 → 34 ms for the same array published again, which `reconcile` alone skips by reference. With another published store in each of the rows: 30 → 75 ms, or 138 → 76 ms when each store holds ten objects. A call of the hook over 1,000 cached rows: 0.9 → 3.4 ms, and 0.23 MB that it keeps. Every call of either hook pays it, since each call has a store of its own.
+- An object published under two paths is two objects in the store, so rows are compared by `id`. On a server it stays one: `item === menu.current` marks a row in the server's HTML and none in the browser.
+- A plugin that publishes every visited state whole, each with the list of its own time: 19 → 94 ms at the 120th navigation. With the last ten of them the store ended the stack at the tenth navigation in 0.29.1; now it takes 8 ms.
+- A store does not see what is written into a state after its navigation was announced, such as the data of a loader under `start()`. With the shared objects it saw them, unless something had read the field before.
+- Symbol keys and keys that are not enumerable are not in the copy. On 0.29.1 a store had them when their object was not frozen.
+- When a list with a field of its own, `Object.assign(rows, { total })`, is made anew for every state, its new row objects are built again each time. On 0.29.1 its rows went on, and the store kept the first `total`.
+
+### What stays
+
+- Solid's own `unwrap` goes into what goes in as it is. A store or a frozen object in a field of an object with a getter is replaced there by what is under it, as in 0.29.1, and what reads the store through the published object follows it no more. What reads it through the route store does.
+- A row that is a class instance and whose `id` throws still ends the update, and a frozen object that is inside itself still ends the stack, in `unwrap`.
+- Solid passes over the keys `constructor` and `prototype` of plain data: they stay at their first value.
+- With solid-js up to 1.9.0, an empty last row among rows with ids ends the update with an error of `reconcile`; Solid has repaired it by 1.9.5. What the ended update had put in as it is, the next one may write into.
+- Solid 1.9.5 pairs rows without an `id` in a way of its own when an `undefined` row stands before them, and there a published store can still be written into.
+
+## The Solid error boundary builds its fallback anew for each error (#3188, 2026-12-26)
+
+### Problem
+
+`RouterErrorBoundary` rendered a `<Show when={snapshot().error}>` with a function child. While the condition stays truthy, such a `<Show>` calls the child once and hands it an accessor, and the component read the accessor in that call. So the second of two errors in a row left the first on the page, while `onError` got the second.
+
+### Solution
+
+`<Show keyed>`: a new error object is a new fallback.
+
+### Why
+
+- **The fallback takes the error, not an accessor of it.** `fallback(error, resetError)` is the contract of the React, Preact and Vue adapters too, and a new error reaches it only through a new call.
+- **The price is what the fallback held.** Its elements are new, so the focus on a Retry button and the text of an input start over when the retry is refused again. Solid's own `<ErrorBoundary>` does the same, and so does the `CatchBoundary` of `@tanstack/solid-router` 1.170.43, which is built on it. Core has one cached error for `SAME_STATES`, so a repeated one keeps the fallback.
+- **Not a comparison of the errors by their fields.** Two refusals of one guard can agree in code and message and differ in what else they carry, and the page would show the older one.
+
+## The peer range of the Solid adapter ends before Solid 2 (#512, 2026-12-26)
+
+### Problem
+
+`solid-js >=1.7.0` admitted Solid 2, and the adapter cannot be built with it: Solid 2 has neither `solid-js/web` nor `solid-js/store`. npm installed the pair without a warning, and the application's build failed with `"./store" is not exported`.
+
+### Solution
+
+`>=1.7.0 <2.0.0`. `@real-router/solid` itself moves to Solid 2, as 0.30 (owner decision), and 0.29 stays the line for Solid 1.
+
+### Why
+
+- **One package, not a second one for Solid 2.** One build cannot serve both majors, and the minor of the adapter says which one it is for.
+- **In a release of its own, before the port.** The range of a published version cannot change. An application on 0.29 that moves to Solid 2 hears about it from the version it has installed, and until this release nothing told it.
+- **The examples keep the release that their lockfile records until the port.** pnpm accepts the ported examples next to an adapter with the open range and refuses them next to one with the capped range.

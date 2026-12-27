@@ -126,7 +126,7 @@ src/
 | Components                  | JSX (.tsx)                                                                      | `defineComponent` + `h()` (.ts)                  | JSX (.tsx)                                          | `.svelte` SFC                             |
 | Composable files            | .tsx                                                                            | .ts                                              | .tsx                                                | `.svelte.ts`                              |
 | Build tool                  | tsdown                                                                          | tsdown                                           | rollup + babel-preset-solid                         | svelte-package                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js` >= 1.7.0                                 | `svelte` >= 5.7.0                         |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js` >= 1.7.0 < 2.0.0                         | `svelte` >= 5.7.0                         |
 | RouteView children          | Element type markers                                                            | `vnode.type === Match`                           | Symbol `$$type` markers                             | Named snippets (rest `$props()`)          |
 
 ### createReactiveSource

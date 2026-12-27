@@ -10,7 +10,7 @@
 npm install @real-router/solid @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `solid-js` >= 1.7.0
+**Peer dependencies:** `@real-router/core`, `solid-js` >= 1.7.0 < 2.0.0
 
 ## Quick Start
 

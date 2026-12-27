@@ -37,8 +37,8 @@ export function RouterErrorBoundary(
   return (
     <>
       {props.children}
-      <Show when={snapshot().error}>
-        {(error) => props.fallback(error(), snapshot().resetError)}
+      <Show keyed when={snapshot().error}>
+        {(error) => props.fallback(error, snapshot().resetError)}
       </Show>
     </>
   );
