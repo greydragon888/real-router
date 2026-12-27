@@ -10922,6 +10922,11 @@ The half that is new is `scripts/check-sarif-paths.mjs`, run between the scan an
 > manifest unless the package is a `peerDependencies` entry of a public package.
 > The refusal described below holds for such peers alone.
 
+> Updated on 2026-12-27: `lint:lockfile-downgrades` fails on a direct dependency
+> that goes down in a lockfile while its range stays. A row that lowers the range
+> itself, as the `tinybench` one below, is still the reviewer's to see. See "A
+> bump that takes other releases back is red, and the workflow puts them back".
+
 **Problem.** `/bump-dep` opens with a hard gate — absent from the ROOT manifest, stop — and the gate is right: it is what structurally guarantees "passed the gate ⇒ devDep ⇒ no changeset". But the refusal ended there, and it turns out to end there for the majority of the repo. Re-derive the split rather than trusting these numbers:
 
 ```bash
@@ -19609,7 +19614,7 @@ No record had these:
 
 ### `dependabot-dedupe.yml`
 
-- "Auto-dedupe Dependabot PR lockfiles in CI", "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "zizmor guards the workflows from the registry". The pruned exclusions: "pnpm refuses a trust downgrade in every workspace".
+- "Auto-dedupe Dependabot PR lockfiles in CI", "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "zizmor guards the workflows from the registry". The pruned exclusions: "pnpm refuses a trust downgrade in every workspace". The releases it puts back: "A bump that takes other releases back is red, and the workflow puts them back".
 
 ### `changeset-check.yml`
 
@@ -20457,6 +20462,8 @@ The peer range admits Preact 10.28 and later and all of 11, from one source and 
 
 ## The Preact examples run on Preact 11, and the Preact and React SSR examples type-check their build (#2659, 2026-12-26)
 
+> **Updated (2026-12-27).** Why Dependabot's lockfile goes back is known, a check fails on it, and `resolve:dependabot` puts the releases back on a clean rebase too: "A bump that takes other releases back is red, and the workflow puts them back".
+
 ### Problem
 
 Two of the Preact examples did not compile on Preact 11. Its `RefObject<T>` is `{ current: T }`, where 10 has `{ current: T | null }`, and its `useRef` requires an initial value.
@@ -20714,3 +20721,38 @@ Solid 2 has no `use:` directives: an element takes functions in `ref`. And the w
 - **Every heap guard of `packages/solid/tests/stress` was measured anew**, by the rule in `CLAUDE.md` and with `.claude/prompts/heap-probe/`: what a mounted component and a store weigh is another number on Solid 2.
 - **The examples run on Solid 2.** `solid-motionone` has no release for it, so the motion example animates with `motion/mini`, and the parts that need layout animations left it. The streaming example hands over the web stream of `renderToStream`.
 - **The client entry of the streaming example threw on every page**, in the Solid example and in the Preact one. It wrapped the loader entry `{ ssr: false }` as if it were a function, `ssr-data-plugin` called it as it was installed, and the page stayed as the server had sent it, without its handlers. The e2e passed, for it asked for what the server had sent, and three scenarios of Solid that asked for more were switched off as a defect of the compiler. The entry passes such an entry through now, and an uncaught error fails the hydration scenario.
+
+## A bump that takes other releases back is red, and the workflow puts them back (#3377, 2026-12-27)
+
+### Problem
+
+A Dependabot pull request that bumps one package can record older releases of others in its lockfile. Five such pull requests were merged from 2026-10-22 to 2026-12-27: #2803, #2812, #2843, #3033 and #3395. The last two took back 13 and 16 releases of `@real-router/*`. Nothing said so: the manifests ask for `*` or `~`, git merges the lockfile without a conflict, and `Examples (affected)` installs the checkout's own packages in place of the recorded ones. `pnpm install` in `examples/` then installs the older ones, and on those that #3395 left, `tsc` failed in four of the eight examples checked.
+
+**Where it comes from.** Dependabot runs `pnpm update <package>@<version> --lockfile-only --no-save -r` with its cooldown as `--config.minimum-release-age`. On Linux pnpm then resolves every direct dependency again, and one released within the cooldown gives way to the newest older release that its range admits. On macOS the same command moves the named package alone. pnpm 12.29.0 and 12.31.0 both do it. Replayed in `node:26-slim`, each of the five lowers releases again, and so does #3258, which was closed; #3258, #3395, #3033 and #2803 lower as many as in the pull request.
+
+### Solution
+
+- **`scripts/lockfile-downgrades.mjs`** compares each tracked lockfile with the one at `git merge-base origin/master HEAD`. A direct dependency that resolves lower while its specifier is the same is a downgrade.
+- **`lint:lockfile-downgrades`** fails on one and names it. It runs on pre-push and in Repo Lints, and no CI context skips it.
+- **`dependabot-dedupe.yml`** puts each one back with `pnpm update -r --lockfile-only --no-save <package>@<version at the merge base>`, then dedupes as before. The commit it pushes starts CI again. The first run of such a pull request can be red until then.
+- **`resolve:dependabot`** does the same before its dedupe, and stops if a dependency stays lower.
+
+To lower a dependency on purpose, change its range or add an override. Both change the specifier in the lockfile, and the check passes.
+
+### Why
+
+- **The specifier decides, not semver.** On the 326 changes of a lockfile from 2026-09-27 to 2026-12-27 the rule names the five pull requests above and nothing else.
+- **Direct dependencies only.** A transitive one follows its parents, and goes down for good reasons too. A rule that reads them fires on 18 more changes of that history, 15 of them made by hand. What it leaves out is real as well: a bump took `undici` from 8.12.3 to 8.12.2.
+- **The merge base, not the tip of `master`.** A release that `master` took after the pull request branched is not one the pull request lowered.
+- **Not an exclusion of `@real-router/*` from the cooldown.** `cooldown.exclude` reaches pnpm only when an excluded package is in the update itself, and `minimumReleaseAgeExclude` breaks the weekly group: it takes `sources@0.19.1`, whose peer is core `>=0.188.0`. Neither helps `zod`, which #2812 took back.
+- **A repair, not the check alone.** A red check with no repair would leave each such pull request to `resolve:dependabot`, by hand.
+- **No cooldown on what goes back.** `master` holds that version already.
+- **No npm package in the script.** The workflow runs it before anything is installed.
+
+### Checked
+
+- On the merged pull requests the check names 1, 2, 1, 13 and 16 releases, and passes on `79975a3e9`, which put the 13 back by hand.
+- The step of the workflow, on the files of #3395 in `node:26-slim`: `changed=true`, and the lockfile differs from `master`'s by `svelte` and `clsx` alone. A second run on the repaired branch changes nothing.
+- `resolve-dependabot.sh` on #3395, with pnpm and git real and the builds left out: the same two packages. Before the change it left all 16 lower.
+- `lockfile-downgrades.test.mjs`, `dependabot-dedupe.test.mjs`, which runs the step's own text, and two cells of `resolve-dependabot.test.mjs`. 48 mutants of the four files were killed.
+- **The first run on GitHub** comes with the next Dependabot pull request that changes a lockfile.

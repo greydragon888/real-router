@@ -114,6 +114,15 @@ export const CHECKS = [
     why: "each workspace's lockfile is deduplicated",
   },
   {
+    // No CI context skips it: Dependabot's bumps are what it is for. On a run
+    // Dependabot starts it can be red until `dependabot-dedupe.yml` pushes the
+    // repair, and that push starts CI again.
+    id: "lint:lockfile-downgrades",
+    run: ["pnpm", "lint:lockfile-downgrades"],
+    stages: ["pre-push", "ci"],
+    why: "a direct dependency a lockfile resolves lower than at the merge base, under the same range",
+  },
+  {
     id: "lint:doc-dup",
     run: ["pnpm", "lint:doc-dup"],
     stages: ["pre-push", "ci"],

@@ -108,6 +108,10 @@ const CLIS = {
     args: [],
     ran: /usage: examples-server-output\.mjs <log>/,
   },
+  "scripts/lockfile-downgrades.mjs": {
+    args: ["--help"],
+    ran: /usage: lockfile-downgrades\.mjs/,
+  },
   // Any of three proves main() ran: the comparison, its refusal of an empty
   // file set, or a throw from inside main() where no `origin/master` exists
   // (a shallow CI checkout). Which one depends on the branch and the clone.

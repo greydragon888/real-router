@@ -160,6 +160,11 @@ const NOT_A_CHECK = new Map([
     PLANNER,
   ],
 
+  [
+    'dependabot-dedupe.yml#dedupe  node scripts/lockfile-downgrades.mjs --restore "$dir")',
+    "names what the repair puts back; the verdict is lint:lockfile-downgrades",
+  ],
+
   ["changesets.yml#release  pnpm turbo run bundle", PIPELINE],
   [
     "ci.yml#pipeline-leaf  pnpm turbo run bundle $LEAF_FILTER --filter='!./benchmarks' --summarize",

@@ -80,12 +80,18 @@ ${Object.entries(versions)
 const entry = (name, version) =>
   `  '${name}@${version}':\n    resolution: {}\n`;
 
-/** A lockfile's `importers` section: one manifest that declares `names`. */
-const importers = (...names) =>
+/**
+ * A lockfile's `importers` section: one manifest that declares `names`, each at
+ * 0.185.1 or at its version in `at`.
+ *
+ * @param {string[]} names
+ * @param {Record<string, string>} [at]
+ */
+const importers = (names, at = {}) =>
   `importers:\n\n  app:\n    dependencies:\n${names
     .map(
       (name) =>
-        `      '${name}':\n        specifier: 0.185.1\n        version: 0.185.1\n`,
+        `      '${name}':\n        specifier: '*'\n        version: ${at[name] ?? "0.185.1"}\n`,
     )
     .join("")}\n`;
 
@@ -93,13 +99,13 @@ const manifest = (dependencies) =>
   `${JSON.stringify({ name: "app", dependencies }, null, 2)}\n`;
 
 // The stand-in pnpm: logs its directory and arguments as one JSON line, fails
-// on the subcommand STUB_FAIL names, and as `update` appends an entry for each
-// `<name>@<version>` it is given to the lockfile of its `--dir` — at the
-// version STUB_UPDATE_WRITES names instead, when it names one. As pnpm does, it
-// fails an `update` that names a package no manifest declares, where the
-// lockfile has an `importers` section to say so.
+// on the subcommand STUB_FAIL names, and as `update` writes each
+// `<name>@<version>` it is given into the lockfile of its `--dir`, its entry and
+// its version in `importers` — at the version STUB_UPDATE_WRITES names instead,
+// when it names one. As pnpm does, it fails an `update` that names a package no
+// manifest declares.
 const PNPM = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const args = process.argv.slice(2);
 appendFileSync(process.env.STUB_LOG, JSON.stringify({ cwd: process.cwd(), args }) + "\\n");
@@ -108,13 +114,16 @@ const dir = at === -1 ? "." : args[at + 1];
 const rest = args.filter((_, i) => i !== at && i !== at + 1);
 if (rest[0] === process.env.STUB_FAIL) process.exit(1);
 if (rest[0] === "update") {
-  const lock = readFileSync(join(dir, "pnpm-lock.yaml"), "utf8");
+  let lock = readFileSync(join(dir, "pnpm-lock.yaml"), "utf8");
   for (const spec of rest.slice(1)) {
     const m = /^(@?[^@]+)@(\\d[^@]*)$/.exec(spec);
-    const version = process.env.STUB_UPDATE_WRITES || (m && m[2]);
-    if (m && lock.includes("importers:") && !lock.includes("      '" + m[1] + "':")) process.exit(1);
-    if (m) appendFileSync(join(dir, "pnpm-lock.yaml"), "  '" + m[1] + "@" + version + "':\\n    resolution: {}\\n");
+    if (!m) continue;
+    const version = process.env.STUB_UPDATE_WRITES || m[2];
+    if (!lock.includes("      '" + m[1] + "':")) process.exit(1);
+    lock = lock.replace(new RegExp("(      '" + m[1] + "':\\\\n.*\\\\n        version: ).*"), "$1" + version);
+    lock += "  '" + m[1] + "@" + version + "':\\n    resolution: {}\\n";
   }
+  writeFileSync(join(dir, "pnpm-lock.yaml"), lock);
 }
 `;
 
@@ -130,13 +139,14 @@ printf '%s\\n' "$*" >> "$STUB_GH_LOG"
  * script is typed in.
  *
  * @param {"." | "examples"} workspace
- * @param {{ dependabotYml?: string, master?: "conflicts" | "holds" | "clean", manifests?: { base: string, master: string | null, pr: string }, declares?: { base: string[], master: string[] }, alsoBumps?: Record<string, string> }} [options]
+ * @param {{ dependabotYml?: string, master?: "conflicts" | "holds" | "clean", manifests?: { base: string, master: string | null, pr: string }, declares?: { base: string[], master: string[] }, alsoBumps?: Record<string, string>, takesBack?: Record<string, string> }} [options]
  *   `master` is what `master`'s own commit does: edit the lockfile, edit it and
  *   take the PR's core release too, or leave the lockfile alone so the rebase is
  *   clean. `manifests` are the three sides of `<workspace>/app/package.json`,
  *   `null` where `master` deleted it, and `declares` the packages the lockfile's
  *   importers name before and after `master`'s commit. `alsoBumps` is what the PR
- *   updates besides core
+ *   updates besides core, and `takesBack` what its lockfile resolves lower than
+ *   0.185.1, the version `master` holds of everything it declares
  */
 function setUp(
   workspace,
@@ -144,8 +154,12 @@ function setUp(
     dependabotYml = DEPENDABOT_YML,
     master = "conflicts",
     manifests,
-    declares,
+    declares = {
+      base: ["@real-router/core", "@real-router/react"],
+      master: ["@real-router/core", "@real-router/react"],
+    },
     alsoBumps = {},
+    takesBack = {},
   } = {},
 ) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "resolve-dependabot-")));
@@ -156,14 +170,12 @@ function setUp(
   const gitconfig = join(dir, "gitconfig");
   const lock = join(workspace, "pnpm-lock.yaml");
   const app = join(workspace, "app", "package.json");
-  /** The head of a lockfile, with the importers of that side when it has them. */
-  const lockOf = (/** @type {"base" | "master"} */ side) =>
-    declares
-      ? LOCK_BASE.replace(
-          "packages:",
-          `${importers(...declares[side])}packages:`,
-        )
-      : LOCK_BASE;
+  /** The head of a lockfile, with the importers of that side. */
+  const lockOf = (
+    /** @type {"base" | "master"} */ side,
+    /** @type {Record<string, string>} */ at = {},
+  ) =>
+    LOCK_BASE.replace("packages:", `${importers(declares[side], at)}packages:`);
   const branch = `dependabot/npm_and_yarn/${workspace === "." ? "" : `${workspace}/`}real-router-0123456789`;
 
   writeFileSync(
@@ -202,7 +214,7 @@ function setUp(
   // Dependabot rebuilt the lockfile and left the metadata as it was.
   write(
     lock,
-    lockOf("base") +
+    lockOf("base", takesBack) +
       Object.entries({ "@real-router/core": "0.185.2", ...alsoBumps })
         .map(([name, version]) => entry(name, version))
         .join(""),
@@ -556,6 +568,59 @@ test("a PR that rebases cleanly re-applies nothing, and its updates are checked 
       repo.git(repo.worktree, "show", "HEAD:examples/pnpm-lock.yaml"),
       /'@real-router\/core@0\.185\.2'/,
     );
+  } finally {
+    repo.cleanUp();
+  }
+});
+
+test("a release the PR's lockfile takes back goes to master's version under the gate, before the dedupe", () => {
+  const repo = setUp("examples", {
+    master: "clean",
+    takesBack: { "@real-router/react": "0.180.0" },
+  });
+
+  try {
+    const result = repo.run([PR]);
+
+    assert.equal(result.code, 0, result.stderr);
+
+    const update = result.calls.findIndex(({ args }) =>
+      args.includes("update"),
+    );
+    const dedupe = result.calls.findIndex(({ args }) =>
+      args.includes("dedupe"),
+    );
+
+    assert.ok(update >= 0 && update < dedupe, "the update, then the dedupe");
+    assert.deepEqual(result.calls[update].args, [
+      ...["--dir", "examples", "update", "-r", "@real-router/react@0.185.1"],
+      ...["--no-save", ...gateOf("examples")],
+    ]);
+    assert.match(
+      repo.git(repo.worktree, "show", "HEAD:examples/pnpm-lock.yaml"),
+      /'@real-router\/react':\n.*\n {8}version: 0\.185\.1\n/u,
+    );
+  } finally {
+    repo.cleanUp();
+  }
+});
+
+test("a release that stays below master's version stops the run before its build", () => {
+  const repo = setUp("examples", {
+    master: "clean",
+    takesBack: { "@real-router/react": "0.180.0" },
+  });
+
+  try {
+    const result = repo.run([PR, "--merge"], { updateWrites: "0.184.0" });
+
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /@real-router\/react 0\.185\.1 → 0\.184\.0/u);
+    assert.equal(
+      result.calls.some(({ args }) => args.includes("build")),
+      false,
+    );
+    assert.equal(result.gh, "", "nothing is merged");
   } finally {
     repo.cleanUp();
   }

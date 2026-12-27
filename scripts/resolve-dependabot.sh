@@ -20,6 +20,9 @@
 # lockfile, as it stayed out of Dependabot's. `pnpm dedupe` runs without it:
 # under the gate it resolves master's own entries younger than the cooldown to
 # older releases, and without it it picks among the versions the lockfile holds.
+# A direct dependency the PR's lockfile resolves lower than master's goes back to
+# master's release (scripts/lockfile-downgrades.mjs), and one that stays lower
+# stops the run.
 #
 # Three workspaces, three lockfiles: the root's, examples/'s and
 # cross-router-bench/'s. Each step runs in the workspace the PR touches;
@@ -133,6 +136,19 @@ built_updates() {
   done <<<"$text"
 }
 
+# Each direct dependency the lockfile of <workspace> resolves lower than
+# master's, back at master's release. Under GATE, which takes a version named
+# with it whatever its age, and keeps the rest of the tree as Dependabot's.
+restore_lowered() {
+  local text spec
+  text="$(node "$SCRIPT_DIR/lockfile-downgrades.mjs" --restore "$1")"
+  [ -n "$text" ] || return 0
+  LOWERED=()
+  while IFS= read -r spec; do LOWERED+=("$spec"); done <<<"$text"
+  echo "⬆ Putting back what the PR lowered in $1: ${LOWERED[*]}"
+  pnpm --dir "$1" update -r "${LOWERED[@]}" --no-save "${GATE[@]}"
+}
+
 rebase_in_progress() {
   [ -d "$(git rev-parse --git-path rebase-merge 2>/dev/null)" ] || \
   [ -d "$(git rev-parse --git-path rebase-apply 2>/dev/null)" ]
@@ -207,6 +223,7 @@ for dir in $WORKSPACES; do
   echo "🔒 Reconciling the lockfile in $dir ..."
   release_age_gate "$dir"
   pnpm --dir "$dir" install "${GATE[@]}"
+  restore_lowered "$dir"
   pnpm --dir "$dir" dedupe
 done
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -218,6 +235,8 @@ for dir in $WORKSPACES; do
   echo "✅ Verifying dedupe in $dir ..."
   pnpm --dir "$dir" dedupe --check
 done
+echo "✅ Verifying that no direct dependency went lower ..."
+node "$SCRIPT_DIR/lockfile-downgrades.mjs"
 if [ "${#UPDATES[@]}" -gt 0 ]; then
   for dir in $WORKSPACES; do
     echo "✅ Verifying the PR's updates in $dir ..."
