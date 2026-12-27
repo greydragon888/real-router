@@ -10,7 +10,13 @@
 npm install @real-router/solid @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0. For Solid 1, install `@real-router/solid@0.29`: [Solid 1 and Solid 2](https://github.com/greydragon888/real-router/wiki/Solid-Integration#solid-1-and-solid-2) lists what changes.
+For Solid 1, install the 0.29 adapter:
+
+```bash
+npm install @real-router/solid@0.29 @real-router/core @real-router/browser-plugin
+```
+
+**Peer dependencies:** `@real-router/core`, `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0; `@real-router/solid@0.29` works with `solid-js` >= 1.7.0 < 2.0.0. [Solid 1 and Solid 2](https://github.com/greydragon888/real-router/wiki/Solid-Integration#solid-1-and-solid-2) lists what changes.
 
 ## Quick Start
 
