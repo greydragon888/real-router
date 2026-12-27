@@ -17,7 +17,7 @@
     "czg": "1.14.1",
     "danger": "14.2.0",
     "dotenv-cli": "11.1.0",
-    "jscpd": "5.4.3",
+    "jscpd": "5.4.4",
     "knip": "6.57.0",
     "osv-scanner": "aqua:google/osv-scanner@2.8.0",
     "shellcheck": "aqua:koalaman/shellcheck@0.12.0",
