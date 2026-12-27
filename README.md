@@ -253,11 +253,11 @@ Real-Router is benchmarked against the popular routers of five frameworks — Re
 | --------- | ----------------------------- | ---: | --: | ----: |
 | React     | React Router, TanStack Router |   10 |   2 |     1 |
 | Vue       | Vue Router, TanStack Router   |    6 |   5 |     2 |
-| Solid     | Solid Router, TanStack Router |    8 |   2 |     3 |
+| Solid 1   | Solid Router, TanStack Router |    8 |   2 |     3 |
 | Svelte    | sv-router, svelte5-router     |    6 |   3 |     4 |
 | Angular   | Angular Router                |   11 |   0 |     2 |
 
-13 scenarios per framework, from the board's snapshot of 16 November 2026: the published npm releases in Vite production builds, Chromium driven by Playwright, a median of 50–100 runs per cell. A lead or a trail needs a gap of at least 12% that holds beyond measurement noise; anything closer is a tie. Preact is not on the board: it has no full-featured router to measure against.
+13 scenarios per framework, from the board's snapshot of 16 November 2026: the published npm releases in Vite production builds, Chromium driven by Playwright, a median of 50–100 runs per cell. A lead or a trail needs a gap of at least 12% that holds beyond measurement noise; anything closer is a tie. Preact is not on the board: it has no full-featured router to measure against. Solid is measured on Solid 1: TanStack Router has no release for Solid 2 yet.
 
 [The whole board](https://greydragon888.github.io/real-router/) · [PDF report](https://greydragon888.github.io/real-router/cross-router-report.pdf) · [Method](cross-router-bench/README.md) · [Matcher benchmark](cross-router-bench/matcher-bench/README.md)
 

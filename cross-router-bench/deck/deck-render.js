@@ -145,11 +145,13 @@ function boardHTML(groups = GROUPS) {
 // The "routers under test" panel. withAnchors=true links each card to its cohort section
 // (interactive deck); the print edition passes false (no in-page navigation in a PDF).
 // Version = the measured VERSIONS[pkg] (stamped into deck-data) with the FIELD seed as fallback.
+// The section is found by the cohort's key: its name may be more than one word.
 function fieldHTML(withAnchors) {
+  const keyOf = new Map(COHORTS.map(([co, name]) => [name, co]));
   return FIELD.map(([f, rs]) => {
     const inner = "<div class='n'>" + f + "</div><div class='vs'>" + rs.map(([nm, ver]) => { const v = (typeof VERSIONS !== "undefined" && VERSIONS && VERSIONS[nm]) || ver; return "<span" + (nm.startsWith("@real-router/") ? " class='me'" : "") + ">" + nm + " <span class='ver'>" + v + "</span></span>"; }).join("<br>") + "</div>";
     return withAnchors
-      ? "<a class='fw' translate='no' href='#cohort-" + f.toLowerCase() + "'>" + inner + "</a>"
+      ? "<a class='fw' translate='no' href='#cohort-" + keyOf.get(f) + "'>" + inner + "</a>"
       : "<div class='fw' translate='no'>" + inner + "</div>";
   }).join("");
 }

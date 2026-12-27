@@ -47,7 +47,7 @@ function load(snapshot) {
   vm.runInContext(
     `${config}\n${read("deck-render.js")}\nthis.api = { ` +
       "SCEN, HOW, GROUPS, FIELD, SER, PN_S, how, verdictText, summaryText, " +
-      "readoutHTML, dcell, nameOf, fmtX, mk };",
+      "readoutHTML, dcell, nameOf, fmtX, mk, fieldHTML };",
     context,
   );
 
@@ -422,6 +422,16 @@ test("the hero says what the per-navigation cells and the matching curves say", 
 
   assert.doesNotMatch(none, /faster|up to/u);
   assert.match(none, /ahead or level in 0 of 25 per-navigation cells/u);
+});
+
+test("a card of the routers under test leads to the section of its cohort", () => {
+  const { fieldHTML } = load({ DATA: {}, GRID: {}, SWEEP: {} });
+  const links = [...fieldHTML(true).matchAll(/href='#cohort-([^']*)'/gu)];
+
+  assert.deepEqual(
+    links.map(([, key]) => key),
+    COHORTS,
+  );
 });
 
 test("the board prints a ratio as the texts do", () => {

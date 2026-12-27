@@ -66,7 +66,7 @@
   const CO={
     react:{name:"React",matchup:"<b>real-router</b> vs react-router vs @tanstack/react-router"},
     vue:{name:"Vue",matchup:"<b>real-router</b> vs vue-router vs @tanstack/vue-router"},
-    solid:{name:"Solid",matchup:"<b>real-router</b> vs @solidjs/router vs @tanstack/solid-router"},
+    solid:{name:"Solid 1",matchup:"<b>real-router</b> vs @solidjs/router vs @tanstack/solid-router"},
     svelte:{name:"Svelte",matchup:"<b>real-router</b> vs sv-router vs mateo-router"},
     angular:{name:"Angular",matchup:"<b>real-router</b> vs @angular/router"},
   };
@@ -75,8 +75,8 @@
   // page shows VERSIONS[npmName] (measured at run time, folded into deck-data by deck-extract)
   // and falls back to the seed when a package has no stamped version yet. Keep the seeds
   // roughly current; the measured value is the source of truth.
-  const FIELD=[["React",[["@real-router/react","0.29.5"],["react-router","8.2.0"],["@tanstack/react-router","1.170.17"]]],["Vue",[["@real-router/vue","0.18.1"],["vue-router","5.1.0"],["@tanstack/vue-router","1.170.16"]]],["Solid",[["@real-router/solid","0.18.1"],["@solidjs/router","0.16.1"],["@tanstack/solid-router","1.170.17"]]],["Svelte",[["@real-router/svelte","0.16.5"],["sv-router","0.17.0"],["@mateothegreat/svelte5-router","2.16.19"]]],["Angular",[["@real-router/angular","0.16.2"],["@angular/router","22.0.6"]]]];
-  const COHORTS=[["react","React"],["vue","Vue"],["solid","Solid"],["svelte","Svelte"],["angular","Angular"]];
+  const FIELD=[["React",[["@real-router/react","0.29.5"],["react-router","8.2.0"],["@tanstack/react-router","1.170.17"]]],["Vue",[["@real-router/vue","0.18.1"],["vue-router","5.1.0"],["@tanstack/vue-router","1.170.16"]]],["Solid 1",[["@real-router/solid","0.18.1"],["@solidjs/router","0.16.1"],["@tanstack/solid-router","1.170.17"]]],["Svelte",[["@real-router/svelte","0.16.5"],["sv-router","0.17.0"],["@mateothegreat/svelte5-router","2.16.19"]]],["Angular",[["@real-router/angular","0.16.2"],["@angular/router","22.0.6"]]]];
+  const COHORTS=[["react","React"],["vue","Vue"],["solid","Solid 1"],["svelte","Svelte"],["angular","Angular"]];
   const META=__META__;
   const DATA=__DATA__;
   const VERSIONS=__VERSIONS__;
