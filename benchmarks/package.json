@@ -33,7 +33,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@analogjs/vite-plugin-angular": "3.0.1",
+    "@analogjs/vite-plugin-angular": "3.2.1",
     "@angular/build": "~22.3.0",
     "@angular/compiler": "~22.3.0",
     "@angular/compiler-cli": "~22.3.0",
