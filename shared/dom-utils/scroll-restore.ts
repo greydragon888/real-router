@@ -68,9 +68,15 @@ interface PluginContext {
   memory?: { direction?: "back" | "forward" | "navigate" };
 }
 
+/**
+ * `onShown` calls back in a frame that shows the page of the commit: the next
+ * one, unless the view layer can keep the page before it on screen for longer,
+ * as Solid does while the new page waits for its data.
+ */
 export function createScrollRestoration(
   router: Router,
   options?: ScrollRestorationOptions,
+  onShown?: (scroll: () => void) => void,
 ): { destroy: () => void } {
   if (typeof globalThis.window === "undefined") {
     return NOOP_INSTANCE;
@@ -333,6 +339,8 @@ export function createScrollRestoration(
   // value survives the transit). A real user scroll in this <16ms window is
   // physically impossible.
   let scrollSettled = true;
+  // The page a commit has left, until the frame that shows the next one.
+  let pageBefore: State | undefined;
   // browser-plugin writes state into every entry it commits, so a popstate onto
   // an entry without state lands on one it did not commit — a fragment
   // navigation (an in-page anchor, `location.hash = …`) or an entry other code
@@ -416,6 +424,7 @@ export function createScrollRestoration(
       const position = readPos();
       const held = heldKeyLeft(route);
 
+      pageBefore = previousRoute;
       putPos(keyOf(previousRoute), position);
 
       if (held !== undefined) {
@@ -450,7 +459,7 @@ export function createScrollRestoration(
 
     const token = restoreToken;
 
-    requestAnimationFrame(() => {
+    (onShown ?? requestAnimationFrame)(() => {
       if (destroyed) {
         return;
       }
@@ -458,6 +467,7 @@ export function createScrollRestoration(
       // Effect running — the position now belongs to `route`, so the next
       // capture is honest again.
       scrollSettled = true;
+      pageBefore = undefined;
 
       if (mode === "top") {
         scrollToHashOrTop(route);
@@ -515,7 +525,7 @@ export function createScrollRestoration(
   });
 
   const onPageHide = (): void => {
-    const current = router.getState();
+    const current = pageBefore ?? router.getState();
 
     if (current) {
       const position = readPos();

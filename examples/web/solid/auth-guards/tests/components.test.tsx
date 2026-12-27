@@ -51,9 +51,9 @@ describe("solid/auth-guards — components", () => {
       expect(sidebar).toHaveTextContent("Contacts");
       expect(sidebar).toHaveTextContent("Login");
 
-      // Swap routes BEFORE store update — Solid's synchronous reactivity
-      // would otherwise create Link components for route names that don't
-      // exist yet, causing buildPath errors.
+      // Swap the routes before the store, as the app's `onLogin` does: the
+      // sidebar follows the store, and a link to a route that the router does
+      // not have yet gets no `href`.
       // Log in from the login page, as the app does. `/login` has no counterpart
       // in the private tree, so the swap's revalidation lands on 404 and the
       // navigate below is what reaches the dashboard. Swapping while on `/`

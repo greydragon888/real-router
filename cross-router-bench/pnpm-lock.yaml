@@ -47,7 +47,7 @@ importers:
         specifier: '*'
         version: 0.7.0(@real-router/core@0.148.0)
       '@real-router/solid':
-        specifier: '*'
+        specifier: <0.30.0
         version: 0.26.0(@real-router/core@0.148.0)(solid-js@1.9.20)
       '@real-router/svelte':
         specifier: '*'

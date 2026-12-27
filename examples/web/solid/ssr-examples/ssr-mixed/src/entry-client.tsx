@@ -2,7 +2,7 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { RouterProvider } from "@real-router/solid";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import { hydrateRouter } from "@real-router/ssr-utils";
-import { hydrate } from "solid-js/web";
+import { hydrate } from "@solidjs/web";
 
 import { App } from "./App";
 import { createAppRouter } from "./router/createAppRouter";

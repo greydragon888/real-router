@@ -2,13 +2,14 @@ import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import {
-  createComputed,
   createEffect,
   createRenderEffect,
   createRoot,
   createSignal,
   Show,
   useContext,
+  Errored,
+  flush,
 } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -79,9 +80,12 @@ describe("RouterContext routeSelector (#2947)", () => {
 
       holder.context = context;
 
-      createRenderEffect(() => {
-        tracked.push(context?.routeSelector("") ?? true);
-      });
+      createRenderEffect(
+        () => {
+          tracked.push(context?.routeSelector("") ?? true);
+        },
+        () => {},
+      );
 
       return null;
     }
@@ -127,9 +131,12 @@ describe("RouterContext routeSelector (#2947)", () => {
 
       holder.context = context;
 
-      createRenderEffect(() => {
-        tracked.push(context?.routeSelector("landing") ?? true);
-      });
+      createRenderEffect(
+        () => {
+          tracked.push(context?.routeSelector("landing") ?? true);
+        },
+        () => {},
+      );
 
       return null;
     }
@@ -190,7 +197,10 @@ describe("RouterContext routeSelector (#2947)", () => {
     };
     // Control: a tracked read holds its name, and a navigation asks core for it.
     const held = createRoot((dispose) => {
-      createRenderEffect(() => context.routeSelector("users"));
+      createRenderEffect(
+        () => context.routeSelector("users"),
+        () => {},
+      );
 
       return dispose;
     });
@@ -221,13 +231,16 @@ describe("RouterContext routeSelector (#2947)", () => {
       const context = useContext(RouterContext);
       const route = useRoute();
 
-      createRenderEffect(() => {
-        runs.push({
-          route: route().route.name,
-          active: context?.routeSelector("users") ?? false,
-          core: router.isActiveRoute("users"),
-        });
-      });
+      createRenderEffect(
+        () => {
+          runs.push({
+            route: route().route.name,
+            active: context?.routeSelector("users") ?? false,
+            core: router.isActiveRoute("users"),
+          });
+        },
+        () => {},
+      );
 
       return null;
     }
@@ -284,6 +297,7 @@ describe("RouterContext routeSelector (#2947)", () => {
     };
 
     setShown(false);
+    flush();
 
     const sameTick = askedForUsersOn("dashboard");
 
@@ -292,6 +306,7 @@ describe("RouterContext routeSelector (#2947)", () => {
     const afterMicrotask = askedForUsersOn("settings");
 
     setShown(true);
+    flush();
 
     const remounted = askedForUsersOn("dashboard");
 
@@ -323,7 +338,10 @@ describe("RouterContext routeSelector (#2947)", () => {
     const { routeSelector } = captureContext(router);
     const readUsers = (): (() => void) =>
       createRoot((dispose) => {
-        createComputed(() => routeSelector("users"));
+        createRenderEffect(
+          () => routeSelector("users"),
+          () => {},
+        );
 
         return dispose;
       });
@@ -376,12 +394,48 @@ describe("RouterContext routeSelector (#2947)", () => {
 
     router.stop();
     setShown(true);
+    flush();
     await router.start("/dashboard");
 
     expect({
       beforeStop: isLit("mounted-before-stop"),
       whileStopped: isLit("mounted-while-stopped"),
     }).toStrictEqual({ beforeStop: true, whileStopped: true });
+
+    router.stop();
+  });
+
+  it("lights a link for a navigation that a component starts as it renders", async () => {
+    const router = createRouter(routes);
+
+    await router.start("/dashboard");
+
+    const [shown, setShown] = createSignal(false);
+
+    function Redirect(): null {
+      void router.navigate("settings");
+
+      return null;
+    }
+
+    render(() => (
+      <RouterProvider router={router}>
+        <Link routeName="settings" data-testid="settings">
+          Settings
+        </Link>
+        <Show when={shown()}>
+          <Redirect />
+        </Show>
+      </RouterProvider>
+    ));
+
+    setShown(true);
+    flush();
+    await Promise.resolve();
+    flush();
+
+    expect(router.getState()?.name).toBe("settings");
+    expect(isLit("settings")).toBe(true);
 
     router.stop();
   });
@@ -409,6 +463,7 @@ describe("RouterContext routeSelector (#2947)", () => {
     // No emission: links answer as before until the next navigation.
     getRoutesApi(router).update("home", { forwardTo: "settings" });
     setShown(true);
+    flush();
     await router.navigate("dashboard");
 
     const afterNavigation = {
@@ -491,12 +546,12 @@ describe("RouterContext routeSelector (#2947)", () => {
     function DashboardLinkReader() {
       const route = useRoute();
 
-      createEffect(() => {
-        seen.push({
-          route: route().route.name,
-          dashboard: isLit("dashboard"),
-        });
-      });
+      createEffect(
+        () => route().route.name,
+        (name) => {
+          seen.push({ route: name, dashboard: isLit("dashboard") });
+        },
+      );
 
       return null;
     }
@@ -521,7 +576,9 @@ describe("RouterContext routeSelector (#2947)", () => {
 
     // The survivor holds no link for a moment, then shows one.
     setSibling(false);
+    flush();
     setShown(true);
+    flush();
     await router.navigate("dashboard");
 
     expect(seen).toStrictEqual([
@@ -544,15 +601,21 @@ describe("RouterContext routeSelector (#2947)", () => {
       const route = useRoute();
       const context = useContext(RouterContext);
 
-      createRenderEffect(() => {
-        route();
-        routeRuns++;
-      });
-      createEffect(() => {
-        if (context?.routeSelector("home")) {
-          usersLitWhenHomeLit.push(isLit("users"));
-        }
-      });
+      createRenderEffect(
+        () => {
+          route();
+          routeRuns++;
+        },
+        () => {},
+      );
+      createEffect(
+        () => context?.routeSelector("home"),
+        (lit) => {
+          if (lit) {
+            usersLitWhenHomeLit.push(isLit("users"));
+          }
+        },
+      );
 
       return null;
     }
@@ -643,7 +706,15 @@ describe("RouterContext routeSelector (#2947)", () => {
     try {
       render(() => (
         <RouterProvider router={router}>
-          <Gate />
+          <Errored
+            fallback={(error) => {
+              rethrown.push(error());
+
+              return null;
+            }}
+          >
+            <Gate />
+          </Errored>
         </RouterProvider>
       ));
 
@@ -669,17 +740,20 @@ describe("RouterContext routeSelector (#2947)", () => {
   });
 
   it("leaves no router subscription behind when the provider fails to mount", () => {
-    // The error source holds one slot of the event; the selector and the route
-    // source take two more, so the provider's last subscription is refused.
-    const router = createRouter(routes, { limits: { maxListeners: 3 } });
+    const router = createRouter(routes);
     const live = countLiveSubscriptions(router);
+    const scrollSpy = {
+      get selector(): string {
+        throw new Error("no options");
+      },
+    };
     let mounted: unknown;
     let refusal = "";
 
     const dispose = createRoot((disposeRoot) => {
       try {
         mounted = (
-          <RouterProvider router={router}>
+          <RouterProvider router={router} scrollSpy={scrollSpy}>
             <span />
           </RouterProvider>
         );
@@ -696,13 +770,13 @@ describe("RouterContext routeSelector (#2947)", () => {
 
     expect({
       mounted,
-      refused: refusal.includes("Listener limit"),
+      refusal,
       liveBeforeDispose,
       liveAfterDispose: live(),
     }).toStrictEqual({
       mounted: undefined,
-      refused: true,
-      liveBeforeDispose: 2,
+      refusal: "no options",
+      liveBeforeDispose: 1,
       liveAfterDispose: 0,
     });
   });
@@ -717,14 +791,17 @@ describe("RouterContext routeSelector (#2947)", () => {
     function ActiveLinksReader() {
       const route = useRoute();
 
-      createEffect(() => {
-        seen.push({
-          route: route().route.name,
-          home: isLit("home"),
-          dashboard: isLit("dashboard"),
-          settings: isLit("settings"),
-        });
-      });
+      createEffect(
+        () => route().route.name,
+        (name) => {
+          seen.push({
+            route: name,
+            home: isLit("home"),
+            dashboard: isLit("dashboard"),
+            settings: isLit("settings"),
+          });
+        },
+      );
 
       return null;
     }

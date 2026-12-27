@@ -10,7 +10,7 @@
 npm install @real-router/solid @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `solid-js` >= 1.7.0 < 2.0.0
+**Peer dependencies:** `@real-router/core`, `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0. For Solid 1, install `@real-router/solid@0.29`.
 
 ## Quick Start
 
@@ -67,8 +67,8 @@ The API reference lives on the wiki: [Solid-Integration](https://github.com/grey
 | Contexts and types | [Contexts](https://github.com/greydragon888/real-router/wiki/Solid-Integration#contexts) · [Types](https://github.com/greydragon888/real-router/wiki/Solid-Integration#types) |
 | `RouterProvider` and its options | [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) |
 | `<Link>`: props, active state, `hash`, `to` | [Link](https://github.com/greydragon888/real-router/wiki/Link) · [Active Route Detection](https://github.com/greydragon888/real-router/wiki/Solid-Integration#active-route-detection) |
-| The `use:link` directive | [`use:link` Directive](https://github.com/greydragon888/real-router/wiki/Solid-Integration#uselink-directive) |
-| `<RouteView>`: `Match`, `Self`, `NotFound`, lazy `fallback` | [RouteView](https://github.com/greydragon888/real-router/wiki/Solid-Integration#routeview-marker-object-pattern) · [Lazy Loading with Suspense](https://github.com/greydragon888/real-router/wiki/Solid-Integration#lazy-loading-with-suspense) |
+| `ref={link(…)}`: an element of your own as a link | [`link()`](https://github.com/greydragon888/real-router/wiki/Solid-Integration#uselink-directive) |
+| `<RouteView>`: `Match`, `Self`, `NotFound`, lazy `fallback` | [RouteView](https://github.com/greydragon888/real-router/wiki/Solid-Integration#routeview-marker-object-pattern) · [Lazy Loading](https://github.com/greydragon888/real-router/wiki/Solid-Integration#lazy-loading-with-suspense) |
 | Navigation errors | [RouterErrorBoundary](https://github.com/greydragon888/real-router/wiki/RouterErrorBoundary) |
 | Work on leaving and entering a route | [useRouteExit](https://github.com/greydragon888/real-router/wiki/useRouteExit) · [useRouteEnter](https://github.com/greydragon888/real-router/wiki/useRouteEnter) |
 | SSR: `/ssr` components, deferred data, HTTP status | [SSR Components & Utilities](https://github.com/greydragon888/real-router/wiki/Solid-Integration#ssr-components--utilities-real-routersolidssr) · [Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/Solid-Integration#server-side-rendering) |

@@ -1,5 +1,5 @@
 import { render } from "@solidjs/testing-library";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { flush, createEffect, createSignal, onCleanup } from "solid-js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, useRouteNode, useRoute } from "@real-router/solid";
@@ -31,10 +31,12 @@ describe("subscription-fanout stress tests", () => {
     function NodeSubscriber(props: { readonly index: number }) {
       const routeState = useRouteNode(`route${props.index}`);
 
-      createEffect(() => {
-        routeState();
-        signalReadCounts[props.index]++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          signalReadCounts[props.index]++;
+        },
+      );
 
       return <div />;
     }
@@ -83,10 +85,12 @@ describe("subscription-fanout stress tests", () => {
     function RouteConsumer() {
       const routeState = useRoute();
 
-      createEffect(() => {
-        routeState();
-        routeEffectRuns++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          routeEffectRuns++;
+        },
+      );
 
       return <div />;
     }
@@ -94,10 +98,12 @@ describe("subscription-fanout stress tests", () => {
     function RootNodeConsumer() {
       const routeState = useRouteNode("");
 
-      createEffect(() => {
-        routeState();
-        rootNodeEffectRuns++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          rootNodeEffectRuns++;
+        },
+      );
 
       return <div />;
     }
@@ -134,10 +140,12 @@ describe("subscription-fanout stress tests", () => {
     function UsersSubscriber() {
       const routeState = useRouteNode("users");
 
-      createEffect(() => {
-        routeState();
-        usersEffectRuns++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          usersEffectRuns++;
+        },
+      );
 
       return <div />;
     }
@@ -215,15 +223,15 @@ describe("subscription-fanout stress tests", () => {
 
     for (let i = 0; i < 10; i++) {
       setShow((s) => !s);
+      flush();
       counts.push(live());
       await router.navigate(`route${(i % 5) + 1}`);
     }
 
-    // Hidden: the provider's three — the shared active-name selector it holds
-    // from mount, its route source and its delivery listener. Shown: plus the
-    // five cached node sources the ten components share.
+    // Hidden: the provider's route source. Shown: plus the five cached node
+    // sources the ten components share.
     expect(counts).toStrictEqual(
-      Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? 3 : 8)),
+      Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? 1 : 6)),
     );
     // Five hides of ten components.
     expect(cleanupCount).toBe(50);
@@ -250,10 +258,8 @@ describe("subscription-fanout stress tests", () => {
       </RouterProvider>
     ));
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and one node source
-    // per name.
-    expect(live()).toBe(53);
+    // The provider's route source, and one node source per name.
+    expect(live()).toBe(51);
 
     for (let i = 0; i < 50; i++) {
       await router.navigate(`route${(i % 49) + 1}`);

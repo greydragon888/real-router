@@ -3,36 +3,18 @@
   "version": "0.29.2",
   "type": "commonjs",
   "description": "Solid.js integration for Real-Router",
-  "main": "./dist/cjs/index.js",
-  "module": "./dist/esm/index.mjs",
-  "types": "./dist/cjs/index.d.ts",
-  "typesVersions": {
-    "*": {
-      "ssr": [
-        "./dist/cjs/ssr.d.ts"
-      ]
-    }
-  },
   "exports": {
     ".": {
       "@real-router/internal-source": "./src/index.tsx",
-      "types": {
-        "import": "./dist/esm/index.d.mts",
-        "require": "./dist/cjs/index.d.ts"
-      },
+      "types": "./dist/esm/index.d.mts",
       "solid": "./dist/source/index.jsx",
-      "import": "./dist/esm/index.mjs",
-      "require": "./dist/cjs/index.js"
+      "default": "./dist/esm/index.mjs"
     },
     "./ssr": {
       "@real-router/internal-source": "./src/ssr.tsx",
-      "types": {
-        "import": "./dist/esm/ssr.d.mts",
-        "require": "./dist/cjs/ssr.d.ts"
-      },
+      "types": "./dist/esm/ssr.d.mts",
       "solid": "./dist/source/ssr.jsx",
-      "import": "./dist/esm/ssr.mjs",
-      "require": "./dist/cjs/ssr.js"
+      "default": "./dist/esm/ssr.mjs"
     }
   },
   "files": [
@@ -54,7 +36,7 @@
     "lint": "eslint --cache --ext .ts,.tsx src/ tests/ --max-warnings 0",
     "lint:fix": "eslint --cache --ext .ts,.tsx src/ tests/ --fix --max-warnings 0",
     "lint:package": "publint",
-    "lint:types": "attw --pack .",
+    "lint:types": "attw --pack . --ignore-rules no-resolution cjs-resolves-to-esm",
     "bundle": "rimraf dist && tsc -p tsconfig.build.json && rollup -c rollup.config.mjs"
   },
   "keywords": [
@@ -90,20 +72,22 @@
     "@real-router/ssr-utils": "workspace:^",
     "@rollup/plugin-babel": "7.2.0",
     "@rollup/plugin-node-resolve": "16.0.3",
-    "@solidjs/testing-library": "~0.8.10",
+    "@solidjs/compiler": "2.0.5",
+    "@solidjs/testing-library": "~1.0.0-rc.2",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "~2.0.6",
     "@testing-library/dom": "~10.4.1",
     "@testing-library/jest-dom": "~7.0.1",
     "@testing-library/user-event": "~14.6.14",
-    "babel-preset-solid": "1.9.19",
     "rimraf": "6.1.4",
     "rollup": "4.71.1",
     "rollup-plugin-dts": "6.5.1",
-    "solid-js": "~1.9.14",
-    "vite-plugin-solid": "2.11.17",
+    "solid-js": "~2.0.6",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.192.0",
-    "solid-js": ">=1.7.0 <2.0.0"
+    "@solidjs/web": ">=2.0.5 <3.0.0",
+    "solid-js": ">=2.0.5 <3.0.0"
   }
 }

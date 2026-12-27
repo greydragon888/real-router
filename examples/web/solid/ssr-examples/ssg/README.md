@@ -91,10 +91,9 @@ dist/
 
 ## Solid-Specific Gotchas
 
-- **`hydrate` ≠ `render`.** Both live in `solid-js/web` but are different functions: `render()` mounts fresh; `hydrate()` claims existing DOM. Mixing them up produces silent mismatches that look like flicker. The dual-mode mount picks via `rootElement.firstElementChild ? hydrate : render`
+- **`hydrate` ≠ `render`.** Both live in `@solidjs/web` but are different functions: `hydrate()` claims the DOM that is there; `render()` adds to it, so a pre-rendered page would show twice, with nothing in the console. The dual-mode mount picks via `rootElement.firstElementChild ? hydrate : render`
 - **`generateHydrationScript()` per pre-rendered file.** Each call returns the same `_$HY` runtime bootstrap; it must be present in every `dist/**/index.html`, not just the first. The build script injects it via the `<!--ssr-hydration-script-->` placeholder before writing
-- **Top-level `<Show>` for UNKNOWN_ROUTE.** Same hk-counter divergence pattern as `examples/web/solid/ssr-examples/ssr/` — `<RouteView.NotFound>` as a sibling to multiple `<RouteView.Match>` blocks triggers a hydration mismatch in vite-plugin-solid 2.11.x. The SSG example uses an app-level `<Show>` for the 404 branch and ships a separate `dist/404.html` template
-- **No adapter-specific Vite resolution.** `@real-router/solid` publishes its JSX source under the `solid` export condition. `vite-plugin-solid` resolves it, bundles the adapter into the SSR build, and compiles it with this app's `ssr: true` settings — `generate: 'ssr'` on the server, hydratable DOM on the client. `vite.config.ts` resolves the adapter the way an npm consumer's config does
+- **No adapter-specific Vite resolution.** `@real-router/solid` publishes its JSX source under the `solid` export condition. `@solidjs/vite-plugin` resolves it, bundles the adapter into the SSR build, and compiles it with this app's `ssr: true` settings: for a server on the server, for hydration in the browser. `vite.config.ts` resolves the adapter the way an npm consumer's config does
 - **`appType: "mpa"` is load-bearing.** With Vite's default `appType: "spa"`, `vite preview` SPA-fallbacks every unknown URL to `dist/index.html` — the SSG output for `/users/1/`, `/users/2/posts/`, etc. would never be served. `mpa` mode disables that fallback so each pre-rendered file ships at its own URL
 - **Loaders are tolerant, not strict.** Like the Svelte and Angular SSG siblings (and unlike the Preact/React/Vue ones), the Solid SSG loaders return `user: undefined` for unknown ids instead of throwing `LoaderNotFound`, which `@real-router/ssr-data-plugin/errors` re-exports from `@real-router/ssr-utils`. The `<Show>` fallback in `UserProfile.tsx` renders a "User not found" UI, and the build does **not** abort on stale `entries.ts`. The fail-fast guard in `ssg-build.ts` (collects `failed[]`, exits 1 on non-empty) is therefore dormant in this example — but available for production setups that adopt the typed-error path
 
@@ -102,8 +101,8 @@ dist/
 
 ```bash
 pnpm dev                            # vite dev server (no SSG, client-only render)
-                                    # `predev` hook runs `pnpm turbo run bundle --filter=...`
-                                    # so workspace deps are rebuilt before vite starts.
+                                    # `predev` hook runs `pnpm -w run use-checkout`: the packages
+                                    # of this checkout are built and installed before vite starts.
 SITE_ORIGIN=https://your.site \
   pnpm build:app                    # tsc + vite client + vite ssr + tsx scripts/ssg-build.ts
                                     # SITE_ORIGIN env var sets canonical URLs +
@@ -144,4 +143,4 @@ pnpm test:e2e                       # Playwright
 
 - [`@real-router/ssr-data-plugin`](../../../../../packages/ssr-data-plugin)
 - [`examples/web/vue/ssr-examples/ssg/`](../../../vue/ssr-examples/ssg) — Vue counterpart with the same e2e contract
-- Solid docs: [`renderToString`](https://docs.solidjs.com/reference/rendering/render-to-string), [`hydrate`](https://docs.solidjs.com/reference/rendering/hydrate), [`render`](https://docs.solidjs.com/reference/rendering/render), [`generateHydrationScript`](https://docs.solidjs.com/reference/rendering/generate-hydration-script)
+- Solid docs: [Rendering and SSR](https://docs.solidjs.com/concepts/rendering-and-ssr), [`renderToString`](https://docs.solidjs.com/reference/solid-web/rendering-ssr/render-to-string), [`hydrate`](https://docs.solidjs.com/reference/solid-web/rendering-ssr/hydrate), [`render`](https://docs.solidjs.com/reference/solid-web/rendering-ssr/render)

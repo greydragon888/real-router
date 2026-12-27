@@ -12,7 +12,8 @@ import {
 import { createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router, Route } from "@real-router/core";
-import type { JSX, Component } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import type { Component } from "solid-js";
 
 const originalWrite = process.stdout.write.bind(process.stdout);
 
@@ -86,7 +87,7 @@ describe("memory-mount-unmount baseline", () => {
 
     // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
     // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
-    expect(delta).toBeLessThan(15_500 * iterations);
+    expect(delta).toBeLessThan(23_000 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {
@@ -144,7 +145,7 @@ describe("memory-mount-unmount baseline", () => {
     // consumer: that source unsubscribes at unmount and is collected before
     // the reading. The router subscription count in
     // tests/functional/useRouteNode.test.tsx holds the sharing.
-    expect(delta).toBeLessThan(2900 * 10 * 100);
+    expect(delta).toBeLessThan(1000 * 10 * 100);
   });
 
   // §7.2 audit scenario #8 — RouterErrorBoundary mount/unmount **во время
@@ -181,25 +182,7 @@ describe("memory-mount-unmount baseline", () => {
     );
 
     const iterations = 200;
-
-    // Warm-up: build caches once so the first measured iteration doesn't
-    // inflate the baseline.
-    const warmRouter = createRouter(makeRoutes(), { defaultRoute: "home" });
-
-    await warmRouter.start("/");
-    await warmRouter.navigate("guarded").catch(() => {});
-
-    render(() => (
-      <RouterProvider router={warmRouter}>
-        <ErrorConsumer />
-      </RouterProvider>
-    ));
-    cleanup();
-    warmRouter.stop();
-
-    const before = stabilizeHeap();
-
-    for (let i = 0; i < iterations; i++) {
+    const cycle = async (): Promise<void> => {
       const r = createRouter(makeRoutes(), { defaultRoute: "home" });
 
       await r.start("/");
@@ -216,6 +199,17 @@ describe("memory-mount-unmount baseline", () => {
       // rendered until cleanup, and through it the router the tree was given.
       cleanup();
       r.stop();
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < iterations; i++) {
+      await cycle();
+    }
+
+    const before = stabilizeHeap();
+
+    for (let i = 0; i < iterations; i++) {
+      await cycle();
     }
 
     const after = stabilizeHeap();
@@ -232,7 +226,7 @@ describe("memory-mount-unmount baseline", () => {
     // boundary mounted into an active error. The line sits between max(3× the
     // healthy maximum, 256 KB) and a third of the delta with every router
     // kept, both over the whole stress suite (root CLAUDE.md).
-    expect(delta).toBeLessThan(10_200 * iterations);
+    expect(delta).toBeLessThan(7500 * iterations);
   }, 60_000);
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {

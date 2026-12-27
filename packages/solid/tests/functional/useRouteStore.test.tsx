@@ -11,7 +11,7 @@ import {
 } from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -98,9 +98,12 @@ describe("useRouteStore hook", () => {
       () => {
         const state = useRouteStore();
 
-        createEffect(() => {
-          observedIds.push(state.route?.params.id as string | undefined);
-        });
+        createEffect(
+          () => state.route?.params.id as string | undefined,
+          (value) => {
+            observedIds.push(value);
+          },
+        );
       },
       { wrapper: wrapper(router) },
     );
@@ -124,9 +127,12 @@ describe("useRouteStore hook", () => {
       () => {
         const state = useRouteStore();
 
-        createEffect(() => {
-          observedNames.push(state.route?.name);
-        });
+        createEffect(
+          () => state.route?.name,
+          (value) => {
+            observedNames.push(value);
+          },
+        );
       },
       { wrapper: wrapper(router) },
     );
@@ -172,11 +178,12 @@ describe("useRouteStore hook", () => {
       () => {
         const state = useRouteStore();
 
-        createEffect(() => {
-          // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-          state.previousRoute?.name;
-          effectRunCount++;
-        });
+        createEffect(
+          () => state.previousRoute?.name,
+          () => {
+            effectRunCount++;
+          },
+        );
       },
       { wrapper: wrapper(router) },
     );

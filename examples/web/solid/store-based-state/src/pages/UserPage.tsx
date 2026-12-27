@@ -1,25 +1,27 @@
 import { useRoute, useRouteStore } from "@real-router/solid";
 import { createEffect, createSignal } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+
+// Each effect below computes a new object, so its second half runs every time the
+// computation re-runs: the count shows how often a navigation wakes the reader.
 
 function HeaderStore(): JSX.Element {
   const state = useRouteStore();
   const [count, setCount] = createSignal(0);
 
-  createEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- subscribe to params.id changes
-    state.route?.params.id;
-    setCount((c) => c + 1);
-    console.log(
-      `[Header Store] effect ran — id=${state.route?.params.id as string | undefined}, count=${count()}`,
-    );
-  });
+  createEffect(
+    () => ({ id: state.route?.params.id as string | undefined }),
+    ({ id }) => {
+      setCount((c) => c + 1);
+      console.log(`[Header Store] effect ran — id=${id}`);
+    },
+  );
 
   return (
     <div class="card">
       <strong>Header (useRouteStore → params.id)</strong>
-      <p>User ID: {state.route?.params.id as string | undefined}</p>
+      <p>User ID: {state.route?.params.id}</p>
       <p style={{ "font-size": "13px", color: "#888" }}>
         Effect count: {count()}
       </p>
@@ -31,21 +33,18 @@ function SidebarStore(): JSX.Element {
   const state = useRouteStore();
   const [count, setCount] = createSignal(0);
 
-  createEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- subscribe to search.page changes
-    state.route?.search.page;
-    setCount((c) => c + 1);
-    console.log(
-      `[Sidebar Store] effect ran — page=${state.route?.search.page as string | undefined}, count=${count()}`,
-    );
-  });
+  createEffect(
+    () => ({ page: state.route?.search.page as string | undefined }),
+    ({ page }) => {
+      setCount((c) => c + 1);
+      console.log(`[Sidebar Store] effect ran — page=${page}`);
+    },
+  );
 
   return (
     <div class="card">
       <strong>Sidebar (useRouteStore → search.page)</strong>
-      <p>
-        Page: {(state.route?.search.page as string | undefined) ?? "default"}
-      </p>
+      <p>Page: {state.route?.search.page ?? "default"}</p>
       <p style={{ "font-size": "13px", color: "#888" }}>
         Effect count: {count()}
       </p>
@@ -57,17 +56,18 @@ function SignalComparison(): JSX.Element {
   const routeState = useRoute();
   const [count, setCount] = createSignal(0);
 
-  createEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- subscribe to params.id changes
-    routeState().route.params.id;
-    setCount((c) => c + 1);
-    console.log(`[Signal] effect ran — count=${count()}`);
-  });
+  createEffect(
+    () => ({ id: routeState().route.params.id as string }),
+    ({ id }) => {
+      setCount((c) => c + 1);
+      console.log(`[Signal] effect ran — id=${id}`);
+    },
+  );
 
   return (
     <div class="card">
       <strong>Signal comparison (useRoute → params.id)</strong>
-      <p>User ID: {routeState().route.params.id as string}</p>
+      <p>User ID: {routeState().route.params.id}</p>
       <p style={{ "font-size": "13px", color: "#888" }}>
         Effect count: {count()} — re-runs on ANY param change
       </p>

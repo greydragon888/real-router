@@ -1,13 +1,19 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { render, screen, waitFor } from "@solidjs/testing-library";
+import { createMemo, Errored, flush, lazy, Loading } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouteView, RouterProvider } from "@real-router/solid";
+import { Link, RouteView, RouterProvider, useRoute } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { JSX } from "@solidjs/web";
+import type { ParentProps } from "solid-js";
+
+/** Makes a page that shows `title` once it is there. */
+type PageThatWaits = (title: Promise<string>) => () => JSX.Element;
 
 describe("RouteView - Integration Tests", () => {
   let router: Router;
@@ -219,5 +225,157 @@ describe("RouteView - Integration Tests", () => {
 
       expect(screen.getByTestId("inner-list")).toBeInTheDocument();
     });
+  });
+
+  describe.each<[what: string, pageThatWaits: PageThatWaits]>([
+    [
+      "data",
+      (title) => () => {
+        const shown = createMemo(() => title);
+
+        return <main>{shown()}</main>;
+      },
+    ],
+    [
+      "code",
+      (title) =>
+        lazy(async () => {
+          const shown = await title;
+
+          return { default: () => <main>{shown}</main> };
+        }),
+    ],
+  ])("A page that waits for its %s", (_, pageThatWaits) => {
+    const Bare = (props: ParentProps): JSX.Element => props.children;
+
+    const InLoading = (props: ParentProps): JSX.Element => (
+      <Loading fallback={<main>loading</main>}>{props.children}</Loading>
+    );
+
+    const InLoadingOfTheRoute = (props: ParentProps): JSX.Element => {
+      const state = useRoute();
+
+      return (
+        <Loading on={state().route.name} fallback={<main>loading</main>}>
+          {props.children}
+        </Loading>
+      );
+    };
+
+    const ShownRoute = (): JSX.Element => {
+      const state = useRoute();
+
+      return <output>{state().route.name}</output>;
+    };
+
+    /** Opens `about`, and tells what is on screen while it waits and after. */
+    async function openPageThatWaits(
+      Around: (props: ParentProps) => JSX.Element,
+      fallback?: () => JSX.Element,
+    ): Promise<Record<"meanwhile" | "after", unknown>> {
+      let resolveTitle: (title: string) => void = () => {};
+      const About = pageThatWaits(
+        new Promise<string>((resolve) => {
+          resolveTitle = resolve;
+        }),
+      );
+
+      await router.start("/home");
+
+      const { container } = render(() => (
+        <RouterProvider router={router}>
+          <Link routeName="home">to home</Link>
+          <Link routeName="about">to about</Link>
+          <ShownRoute />
+          <Around>
+            <RouteView nodeName="">
+              <RouteView.Match segment="home">
+                <main>home</main>
+              </RouteView.Match>
+              <RouteView.Match segment="about" fallback={fallback?.()}>
+                <About />
+              </RouteView.Match>
+            </RouteView>
+          </Around>
+        </RouterProvider>
+      ));
+      const onScreen = (): unknown => ({
+        page: container.querySelector("main")?.textContent,
+        route: container.querySelector("output")?.textContent,
+        lit: container.querySelector("a.active")?.textContent,
+      });
+
+      await router.navigate("about");
+      flush();
+
+      const meanwhile = onScreen();
+
+      resolveTitle("about");
+      await waitFor(() => {
+        expect(container.querySelector("main")).toHaveTextContent("about");
+      });
+
+      return { meanwhile, after: onScreen() };
+    }
+
+    const after = { page: "about", route: "about", lit: "to about" };
+
+    it.each([
+      ["on its own", Bare],
+      ["in a <Loading> that has shown a page", InLoading],
+    ])(
+      "keeps the one before it, its route and its link: %s",
+      async (_name, Around) => {
+        await expect(openPageThatWaits(Around)).resolves.toStrictEqual({
+          meanwhile: { page: "home", route: "home", lit: "to home" },
+          after,
+        });
+      },
+    );
+
+    it.each<
+      [
+        name: string,
+        Around: (props: ParentProps) => JSX.Element,
+        fallback?: () => JSX.Element,
+      ]
+    >([
+      ["of the <Loading> that the route starts over", InLoadingOfTheRoute],
+      ["of its <RouteView.Match>", Bare, () => <main>loading</main>],
+    ])("shows the fallback %s at once", async (_name, Around, fallback) => {
+      await expect(openPageThatWaits(Around, fallback)).resolves.toStrictEqual({
+        meanwhile: { page: "loading", route: "about", lit: "to about" },
+        after,
+      });
+    });
+  });
+
+  it("an error of a page is the <Errored>'s around, and the next page comes", async () => {
+    const Broken = (): JSX.Element => {
+      throw new Error("broken page");
+    };
+
+    await router.start("/home");
+
+    const { container } = render(() => (
+      <RouterProvider router={router}>
+        <Errored fallback={(error) => (error() as Error).message}>
+          <RouteView nodeName="">
+            <RouteView.Match segment="home">home</RouteView.Match>
+            <RouteView.Match segment="about">
+              <Broken />
+            </RouteView.Match>
+          </RouteView>
+        </Errored>
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+
+    expect(container.textContent).toBe("broken page");
+
+    await router.navigate("home");
+
+    expect(container.textContent).toBe("home");
   });
 });

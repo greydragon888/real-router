@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { Streamed } from "@real-router/solid/ssr";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("<Streamed>", () => {
   it("renders children when no descendant suspends", () => {
@@ -33,7 +33,7 @@ describe("<Streamed>", () => {
       </Streamed>
     ));
 
-    // Suspense boundary active — fallback visible, content not yet.
+    // The fallback is on the page, the content not yet.
     expect(screen.getByTestId("fallback")).toBeInTheDocument();
     expect(screen.queryByTestId("content")).not.toBeInTheDocument();
 

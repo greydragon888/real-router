@@ -14,7 +14,7 @@ import { Analytics } from "./pages/Analytics";
 import { Home } from "./pages/Home";
 import { analyticsRoute, adminRoutes } from "./routes";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function App(): JSX.Element {
   const router = useRouter();

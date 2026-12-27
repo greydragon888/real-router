@@ -1,8 +1,8 @@
 import { useRoute } from "@real-router/solid";
 import { getSsrDataMode } from "@real-router/ssr-data-plugin";
-import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createSignal, onSettled } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface DocumentData {
   id: string;
@@ -18,7 +18,7 @@ export function DocumentPage(): JSX.Element {
     routeState().route.context.data as DocumentData | undefined;
   const [clientData, setClientData] = createSignal<DocumentData | null>(null);
 
-  onMount(() => {
+  onSettled(() => {
     if (mode() !== "client-only" || ssrData() !== undefined) {
       return;
     }
@@ -33,9 +33,9 @@ export function DocumentPage(): JSX.Element {
       });
     }, 50);
 
-    onCleanup(() => {
+    return () => {
       clearTimeout(handle);
-    });
+    };
   });
 
   const data = (): DocumentData | null | undefined => ssrData() ?? clientData();

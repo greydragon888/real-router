@@ -1,6 +1,6 @@
 import { HttpStatusCode } from "@real-router/solid/ssr";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * Render-time HTTP status declaration: the NotFound page declares its own

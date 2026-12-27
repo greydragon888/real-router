@@ -1,6 +1,6 @@
-import { createResource, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface RelatedItem {
   id: string;
@@ -40,7 +40,7 @@ function fetchRelated(productId: string): Promise<RelatedItem[]> {
 }
 
 export function RelatedItems(props: { productId: string }): JSX.Element {
-  const [related] = createResource(() => props.productId, fetchRelated);
+  const related = createMemo(() => fetchRelated(props.productId));
 
   return (
     <Show when={related()} keyed>

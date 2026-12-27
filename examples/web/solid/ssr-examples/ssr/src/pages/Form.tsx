@@ -1,6 +1,6 @@
 import { createUniqueId } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Demonstrates `createUniqueId()` — Solid's SSR-safe stable ID
 // primitive. The same ID is generated on the server and on the client,

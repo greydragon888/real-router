@@ -1,10 +1,10 @@
 import { getLifecycleApi } from "@real-router/core/api";
 import { createActiveRouteSource } from "@real-router/sources";
 import { render, screen } from "@solidjs/testing-library";
+import { dynamic, Portal } from "@solidjs/web";
 import { fireEvent } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
-import { createEffect, createSignal, Show } from "solid-js";
-import { Dynamic, Portal } from "solid-js/web";
+import { createEffect, createMemo, createSignal, Show, flush } from "solid-js";
 import {
   describe,
   beforeEach,
@@ -21,8 +21,19 @@ import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LinkDirectiveOptions } from "@real-router/solid";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { Mock } from "vitest";
+
+const listenOn =
+  (type: string, handler?: ((event: MouseEvent) => void) | null | false) =>
+  (element: HTMLElement): void => {
+    if (handler) {
+      element.addEventListener(type, (event) => {
+        handler(event as MouseEvent);
+        flush();
+      });
+    }
+  };
 
 describe("link directive", () => {
   let router: Router;
@@ -45,7 +56,7 @@ describe("link directive", () => {
     it("should set href on <a> elements", () => {
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -59,10 +70,10 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items.item",
               routeParams: { id: "123" },
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -74,6 +85,25 @@ describe("link directive", () => {
       expect(screen.getByTestId("link")).toHaveAttribute("href", "/items/123");
     });
 
+    it("asks for no href where the element is no <a>", () => {
+      const consoleError = vi.spyOn(console, "error");
+
+      render(
+        () => (
+          <button
+            ref={link({ routeName: "@@nonexistent-route" })}
+            data-testid="link"
+          >
+            Test
+          </button>
+        ),
+        { wrapper },
+      );
+
+      expect("href" in screen.getByTestId("link")).toBe(false);
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
     it("should not set href and log error for invalid routeName", () => {
       const consoleError = vi
         .spyOn(console, "error")
@@ -81,7 +111,10 @@ describe("link directive", () => {
 
       render(
         () => (
-          <a use:link={{ routeName: "@@nonexistent-route" }} data-testid="link">
+          <a
+            ref={link({ routeName: "@@nonexistent-route" })}
+            data-testid="link"
+          >
             Test
           </a>
         ),
@@ -108,7 +141,7 @@ describe("link directive", () => {
     it("should add role and tabindex to non-focusable elements", () => {
       render(
         () => (
-          <div use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <div ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </div>
         ),
@@ -125,7 +158,7 @@ describe("link directive", () => {
       render(
         () => (
           <div
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             role="button"
             data-testid="link"
           >
@@ -142,7 +175,7 @@ describe("link directive", () => {
       render(
         () => (
           <div
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             tabindex={-1}
             data-testid="link"
           >
@@ -158,7 +191,7 @@ describe("link directive", () => {
     it("should not add a11y attributes to <a> elements", () => {
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -173,7 +206,7 @@ describe("link directive", () => {
     it("should not add a11y attributes to <button> elements", () => {
       render(
         () => (
-          <button use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <button ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </button>
         ),
@@ -199,7 +232,10 @@ describe("link directive", () => {
     it("§5.5 anti-pattern — <input> gets role=link + tabindex (documented gotcha)", () => {
       render(
         () => (
-          <input use:link={{ routeName: "one-more-test" }} data-testid="link" />
+          <input
+            ref={link({ routeName: "one-more-test" })}
+            data-testid="link"
+          />
         ),
         { wrapper },
       );
@@ -215,7 +251,7 @@ describe("link directive", () => {
       render(
         () => (
           <textarea
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             data-testid="link"
           />
         ),
@@ -244,7 +280,7 @@ describe("link directive", () => {
       try {
         render(
           () => (
-            <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+            <a ref={link({ routeName: "one-more-test" })} data-testid="link">
               Test
             </a>
           ),
@@ -265,7 +301,7 @@ describe("link directive", () => {
     it("should navigate on left click", async () => {
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -283,10 +319,10 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items.item",
               routeParams: { id: "456" },
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -306,7 +342,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -314,6 +350,7 @@ describe("link directive", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"), { button: 1 });
+      flush();
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -323,7 +360,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -331,6 +368,7 @@ describe("link directive", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"), { ctrlKey: true });
+      flush();
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -340,7 +378,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -363,7 +401,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <div use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <div ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </div>
         ),
@@ -384,7 +422,7 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             target="_blank"
             data-testid="link"
           >
@@ -414,7 +452,7 @@ describe("link directive", () => {
         render(
           () => (
             <a
-              use:link={{ routeName: "one-more-test" }}
+              ref={link({ routeName: "one-more-test" })}
               target={target}
               data-testid="link"
             >
@@ -431,6 +469,7 @@ describe("link directive", () => {
         });
 
         fireEvent(screen.getByTestId("link"), evt);
+        flush();
 
         expect(evt.defaultPrevented).toBe(false);
         expect(navigateSpy).not.toHaveBeenCalled();
@@ -440,12 +479,12 @@ describe("link directive", () => {
     // Control — a NON-anchor carrying the same attribute keeps navigating:
     // `target` is anchor-specific HTML the browser will not act on elsewhere,
     // so deferring there would leave the click unhandled by anyone.
-    it('navigates in-app on a <div use:link target="_blank"> (#1834)', () => {
+    it('navigates in-app on a <div target="_blank"> (#1834)', () => {
       const navigateSpy = vi.spyOn(router, "navigate");
 
       render(
         () => (
-          <div use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <div ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </div>
         ),
@@ -465,6 +504,7 @@ describe("link directive", () => {
       });
 
       fireEvent(element, evt);
+      flush();
 
       expect(navigateSpy).toHaveBeenCalledTimes(1);
     });
@@ -490,9 +530,7 @@ describe("link directive", () => {
 
       render(
         () => {
-          applyTo(foreign, () => ({
-            routeName: "one-more-test",
-          }));
+          applyTo({ routeName: "one-more-test" })(foreign);
 
           return null;
         },
@@ -507,12 +545,12 @@ describe("link directive", () => {
       frame.remove();
     });
 
-    it('navigates in-app on a <button use:link target="_blank"> (#1834)', () => {
+    it('navigates in-app on a <button target="_blank"> (#1834)', () => {
       const navigateSpy = vi.spyOn(router, "navigate");
 
       render(
         () => (
-          <button use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <button ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </button>
         ),
@@ -530,6 +568,7 @@ describe("link directive", () => {
       });
 
       fireEvent(element, evt);
+      flush();
 
       expect(navigateSpy).toHaveBeenCalledTimes(1);
     });
@@ -545,7 +584,7 @@ describe("link directive", () => {
         render(
           () => (
             <a
-              use:link={{ routeName: "one-more-test" }}
+              ref={link({ routeName: "one-more-test" })}
               target={target}
               data-testid="link"
             >
@@ -562,6 +601,7 @@ describe("link directive", () => {
         });
 
         fireEvent(screen.getByTestId("link"), evt);
+        flush();
 
         expect(evt.defaultPrevented).toBe(true);
         expect(navigateSpy).toHaveBeenCalledTimes(1);
@@ -569,12 +609,9 @@ describe("link directive", () => {
     );
 
     it("should respect upstream preventDefault — does NOT navigate when an earlier listener cancelled the event (Mini-sprint E.2)", async () => {
-      // The directive attaches its click listener via addEventListener,
-      // so consumer-registered listeners on the SAME element fire in
-      // registration order. If the consumer's listener calls
-      // preventDefault to opt out of navigation, the directive must
-      // honour that — symmetric with <Link>'s onClick + defaultPrevented
-      // check.
+      // If a listener of the consumer's calls preventDefault to opt out of
+      // the navigation, the link must honour that — symmetric with <Link>'s
+      // onClick + defaultPrevented check.
       const navigateSpy = vi.spyOn(router, "navigate");
 
       let element: HTMLAnchorElement | null = null;
@@ -582,10 +619,13 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            ref={(element_) => {
-              element = element_;
-            }}
-            use:link={{ routeName: "one-more-test" }}
+            ref={[
+              (element_) => {
+                element = element_;
+              },
+              link({ routeName: "one-more-test" }),
+            ]}
+
             data-testid="link"
           >
             Test
@@ -594,18 +634,7 @@ describe("link directive", () => {
         { wrapper },
       );
 
-      // Register a listener BEFORE the directive's listener would
-      // process the event. In Solid, the directive's addEventListener
-      // fires after the JSX render commit; calling addEventListener
-      // here registers AFTER it in DOM order... so we use the JSX
-      // `onClick` prop, which uses addEventListener internally and is
-      // registered before the directive's call.
-      // BUT — actually the directive runs use:link during render,
-      // attaching the listener immediately. Solid JSX onClick props
-      // are attached via addEventListener too, in JSX-attribute
-      // evaluation order. To deterministically register a listener
-      // BEFORE the directive's, we add it manually to the captured
-      // ref via `useCapture: true` (capture phase fires first).
+      // The capture phase comes first, whatever the order of the listeners.
       const earlyListener = vi.fn((event: Event) => {
         event.preventDefault();
       });
@@ -615,14 +644,14 @@ describe("link directive", () => {
       await user.click(screen.getByTestId("link"));
 
       expect(earlyListener).toHaveBeenCalledTimes(1);
-      // Navigation suppressed — directive saw defaultPrevented=true
-      // and returned early.
+      // Navigation suppressed — the link saw defaultPrevented=true and
+      // returned early.
       expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 
-  // Solid calls the `onClick` handlers of a page at `document`: a handler of an
-  // element inside the link, of the link itself and of one around it.
+  // Solid calls the `onClick` handlers of a page from the element it renders into: a
+  // handler of an element inside the link, of the link itself and of one around it.
   describe("a click that the link shares with the page (#3328)", () => {
     const about = { routeName: "about" };
     const home = { routeName: "home" };
@@ -636,6 +665,7 @@ describe("link directive", () => {
       });
 
       screen.getByTestId(id).dispatchEvent(event);
+      flush();
 
       return { opened: navigate.mock.calls.map(([name]) => name), event };
     }
@@ -684,7 +714,7 @@ describe("link directive", () => {
         render(
           () => (
             <div onClick={on("around")}>
-              <div use:link={about} onClick={on("own")}>
+              <div ref={link(about)} onClick={on("own")}>
                 <button data-testid="inside" onClick={on("inside")} />
               </div>
             </div>
@@ -696,7 +726,7 @@ describe("link directive", () => {
       },
     );
 
-    // `on:click` listens at the element itself.
+    // A listener that the page adds to the element itself, in its `ref`.
     it.each([
       { where: "inside", how: "calls off", onClick: callOff, to: [] },
       { where: "own", how: "calls off", onClick: callOff, to: [] },
@@ -705,16 +735,19 @@ describe("link directive", () => {
       { where: "own", how: "stops", onClick: stop, to: ["about"] },
       { where: "around", how: "stops", onClick: stop, to: ["about"] },
     ])(
-      "a click that an on:click ($where) $how opens $to",
+      "a click that a listener ($where) $how opens $to",
       ({ where, onClick, to }) => {
         const on = (element: string) =>
           element === where ? onClick : undefined;
 
         render(
           () => (
-            <div on:click={on("around")} onClick={pass}>
-              <div use:link={about} on:click={on("own")}>
-                <button data-testid="inside" on:click={on("inside")} />
+            <div ref={listenOn("click", on("around"))} onClick={pass}>
+              <div ref={[link(about), listenOn("click", on("own"))]}>
+                <button
+                  data-testid="inside"
+                  ref={listenOn("click", on("inside"))}
+                />
               </div>
             </div>
           ),
@@ -725,16 +758,16 @@ describe("link directive", () => {
       },
     );
 
-    // The order of the two attributes is the order of their listeners.
+    // The order in the array of `ref` is the order of the listeners.
     it.each([
       { id: "text", how: "calls off", onClick: callOff, to: [] },
       { id: "button", how: "stops", onClick: stop, to: ["about"] },
     ])(
-      "a click on a $id that an on:click before use:link $how opens $to",
+      "a click on a $id that a listener added before link() $how opens $to",
       ({ id, onClick, to }) => {
         render(
           () => (
-            <div on:click={onClick} use:link={about}>
+            <div ref={[listenOn("click", onClick), link(about)]}>
               <b data-testid="text" />
               <button data-testid="button" onClick={pass} />
             </div>
@@ -746,19 +779,19 @@ describe("link directive", () => {
       },
     );
 
-    // The click does not get to `document`, where Solid would call the `onClick`.
+    // The click does not get to where Solid would call the `onClick`.
     it.each([
       { how: "calls off", onClick: callOff, to: [] },
       { how: "stops", onClick: stop, to: ["about"] },
       { how: "calls off and stops", onClick: callOffAndStop, to: [] },
     ])(
-      "a click that an on:click around a link with an onClick $how opens $to",
+      "a click that a listener around a link with an onClick $how opens $to",
       ({ onClick, to }) => {
         render(
           () => (
-            <div on:click={onClick}>
+            <div ref={listenOn("click", onClick)}>
               <div>
-                <div use:link={about} onClick={pass} data-testid="inside" />
+                <div ref={link(about)} onClick={pass} data-testid="inside" />
               </div>
             </div>
           ),
@@ -769,12 +802,12 @@ describe("link directive", () => {
       },
     );
 
-    it("a click that an on:click around stops, past an onClick between them, opens the route", () => {
+    it("a click that a listener around stops, past an onClick between them, opens the route", () => {
       render(
         () => (
-          <div on:click={stop}>
+          <div ref={listenOn("click", stop)}>
             <div onClick={pass}>
-              <div use:link={about} data-testid="inside" />
+              <div ref={link(about)} data-testid="inside" />
             </div>
           </div>
         ),
@@ -785,23 +818,25 @@ describe("link directive", () => {
     });
 
     // A menu closes itself so.
-    it("a click that an on:click around stops opens the route after a click on something else on its way", () => {
+    it("a click that a listener around stops opens the route after a click on something else on its way", () => {
       const other = document.createElement("button");
 
       render(
         () => (
           <div
-            ref={(element) => {
-              element.append(other);
-            }}
-            on:click={stop}
+            ref={[
+              (element) => {
+                element.append(other);
+              },
+              listenOn("click", stop),
+            ]}
           >
             <div
-              on:click={() => {
+              ref={listenOn("click", () => {
                 other.click();
-              }}
+              })}
             >
-              <div use:link={about} onClick={pass} data-testid="inside" />
+              <div ref={link(about)} onClick={pass} data-testid="inside" />
             </div>
           </div>
         ),
@@ -815,7 +850,7 @@ describe("link directive", () => {
     it("a click that an onClick inside an <a> stops opens the route", () => {
       render(
         () => (
-          <a use:link={about}>
+          <a ref={link(about)}>
             <button data-testid="inside" onClick={stop} />
           </a>
         ),
@@ -838,7 +873,7 @@ describe("link directive", () => {
           () => (
             <div onClick={around}>
               <div
-                use:link={about}
+                ref={link(about)}
                 onClick={handler as unknown as undefined}
                 data-testid="inside"
               />
@@ -852,13 +887,13 @@ describe("link directive", () => {
       },
     );
 
-    // Solid renders as the handler runs. An `on:click` inside the link does it before
-    // the click comes to the link, an `onClick` after.
+    // A listener inside the link takes it off the page before the click comes to the
+    // link, an `onClick` after.
     it.each([
       { handler: "own onClick", to: ["about"] },
-      { handler: "own on:click", to: ["about"] },
+      { handler: "own listener", to: ["about"] },
       { handler: "onClick inside", to: ["about"] },
-      { handler: "on:click inside", to: [] },
+      { handler: "listener inside", to: [] },
     ])(
       "a click whose handler ($handler) takes the link off the page opens $to",
       ({ handler, to }) => {
@@ -875,13 +910,12 @@ describe("link directive", () => {
               <div
                 data-testid="link"
                 onClick={close("own onClick")}
-                on:click={close("own on:click")}
-                use:link={about}
+                ref={[link(about), listenOn("click", close("own listener"))]}
               >
                 <button
                   data-testid="inside"
                   onClick={close("onClick inside")}
-                  on:click={close("on:click inside")}
+                  ref={listenOn("click", close("listener inside"))}
                 />
               </div>
             </Show>
@@ -904,8 +938,11 @@ describe("link directive", () => {
       render(
         () => (
           <Show when={open()}>
-            <a use:link={about} data-testid="link">
-              <button data-testid="inside" on:click={() => setOpen(false)} />
+            <a ref={link(about)} data-testid="link">
+              <button
+                data-testid="inside"
+                ref={listenOn("click", () => setOpen(false))}
+              />
             </a>
           </Show>
         ),
@@ -922,12 +959,13 @@ describe("link directive", () => {
       const late = new MouseEvent("click", { cancelable: true });
 
       anchor.dispatchEvent(late);
+      flush();
 
       expect(router.navigate).toHaveBeenCalledTimes(2);
       expect(late.defaultPrevented).toBe(true);
     });
 
-    it("a click whose on:click takes the link off the page opens the route where the path is of the moment", () => {
+    it("a click whose listener takes the link off the page opens the route where the path is of the moment", () => {
       const [open, setOpen] = createSignal(true);
       const { composedPath } = Event.prototype;
 
@@ -950,8 +988,8 @@ describe("link directive", () => {
           <Show when={open()}>
             <nav>
               <a
-                use:link={about}
-                on:click={() => setOpen(false)}
+                ref={[link(about), listenOn("click", () => setOpen(false))]}
+
                 onClick={pass}
                 data-testid="inside"
               />
@@ -964,18 +1002,21 @@ describe("link directive", () => {
       expect(clickOn("inside").opened).toStrictEqual(["about"]);
     });
 
-    it("a click that an on:click of the link stops as it takes the link off the page opens the route", () => {
+    it("a click that a listener of the link stops as it takes the link off the page opens the route", () => {
       const [open, setOpen] = createSignal(true);
 
       render(
         () => (
           <Show when={open()}>
             <div
-              on:click={(event) => {
-                stop(event);
-                setOpen(false);
-              }}
-              use:link={about}
+              ref={[
+                link(about),
+                listenOn("click", (event) => {
+                  stop(event);
+                  setOpen(false);
+                }),
+              ]}
+
               data-testid="inside"
             />
           </Show>
@@ -989,26 +1030,38 @@ describe("link directive", () => {
       expect(opened).toStrictEqual(["about"]);
     });
 
-    // The route of a link is read once. An application that needs another one calls
-    // the directive again from an effect.
+    // The route of a link is read once. An application that needs another one makes the
+    // link again and gives it the same element.
     it.each(["button", "a"])(
       "a click on a <%s> that the directive was called on again opens the last route",
       (tag) => {
         const [routeName, setRouteName] = createSignal("about");
-        const navLink = (element: HTMLElement): void => {
-          createEffect(() => {
-            link(element, () => ({ routeName: routeName() }));
+
+        const Tag = dynamic(() => tag);
+        const Again = () => {
+          let element!: HTMLElement;
+          const ref = createMemo(() => link({ routeName: routeName() }));
+
+          createEffect(ref, (apply) => {
+            apply(element);
           });
+
+          return (
+            <Tag
+              ref={(given: HTMLElement) => {
+                element = given;
+              }}
+              data-testid="inside"
+            />
+          );
         };
 
-        render(
-          () => <Dynamic component={tag} ref={navLink} data-testid="inside" />,
-          { wrapper },
-        );
+        render(() => <Again />, { wrapper });
 
         const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
 
         setRouteName("home");
+        flush();
 
         expect(listen).not.toHaveBeenCalled();
         expect(clickOn("inside").opened).toStrictEqual(["home"]);
@@ -1038,7 +1091,7 @@ describe("link directive", () => {
 
         render(
           () => (
-            <div use:link={about} onClick={boom("own")}>
+            <div ref={link(about)} onClick={boom("own")}>
               <button data-testid="inside" onClick={boom("inside")} />
             </div>
           ),
@@ -1062,7 +1115,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <button use:link={about}>
+          <button ref={link(about)}>
             <b
               data-testid="inside"
               onClick={() => {
@@ -1097,9 +1150,12 @@ describe("link directive", () => {
       onTestFinished(() => {
         vi.unstubAllGlobals();
       });
-      render(() => <a use:link={about} onClick={pass} data-testid="inside" />, {
-        wrapper,
-      });
+      render(
+        () => <a ref={link(about)} onClick={pass} data-testid="inside" />,
+        {
+          wrapper,
+        },
+      );
 
       expect(clickOn("inside").opened).toStrictEqual(["about"]);
       expect(thrown).not.toHaveBeenCalled();
@@ -1109,9 +1165,12 @@ describe("link directive", () => {
     it("a click whose route the router refuses at once is prevented, and asks for it once", () => {
       const thrown = expectThrow();
 
-      render(() => <a use:link={about} onClick={pass} data-testid="inside" />, {
-        wrapper,
-      });
+      render(
+        () => <a ref={link(about)} onClick={pass} data-testid="inside" />,
+        {
+          wrapper,
+        },
+      );
       vi.spyOn(router, "navigate").mockImplementation(() => {
         throw new TypeError("refused");
       });
@@ -1123,11 +1182,11 @@ describe("link directive", () => {
       expect(thrown).toHaveBeenCalledTimes(1);
     });
 
-    it("a click on a use:link inside the link opens the inner route alone", () => {
+    it("a click on a link() inside the link opens the inner route alone", () => {
       render(
         () => (
-          <div use:link={about}>
-            <button use:link={home} data-testid="inside" />
+          <div ref={link(about)}>
+            <button ref={link(home)} data-testid="inside" />
           </div>
         ),
         { wrapper },
@@ -1137,11 +1196,11 @@ describe("link directive", () => {
     });
 
     // Where the click stops the outer link hears it first.
-    it("a click on an <a use:link> with an onClick, in a link that stops it, opens the inner route alone", () => {
+    it("a click on an <a ref={link()}> with an onClick, in a link that stops it, opens the inner route alone", () => {
       render(
         () => (
-          <div on:click={stop} use:link={about}>
-            <a use:link={home} onClick={pass} data-testid="inside" />
+          <div ref={[listenOn("click", stop), link(about)]}>
+            <a ref={link(home)} onClick={pass} data-testid="inside" />
           </div>
         ),
         { wrapper },
@@ -1155,7 +1214,7 @@ describe("link directive", () => {
 
     // It submits the form that the button stands in.
     it("a click on a <button> opens the route and keeps its default", () => {
-      render(() => <button use:link={about} data-testid="inside" />, {
+      render(() => <button ref={link(about)} data-testid="inside" />, {
         wrapper,
       });
 
@@ -1165,10 +1224,42 @@ describe("link directive", () => {
       expect(event.defaultPrevented).toBe(false);
     });
 
+    it("a click leaves no listener of the link around it", async () => {
+      const added = vi.spyOn(document, "addEventListener");
+      const removed = vi.spyOn(document, "removeEventListener");
+      const listenersIn = (calls: readonly unknown[][]): unknown[] =>
+        calls
+          .filter(([type]) => type === "click")
+          .map(([, listener]) => listener);
+
+      render(
+        () => (
+          <button ref={link(about)} onClick={() => {}} data-testid="inside" />
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+
+      const listeners = listenersIn(added.mock.calls);
+
+      expect(listeners).not.toHaveLength(0);
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+
+      const gone = listenersIn(removed.mock.calls);
+
+      expect(
+        listeners.filter((listener) => !gone.includes(listener)),
+      ).toStrictEqual([]);
+    });
+
     it("a click on a <Link> inside the link opens the inner route alone", () => {
       render(
         () => (
-          <div use:link={about}>
+          <div ref={link(about)}>
             <Link routeName="home" data-testid="inside" />
           </div>
         ),
@@ -1183,7 +1274,7 @@ describe("link directive", () => {
       { target: "_blank", closes: false },
       { target: "_self", closes: true },
     ])(
-      "a click on a use:link inside a <Link target=$target> (its handler closes it: $closes) opens the inner route alone",
+      "a click on a link() inside a <Link target=$target> (its handler closes it: $closes) opens the inner route alone",
       ({ target, closes }) => {
         const [open, setOpen] = createSignal(true);
 
@@ -1192,7 +1283,7 @@ describe("link directive", () => {
             <Link routeName="about" target={target}>
               <Show when={open()}>
                 <button
-                  use:link={home}
+                  ref={link(home)}
                   onClick={() => setOpen(!closes)}
                   data-testid="inside"
                 />
@@ -1224,7 +1315,7 @@ describe("link directive", () => {
       ({ Inside }) => {
         render(
           () => (
-            <div use:link={about}>
+            <div ref={link(about)}>
               <Inside />
             </div>
           ),
@@ -1248,9 +1339,9 @@ describe("link directive", () => {
         ),
       },
       {
-        what: "a use:link to a new tab",
+        what: "a link() to a new tab",
         Inside: () => (
-          <a use:link={home} target="_blank">
+          <a ref={link(home)} target="_blank">
             <b data-testid="inside" />
           </a>
         ),
@@ -1278,7 +1369,7 @@ describe("link directive", () => {
       ({ Inside }) => {
         render(
           () => (
-            <div use:link={about}>
+            <div ref={link(about)}>
               <Inside />
             </div>
           ),
@@ -1299,7 +1390,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <div use:link={about}>
+          <div ref={link(about)}>
             <Portal>
               <button data-testid="inside" onClick={inPortal} />
             </Portal>
@@ -1317,7 +1408,7 @@ describe("link directive", () => {
         () => (
           <div onClick={callOff}>
             <div
-              use:link={about}
+              ref={link(about)}
               onClick={[pass, "data"]}
               data-testid="inside"
             />
@@ -1335,7 +1426,7 @@ describe("link directive", () => {
       });
 
       render(
-        () => <div use:link={about} onClick={onClick} data-testid="inside" />,
+        () => <div ref={link(about)} onClick={onClick} data-testid="inside" />,
         { wrapper },
       );
       clickOn("inside");
@@ -1351,7 +1442,7 @@ describe("link directive", () => {
       render(
         () => (
           <div
-            use:link={about}
+            ref={link(about)}
             data-testid="link"
             {...{
               get onClick() {
@@ -1371,6 +1462,7 @@ describe("link directive", () => {
       expect(first.mock.calls).toStrictEqual([["data", event]]);
 
       setHandler(() => second);
+      flush();
 
       const { opened, event: next } = clickOn("link");
 
@@ -1388,7 +1480,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <div use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <div ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </div>
         ),
@@ -1398,7 +1490,9 @@ describe("link directive", () => {
       const element = screen.getByTestId("link");
 
       fireEvent.keyDown(element, { key: "Space" });
+      flush();
       fireEvent.keyDown(element, { key: "Enter" });
+      flush();
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -1409,10 +1503,10 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "one-more-test",
               activeClassName: "active",
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1434,10 +1528,10 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "one-more-test",
               activeClassName: "active",
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1459,11 +1553,11 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items",
               activeClassName: "active",
               activeStrict: false,
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1481,11 +1575,11 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items",
               activeClassName: "active",
               activeStrict: true,
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1501,12 +1595,12 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items.item",
               routeParams: { id: "123" },
               activeClassName: "active",
               ignoreQueryParams: true,
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1524,12 +1618,12 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items.item",
               routeParams: { id: "123" },
               activeClassName: "active",
               ignoreQueryParams: false,
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1554,12 +1648,12 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "items.item",
               routeParams: { id: "123" },
               activeClassName: "active",
               ignoreQueryParams: false,
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1577,7 +1671,7 @@ describe("link directive", () => {
     it("should not add active class when activeClassName is not provided", async () => {
       render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <a ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </a>
         ),
@@ -1596,13 +1690,13 @@ describe("link directive", () => {
   });
 
   describe("active source sharing (#776 / #1438)", () => {
-    it("no-params use:link shares ONE active source with a canonical undefined-key source (no split subscription)", () => {
+    it("no-params link() shares ONE active source with a canonical undefined-key source (no split subscription)", () => {
       const subscribeSpy = vi.spyOn(router, "subscribe");
 
       render(
         () => (
           <a
-            use:link={{ routeName: "home", activeClassName: "active" }}
+            ref={link({ routeName: "home", activeClassName: "active" })}
             data-testid="link"
           >
             Home
@@ -1646,10 +1740,10 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{
+            ref={link({
               routeName: "one-more-test",
               routeOptions: { replace: true },
-            }}
+            })}
             data-testid="link"
           >
             Test
@@ -1666,30 +1760,30 @@ describe("link directive", () => {
     });
   });
 
-  describe("known limitation: accessor called once at init", () => {
-    it("should navigate to initial route even after accessor value changes", async () => {
+  describe("known limitation: the options are read once", () => {
+    it("should navigate to initial route even after the variable changes", async () => {
       vi.spyOn(router, "navigate");
 
-      // The directive calls accessor() once at init. Even if the outer variable
-      // changes, the captured options object retains the initial routeName.
+      // Even if the outer variable changes, the options object that link() was
+      // given retains the initial routeName.
       let currentRouteName = "one-more-test";
 
       render(
         () => (
-          <a use:link={{ routeName: currentRouteName }} data-testid="link">
+          <a ref={link({ routeName: currentRouteName })} data-testid="link">
             Test
           </a>
         ),
         { wrapper },
       );
 
-      // Mutate the outer variable after the directive has already captured its value
+      // Mutate the outer variable after the link has already captured its value
       currentRouteName = "about";
 
       await user.click(screen.getByTestId("link"));
 
-      // The directive still navigates to the INITIAL value ("one-more-test"),
-      // not the updated value ("about"), because accessor() is called once
+      // The link still navigates to the INITIAL value ("one-more-test"), not
+      // the updated value ("about").
       expect(router.navigate).toHaveBeenCalledWith(
         "one-more-test",
         {},
@@ -1699,12 +1793,12 @@ describe("link directive", () => {
       expect(router.navigate).not.toHaveBeenCalledWith("about", {}, {});
     });
 
-    it("should keep initial href after accessor value changes", () => {
+    it("should keep initial href after the variable changes", () => {
       let currentRouteName = "one-more-test";
 
       render(
         () => (
-          <a use:link={{ routeName: currentRouteName }} data-testid="link">
+          <a ref={link({ routeName: currentRouteName })} data-testid="link">
             Test
           </a>
         ),
@@ -1727,7 +1821,7 @@ describe("link directive", () => {
 
       render(
         () => (
-          <a use:link={{ routeName: routeName() }} data-testid="link">
+          <a ref={link({ routeName: routeName() })} data-testid="link">
             Test
           </a>
         ),
@@ -1737,10 +1831,11 @@ describe("link directive", () => {
       // href reflects the signal's INITIAL value
       expect(screen.getByTestId("link")).toHaveAttribute("href", "/test");
 
-      // Update the signal — babel-preset-solid wraps the object literal into an
-      // accessor that the directive calls ONCE at init, so the signal read is
-      // captured at mount and the later change is NOT tracked (the gotcha).
+      // Update the signal — Solid runs a `ref` once, untracked, so the signal
+      // read is captured at mount and the later change is NOT tracked (the
+      // gotcha).
       setRouteName("about");
+      flush();
 
       expect(screen.getByTestId("link")).toHaveAttribute("href", "/test");
 
@@ -1755,23 +1850,6 @@ describe("link directive", () => {
       );
       expect(router.navigate).not.toHaveBeenCalledWith("about", {}, {});
     });
-
-    // Gotcha #19 — the realistic signal case is pinned IN-PROCESS by the
-    // "should NOT track Solid signal changes" test above: `<a use:link={{
-    // routeName: signal() }}>` is compiled for real by vite-plugin-solid
-    // (configured in vitest.config.mts — the same babel-preset-solid pipeline
-    // as production), the signal is flipped, and href is asserted unchanged.
-    // babel-preset-solid wraps the object literal into an accessor the
-    // directive calls once at init, so the signal read is captured at mount.
-    //
-    // (An earlier note claimed this scenario "cannot be unit-tested without a
-    // JSX compile pipeline that vitest does not provide" — that was wrong: the
-    // pipeline IS in vitest.config.mts, as this test proves. This test uses the
-    // object-literal form `{ routeName: signal() }`; the example app uses the
-    // accessor form `() => ({...})` — both are valid Solid directive forms.)
-    //
-    // `examples/web/solid/use-link-directive` adds an end-to-end pin (full Vite
-    // build + browser) on top of this unit test.
   });
 
   describe("cleanup", () => {
@@ -1780,7 +1858,7 @@ describe("link directive", () => {
       const navigateSpy = vi.spyOn(router, "navigate");
       const { unmount } = render(
         () => (
-          <button use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <button ref={link({ routeName: "one-more-test" })} data-testid="link">
             Test
           </button>
         ),
@@ -1790,6 +1868,7 @@ describe("link directive", () => {
 
       unmount();
       linkElement.click();
+      flush();
 
       expect(navigateSpy).not.toHaveBeenCalled();
     });
@@ -1809,7 +1888,7 @@ describe("link directive", () => {
       render(
         () => (
           <a
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             onClick={consumerSpy}
             data-testid="link"
           >
@@ -1845,7 +1924,7 @@ describe("link directive", () => {
       const { unmount } = render(
         () => (
           <button
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             onClick={consumerSpy}
             data-testid="link"
           >
@@ -1872,7 +1951,7 @@ describe("link directive", () => {
       await user.click(linkElement);
       linkElement.remove();
 
-      expect(consumerSpy).toHaveBeenCalledTimes(1);
+      expect(consumerSpy).not.toHaveBeenCalled();
       expect(navigateSpy).not.toHaveBeenCalled();
     });
 
@@ -1887,7 +1966,7 @@ describe("link directive", () => {
       render(
         () => (
           <div
-            use:link={{ routeName: "one-more-test" }}
+            ref={link({ routeName: "one-more-test" })}
             onClick={consumerSpy}
             data-testid="link"
           >
@@ -1908,18 +1987,13 @@ describe("link directive", () => {
     });
   });
 
-  // #976 — type contract: the OBJECT form is the only valid `use:link` value.
-  // Solid's compiler wraps the value into an accessor (`use:link={X}` →
-  // `link(el, () => X)`), so the value IS the options object. The ACCESSOR form
-  // `use:link={() => ({...})}` double-wraps into `() => (() => opts)`, so the
-  // directive receives a function — broken at runtime (no href, no nav) AND
-  // correctly rejected by the type. Widening JSX.Directives["link"] to also
-  // accept a function (#976 open question #2) would re-introduce that runtime
-  // bug; these compile-time assertions fail the package type-check if it ever
-  // happens (they sit in `tests/` which `tsc --noEmit` checks).
-  describe("use:link value type contract (#976)", () => {
+  // #976 — type contract: `link()` takes the options object. A function in its
+  // place names no route — no href, no navigation — and the type rejects it: these
+  // compile-time assertions fail the package type-check if it is ever widened (they
+  // sit in `tests/`, which `tsc --noEmit` checks).
+  describe("link() options type contract (#976)", () => {
     it("accepts the object form, rejects the accessor form", () => {
-      type LinkValue = JSX.Directives["link"];
+      type LinkValue = Parameters<typeof link>[0];
       type ObjectFormAssignable = LinkDirectiveOptions extends LinkValue
         ? true
         : false;
@@ -1937,10 +2011,8 @@ describe("link directive", () => {
     });
   });
 
-  // Documents gotcha #14 "use:link Requires useRouter Context" from
-  // packages/solid/CLAUDE.md:
-  //   The link directive calls useRouter() internally, so it must be used
-  //   inside a component that has access to the router context.
+  // `link()` calls useRouter() internally, so it must be used inside a component
+  // that has access to the router context.
   describe("RouterProvider requirement", () => {
     it("throws when rendered without RouterProvider", () => {
       const consoleError = vi
@@ -1949,7 +2021,7 @@ describe("link directive", () => {
 
       expect(() =>
         render(() => (
-          <a use:link={{ routeName: "home" }} data-testid="link">
+          <a ref={link({ routeName: "home" })} data-testid="link">
             Home
           </a>
         )),

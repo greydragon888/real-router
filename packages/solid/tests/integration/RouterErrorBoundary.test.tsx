@@ -9,7 +9,7 @@ import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 import { labelOf } from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("RouterErrorBoundary - Integration Tests", () => {
   let router: Router;

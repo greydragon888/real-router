@@ -1,7 +1,7 @@
 import { useRoute } from "@real-router/solid";
 import { For } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const items = Array.from({ length: 100 }, (_, i) => i + 1);
 

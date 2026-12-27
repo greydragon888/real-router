@@ -5,7 +5,7 @@ import { store } from "../../../../../shared/store";
 import { errorKey, productId, productKey } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function ProductDetail(): JSX.Element {
   const routeState = useRoute();

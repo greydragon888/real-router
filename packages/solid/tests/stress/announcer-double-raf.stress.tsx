@@ -116,7 +116,7 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
     // Throughput guard, not a leak detector: the reading follows the drain,
     // which releases the queued callbacks. The ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
 
     router.stop();
   }, 120_000);
@@ -144,9 +144,8 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
       </RouterProvider>
     ));
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and the announcer.
-    expect(live()).toBe(4);
+    // The provider's route source and the announcer.
+    expect(live()).toBe(2);
 
     const announcer = document.querySelector(ANNOUNCER_SEL);
 

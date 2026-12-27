@@ -9,12 +9,11 @@ import {
   serializeRouterState,
   type RequestLike,
 } from "@real-router/ssr-utils";
-import { generateHydrationScript, renderToStringAsync } from "solid-js/web";
+import { generateHydrationScript, renderToStream } from "@solidjs/web";
 
 import { App } from "./App";
 import { createAppRouter } from "./router/createAppRouter";
 import { loaders } from "./router/loaders";
-import { getMetaForState, type PageMeta } from "./router/meta";
 
 import type { CurrentUser } from "./_known-users";
 
@@ -34,8 +33,8 @@ export interface RenderResult {
   serializedData: string;
   statusCode: number;
   redirect: string | null;
-  /** Pre-rendered <head> markup (title + meta tags). Spliced into the
-   * <!--ssr-head--> placeholder by server/index.ts. */
+  /** The <head> markup of the page (title + description), from `<AutoMeta />`.
+   * Spliced into the <!--ssr-head--> placeholder by server/index.ts. */
   head: string;
   /** Pre-rendered body that bypasses the App template — used for typed
    * loader errors that surface as plain-text HTTP responses. */
@@ -66,13 +65,6 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function renderHeadFor(meta: PageMeta): string {
-  return [
-    `<title>${escapeHtml(meta.title)}</title>`,
-    `<meta name="description" content="${escapeHtml(meta.description)}" />`,
-  ].join("\n    ");
-}
-
 function wrapInScript(json: string): string {
   return `<script>window.__SSR_STATE__=${json}</script>`;
 }
@@ -99,42 +91,39 @@ export async function render(
 
   // Per-request HTTP status sink. The NotFound page mounts
   // `<HttpStatusCode code={404}/>` which writes through `<HttpStatusProvider>`
-  // into this sink during render. After `renderToStringAsync` completes we
-  // read `sink.code ?? 200` and apply it to the response — render-time
-  // decision (vs. inspecting `state.name === UNKNOWN_ROUTE` server-side).
+  // into this sink during render. Once the render is awaited we read
+  // `sink.code ?? 200` and apply it to the response — render-time decision
+  // (vs. inspecting `state.name === UNKNOWN_ROUTE` server-side).
   const httpStatusSink = createHttpStatusSink();
 
   try {
     const state = await scope.router.start(url);
 
-    // `renderToStringAsync` is the third Solid SSR mode (alongside
-    // sync `renderToString` and streaming `renderToStream`). It awaits
-    // every <Suspense> inside the tree before returning, then yields a
-    // single buffered HTML string. Pages without <Suspense> behave
-    // identically to `renderToString` (resolved immediately). Pages
-    // with <Suspense> + `createResource` (e.g. /async-page) hold the
-    // response until their resource resolves — useful for CDN-cacheable
-    // async pages where you don't need progressive chunked delivery.
-    // Server-side head is set via the manual `<!--ssr-head-->`
-    // placeholder (see `renderHeadFor(meta)` below). `@solidjs/meta`
-    // would be the canonical pattern, but its `useAssets`-based
-    // injection is unreliable for `renderToStringAsync` on Solid 1.9.5
-    // — see `components/AutoMeta.tsx` for the full disclaimer.
-    const html = await renderToStringAsync(() => (
-      <HttpStatusProvider sink={httpStatusSink}>
-        <RouterProvider router={scope.router}>
-          <App />
-        </RouterProvider>
-      </HttpStatusProvider>
-    ));
+    let head = "";
+
+    // Awaited, `renderToStream` gives the whole HTML as one string, once
+    // every <Loading> in the tree has its data. A page that waits for data in
+    // one (e.g. /async-page) holds the response until then — useful for
+    // CDN-cacheable async pages where you don't need progressive chunked
+    // delivery. `../ssr-streaming/` sends the same render in chunks.
+    const html = await renderToStream(
+      () => (
+        <HttpStatusProvider sink={httpStatusSink}>
+          <RouterProvider router={scope.router}>
+            <App />
+          </RouterProvider>
+        </HttpStatusProvider>
+      ),
+      {
+        // What `<AutoMeta />` puts into the head: the document is this
+        // server's own template, not a part of the render.
+        onHead: (markup) => {
+          head = markup;
+        },
+      },
+    );
 
     const statusCode = httpStatusSink.code ?? 200;
-
-    const meta = getMetaForState({
-      name: state.name,
-      params: state.params,
-      search: state.search,
-    });
 
     return {
       html,
@@ -142,7 +131,7 @@ export async function render(
       serializedData: wrapInScript(serializeRouterState(state)),
       statusCode,
       redirect: null,
-      head: renderHeadFor(meta),
+      head,
     };
   } catch (error) {
     // The client went away: a closed request gets neither a page nor an

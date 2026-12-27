@@ -1,6 +1,6 @@
 import { Link } from "@real-router/solid";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function NotFound(): JSX.Element {
   return (

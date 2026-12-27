@@ -1,11 +1,11 @@
 import { Link } from "@real-router/solid";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { store } from "../../../../../shared/store";
 import { errorKey, PRODUCTS_KEY } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function ProductList(): JSX.Element {
   const [products, setProducts] = createSignal<Product[] | undefined>(
@@ -15,14 +15,12 @@ export function ProductList(): JSX.Element {
     store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
   );
 
-  createEffect(() => {
-    const unsub = store.subscribe(() => {
+  onCleanup(
+    store.subscribe(() => {
       setProducts(store.get(PRODUCTS_KEY) as Product[] | undefined);
       setError(store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined);
-    });
-
-    onCleanup(unsub);
-  });
+    }),
+  );
 
   return (
     <Show

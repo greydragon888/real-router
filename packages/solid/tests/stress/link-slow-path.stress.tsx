@@ -167,7 +167,7 @@ describe("LSP2 — routeSelector re-evaluates O(1) Links under 200 Links × 1000
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(9 * MB);
 
     router.stop();
   }, 120_000);

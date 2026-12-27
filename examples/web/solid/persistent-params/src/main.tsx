@@ -2,7 +2,7 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { persistentParamsPluginFactory } from "@real-router/persistent-params-plugin";
 import { RouterProvider } from "@real-router/solid";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 
 import { App } from "./App";
 import { routes } from "./routes";

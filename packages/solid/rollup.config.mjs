@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 
 import babel from "@rollup/plugin-babel";
 import nodeResolve from "@rollup/plugin-node-resolve";
+import { transform } from "@solidjs/compiler";
 import dts from "rollup-plugin-dts";
 
-import { strictCommonJsPlugin } from "../../tsdown.base.cjs-strict.mjs";
 import { externalFrom } from "./rollup.external.mjs";
 
 const extensions = [".js", ".ts", ".tsx"];
@@ -21,50 +21,48 @@ const external = externalFrom(
  */
 const input = { index: "src/index.tsx", ssr: "src/ssr.tsx" };
 
-const babelPlugin = (presets) =>
+const stripTypes = () =>
   babel({
     extensions,
     babelHelpers: "bundled",
     babelrc: false,
-    presets,
+    presets: ["@babel/preset-typescript"],
     exclude: "node_modules/**",
   });
 
+/** Compiles the JSX and leaves the types, which `stripTypes` takes after it. */
+const solidPlugin = () => ({
+  name: "solid",
+  transform(code, id) {
+    if (!id.endsWith(".tsx")) {
+      return null;
+    }
+
+    const result = transform(code, { filename: id, sourceMap: true });
+
+    return { code: result.code, map: result.map };
+  },
+});
+
 /**
- * JS bundles (ESM + CJS) — compiled via babel-preset-solid for the DOM, for
- * consumers whose bundler does not compile Solid.
+ * The JS bundle — compiled by `@solidjs/compiler` for the DOM, for consumers
+ * whose bundler does not compile Solid.
  */
 const compiledJs = {
   input,
-  output: [
-    {
-      dir: "dist/esm",
-      format: "es",
-      entryFileNames: "[name].mjs",
-      chunkFileNames: "[name]-[hash].mjs",
-    },
-    {
-      dir: "dist/cjs",
-      format: "cjs",
-      exports: "named",
-      entryFileNames: "[name].js",
-      chunkFileNames: "[name]-[hash].js",
-      // The check `tsdown.base.ts` puts on the CJS build of every package
-      // tsdown builds: rollup emits "use strict" by default, and the build
-      // fails without it.
-      plugins: [strictCommonJsPlugin()],
-    },
-  ],
+  output: {
+    dir: "dist/esm",
+    format: "es",
+    entryFileNames: "[name].mjs",
+    chunkFileNames: "[name]-[hash].mjs",
+  },
   external,
-  plugins: [
-    nodeResolve({ extensions }),
-    babelPlugin(["babel-preset-solid", "@babel/preset-typescript"]),
-  ],
+  plugins: [nodeResolve({ extensions }), solidPlugin(), stripTypes()],
 };
 
 /**
  * Source bundle — types stripped, JSX kept, published under the `solid`
- * export condition. vite-plugin-solid compiles a dependency that declares it
+ * export condition. `@solidjs/vite-plugin` compiles a dependency that declares it
  * for the consumer's own target (DOM, hydratable or SSR), which is what an SSR
  * build needs: the DOM output above calls `template()` at module load.
  */
@@ -78,41 +76,15 @@ const sourceJsx = {
     chunkFileNames: "[name]-[hash].jsx",
   },
   external,
-  plugins: [
-    nodeResolve({ extensions }),
-    babelPlugin(["@babel/preset-typescript"]),
-  ],
+  plugins: [nodeResolve({ extensions }), stripTypes()],
 };
 
-/**
- * Declaration bundles — bundled from tsc output via rollup-plugin-dts
- * Produces co-located .d.ts / .d.mts matching the JS bundles
- */
-const dtsBundles = [
-  {
-    input: "dist/types/index.d.ts",
-    output: { file: "dist/esm/index.d.mts", format: "es" },
-    external,
-    plugins: [dts()],
-  },
-  {
-    input: "dist/types/index.d.ts",
-    output: { file: "dist/cjs/index.d.ts", format: "cjs" },
-    external,
-    plugins: [dts()],
-  },
-  {
-    input: "dist/types/ssr.d.ts",
-    output: { file: "dist/esm/ssr.d.mts", format: "es" },
-    external,
-    plugins: [dts()],
-  },
-  {
-    input: "dist/types/ssr.d.ts",
-    output: { file: "dist/cjs/ssr.d.ts", format: "cjs" },
-    external,
-    plugins: [dts()],
-  },
-];
+/** Declaration bundles, from tsc's output, beside the JS they describe. */
+const dtsBundles = ["index", "ssr"].map((entry) => ({
+  input: `dist/types/${entry}.d.ts`,
+  output: { file: `dist/esm/${entry}.d.mts`, format: "es" },
+  external,
+  plugins: [dts()],
+}));
 
 export default [compiledJs, sourceJsx, ...dtsBundles];

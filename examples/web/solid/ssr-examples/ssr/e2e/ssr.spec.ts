@@ -50,23 +50,22 @@ test.describe("SSR (Solid)", () => {
     const html = await response.text();
 
     // Solid emits a `<script>...window._$HY=...</script>` block via
-    // generateHydrationScript(). Without this, hydrate() cannot resume the
-    // server-rendered tree and a full re-render is forced.
+    // generateHydrationScript(). Without this, hydrate() throws and the page
+    // stays as the server sent it, with no handlers.
     expect(html).toContain("_$HY");
   });
 
-  test("server-rendered HTML contains Solid hydration markers (data-hk)", async ({
+  test("server-rendered HTML contains Solid hydration keys (_hk)", async ({
     request,
   }) => {
-    // vite-plugin-solid({ ssr: true }) flips `hydratable: true` for both
-    // client and server bundles. Server output must therefore carry
-    // `data-hk` attributes on hydratable nodes — the absence proves the
-    // plugin option was missed and a hydration mismatch is imminent.
-    // Solid emits the marker as `data-hk="<hex>"` (quoted hex value).
+    // `solid({ ssr: true })` of @solidjs/vite-plugin compiles both bundles
+    // for hydration. Server output must therefore carry `_hk` attributes on
+    // hydratable nodes — the absence proves the plugin option was missed and
+    // the page will not hydrate.
     const response = await request.get("/users");
     const html = await response.text();
 
-    expect(html).toMatch(/<\w+ [^>]*data-hk="?[0-9a-f]+/);
+    expect(html).toMatch(/<\w+ [^>]*_hk="?[0-9a-f]+/);
   });
 
   test("client-side navigation works after hydration", async ({ page }) => {
@@ -129,7 +128,7 @@ test.describe("SSR (Solid)", () => {
     browser,
   }) => {
     // JS-disabled context proves the contract is server-side: NotFound page
-    // mounts <HttpStatusCode code={404}/> during renderToStringAsync, the
+    // mounts <HttpStatusCode code={404}/> during the render, the
     // wrapping <HttpStatusProvider sink={...}> captures the value into the
     // per-request sink, entry-server reads `sink.code ?? 200` and applies
     // it. No client hydration involved — the 404 must arrive on first byte.
@@ -144,7 +143,7 @@ test.describe("SSR (Solid)", () => {
     // NotFound page rendered (proves render path was actually taken — not a
     // server-side short-circuit before render). If `<HttpStatusCode>` had
     // failed to write to the sink, the response would be 200 here, not 404.
-    expect(html).toContain("404 — Not Found");
+    expect(html).toContain("404 &#8212; Not Found");
 
     // <HttpStatusCode> returns null in Solid — no DOM element/attribute
     // bearing the component's name should leak into the served HTML.
@@ -734,14 +733,14 @@ test.describe("SSR (Solid)", () => {
   test("head injection: home page ships per-route <title> + <meta description> in SSR HTML", async ({
     request,
   }) => {
-    // entry-server.tsx calls getMetaForState(state) and splices <title>
-    // + <meta description> into the <!--ssr-head--> placeholder. Verify
+    // <AutoMeta /> renders <Title> + <Meta>, and entry-server.tsx splices
+    // their markup into the <!--ssr-head--> placeholder. Verify
     // the wire format directly (no JS, no hydration) — regressions in the
     // head injection pipeline silently break SEO.
     const response = await request.get("/");
     const html = await response.text();
 
-    expect(html).toContain("<title>Home — Real-Router Solid SSR</title>");
+    expect(html).toMatch(/<title[^>]*>Home — Real-Router Solid SSR<\/title>/);
     expect(html).toMatch(
       /<meta[^>]+name="description"[^>]+content="Welcome to the Real-Router Solid SSR example/,
     );
@@ -755,15 +754,15 @@ test.describe("SSR (Solid)", () => {
     const ascending = await request.get("/users?sort=asc");
     const ascendingHtml = await ascending.text();
 
-    expect(ascendingHtml).toContain(
-      "<title>All Users (sorted asc) — Real-Router Solid SSR</title>",
+    expect(ascendingHtml).toMatch(
+      /<title[^>]*>All Users \(sorted asc\) — Real-Router Solid SSR<\/title>/,
     );
 
     const descending = await request.get("/users?sort=desc");
     const descendingHtml = await descending.text();
 
-    expect(descendingHtml).toContain(
-      "<title>All Users (sorted desc) — Real-Router Solid SSR</title>",
+    expect(descendingHtml).toMatch(
+      /<title[^>]*>All Users \(sorted desc\) — Real-Router Solid SSR<\/title>/,
     );
   });
 
@@ -902,14 +901,14 @@ test.describe("SSR (Solid)", () => {
     }
   });
 
-  test("renderToStringAsync: /async-page response awaits Suspense before flushing — body contains resolved content, not fallback", async ({
+  test("awaited renderToStream: /async-page response awaits <Loading> before flushing — body contains resolved content, not fallback", async ({
     request,
   }) => {
-    // entry-server.tsx now uses renderToStringAsync (the third Solid SSR
-    // mode). Pages with <Suspense> + createResource block the response
-    // until every boundary resolves. The /async-page route has a 500 ms
-    // server-side delay; the body therefore arrives ~500 ms in but is a
-    // single buffered string (no chunked transfer).
+    // entry-server.tsx awaits renderToStream. A page that reads async data
+    // inside <Loading> blocks the response until every boundary resolves.
+    // The /async-page route has a 500 ms server-side delay; the body
+    // therefore arrives ~500 ms in but is a single buffered string (no
+    // chunked transfer).
     const startedAt = Date.now();
     const response = await request.get("/async-page");
     const elapsed = Date.now() - startedAt;
@@ -922,7 +921,7 @@ test.describe("SSR (Solid)", () => {
 
     const html = await response.text();
 
-    // Resolved content present, fallback absent — proves the Suspense
+    // Resolved content present, fallback absent — proves the <Loading>
     // boundary completed server-side before the body was sent.
     expect(html).toContain('data-testid="async-stats"');
     expect(html).toContain("Visitors:");
@@ -930,13 +929,11 @@ test.describe("SSR (Solid)", () => {
     expect(html).not.toContain('data-testid="async-stats-fallback"');
   });
 
-  test("renderToStringAsync: pages without <Suspense> still resolve fast (no async overhead)", async ({
+  test("awaited renderToStream: pages without <Loading> still resolve fast (no async overhead)", async ({
     request,
   }) => {
-    // Sync content (home page) takes the fast path through
-    // renderToStringAsync — no Suspense to await, resolves in the same
-    // tick. Sanity-check that switching from renderToString to
-    // renderToStringAsync did not regress the baseline.
+    // Sync content (home page) has no <Loading> to await. Sanity-check that
+    // awaiting the stream adds no delay of its own.
     const startedAt = Date.now();
     const response = await request.get("/");
     const elapsed = Date.now() - startedAt;
@@ -960,9 +957,9 @@ test.describe("SSR (Solid)", () => {
     const html = await response.text();
 
     // Extract input id + label htmlFor + aria-describedby.
-    const inputMatch = html.match(/id="(0[0-9a-f]+)"\s+data-testid="email-input"/);
-    const labelMatch = html.match(/for="(0[0-9a-f]+)"\s+data-testid="email-label"/);
-    const helpMatch = html.match(/id="(0[0-9a-f]+)"\s+data-testid="email-help"/);
+    const inputMatch = html.match(/id="(0[0-9a-z]+)"\s+data-testid="email-input"/);
+    const labelMatch = html.match(/for="(0[0-9a-z]+)"\s+data-testid="email-label"/);
+    const helpMatch = html.match(/id="(0[0-9a-z]+)"\s+data-testid="email-help"/);
 
     expect(inputMatch?.[1]).toBeTruthy();
     expect(labelMatch?.[1]).toBeTruthy();
@@ -1022,28 +1019,22 @@ test.describe("SSR (Solid)", () => {
     const secondHtml = await second.text();
 
     const firstInputMatch = firstHtml.match(
-      /id="(0[0-9a-f]+)"\s+data-testid="email-input"/,
+      /id="(0[0-9a-z]+)"\s+data-testid="email-input"/,
     );
     const secondInputMatch = secondHtml.match(
-      /id="(0[0-9a-f]+)"\s+data-testid="email-input"/,
+      /id="(0[0-9a-z]+)"\s+data-testid="email-input"/,
     );
 
     expect(firstInputMatch?.[1]).toBe(secondInputMatch?.[1]);
   });
 
-  test("AutoMeta + createEffect: document.title updates reactively after CSR navigation between routes", async ({
+  test("AutoMeta: document.title updates reactively after CSR navigation between routes", async ({
     page,
   }) => {
-    // `AutoMeta` reads route state via `useRoute()` and a Solid
-    // `createEffect` mutates `document.title` and the `<meta
-    // name="description">` element on every change. After CSR
-    // navigation home → users, the title must reflect the new route's
-    // entry from getMetaForState() — without manual document.title
-    // assignment in app code.
-    //
-    // (See AutoMeta.tsx for why we don't use @solidjs/meta's
-    // <Title>/<Meta> components: useAssets-based asset injection is
-    // not reliable in renderToStringAsync mode on Solid 1.9.5.)
+    // `AutoMeta` reads route state via `useRoute()` and renders the <Title>
+    // and <Meta> of @solidjs/meta. After CSR navigation home → users, the
+    // title must reflect the new route's entry from getMetaForState() —
+    // without manual document.title assignment in app code.
     await page.goto("/");
 
     expect(await page.title()).toBe("Home — Real-Router Solid SSR");
@@ -1052,7 +1043,7 @@ test.describe("SSR (Solid)", () => {
     await page.click('a[href="/users"]');
     await expect(page).toHaveURL(/\/users$/);
 
-    // createEffect fires on the route change → document.title updates.
+    // The route changes → document.title updates.
     await expect
       .poll(async () => page.title())
       .toBe("All Users (sorted asc) — Real-Router Solid SSR");
@@ -1066,12 +1057,12 @@ test.describe("SSR (Solid)", () => {
       .toBe("Home — Real-Router Solid SSR");
   });
 
-  test("AutoMeta + createEffect: <meta name=\"description\"> content also updates on navigation", async ({
+  test("AutoMeta: <meta name=\"description\"> content also updates on navigation", async ({
     page,
   }) => {
-    // The same createEffect updates the description meta tag in
-    // tandem with the title. Verify by reading the live DOM attribute
-    // after navigation.
+    // <AutoMeta /> updates the description in tandem with the title, in the
+    // tag that the server sent: the page keeps one. Verify by reading the
+    // live DOM attribute after navigation.
     await page.goto("/");
 
     const initialDesc = await page

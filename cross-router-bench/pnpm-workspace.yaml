@@ -3,7 +3,8 @@
 #
 # @real-router/* resolve from npm (`*` in the manifest, the lockfile records the
 # release). The weekly snapshot moves them to the latest release before it
-# measures: `pnpm update --no-save "@real-router/*"`.
+# measures: `pnpm update --no-save "@real-router/*"`. @real-router/solid stops
+# before 0.30.0, the first release for Solid 2: the Solid cohort is on Solid 1.
 overrides:
   # @angular/build 22.2 depends on an exact vite of its own, 8.3.0 or 8.3.5 by
   # patch release, and both carry advisories that 8.3.7 fixes; this collapses
@@ -25,8 +26,12 @@ overrides:
   # 22.2 release; 22.3.0 is the first to pin 7.8.6. Drop it when @angular/build
   # pins a fixed release: the overrides check then reports it.
   '@angular/build>semver': '>=7.8.6 <8'
-  # Fixed in parse5 8.1.1 alone; the root pnpm-workspace.yaml names the
-  # advisory and says why this reaches above what its parent declares.
+  # Every parse5 7 release carries GHSA-wp8c-jm64-5g84, fixed in 8.1.1 alone,
+  # which api.osv.dev answers clean. Its one parent is
+  # babel-plugin-jsx-dom-expressions (^7.1.2), under vite-plugin-solid. It calls
+  # `parse`, `parseFragment` and `serialize`, which 8 keeps; 8 is ESM-only, and
+  # the plugin's CommonJS build loads it through `require(esm)` on Node 26.
+  # Drop when the plugin asks for parse5 8.
   parse5@7: '>=8.1.1 <9'
 updateNotifier: false
 saveExact: true

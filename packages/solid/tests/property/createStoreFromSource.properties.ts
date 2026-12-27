@@ -2,17 +2,16 @@
 
 /**
  * Property-based tests for `createStoreFromSource` — the Solid-specific bridge
- * from `RouterSource<T>` to a `createStore` + `reconcile` snapshot.
+ * from `RouterSource<T>` to a derived store.
  *
  * Invariants:
  *
  * - **Initial state mirrors getSnapshot()** — the values match field by field
  *   at creation time.
- * - **Reconcile preserves identity for unchanged paths** — the main reason to
- *   pick a store over a signal. After re-emitting a snapshot in which one
- *   sub-object is shallow-equal but a freshly-allocated reference, that
- *   nested reference must NOT change. This is the granular-reactivity
- *   guarantee — readers of an unchanged path don't see a new reference and
+ * - **Unchanged paths keep their identity** — the main reason to pick a store
+ *   over a signal. After re-emitting a snapshot in which one sub-object is
+ *   shallow-equal but a freshly-allocated reference, that nested reference must
+ *   NOT change: readers of an unchanged path don't see a new reference and
  *   don't re-run.
  * - **Changes are visible per-property** — emitting a snapshot with a single
  *   field change propagates the new value into the store at that path.
@@ -21,17 +20,19 @@
  * - **The store holds copies** — no emission writes into a snapshot, after each
  *   one the store shows the snapshot that it carried, and a Solid store in a
  *   snapshot stays live (#3170).
+ * - **A row keeps its identity by its `id`**, and one without an `id` by its
+ *   index.
  */
 
 import { fc, test } from "@fast-check/vitest";
-import { createRoot } from "solid-js";
-import { unwrap } from "solid-js/store";
+import { createRoot, flush, runWithOwner, snapshot } from "solid-js";
 import { describe, expect } from "vitest";
 
 import { createStoreFromSource } from "../../src/createStoreFromSource";
 import {
   arbSnapshot,
   arbStates,
+  arbStatesWithStores,
   commitStates,
   createMockSource,
   type DrawnState,
@@ -60,8 +61,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 2: reconcile preserves identity for unchanged paths", () => {
-    // Key correctness property of createStore + reconcile (granular reactivity).
+  describe("Invariant 2: unchanged paths keep their identity", () => {
     // Emitting a snapshot where one nested sub-object is structurally equal
     // but freshly allocated must keep the store's nested reference stable.
     test.prop([arbSnapshot], { numRuns: NUM_RUNS.thorough })(
@@ -77,9 +77,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
 
           const routeRefBefore = store.route;
 
-          // Re-emit a structurally-identical snapshot with a freshly-allocated
-          // route object — without reconcile's identity-preserving traversal,
-          // the store would publish the new reference.
+          // A structurally identical snapshot with a freshly-allocated route.
           emit({
             route: { ...initial.route! },
             previousRoute: initial.previousRoute
@@ -154,144 +152,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 5: runtime null/non-object snapshot (§5.8 defensive — actual behaviour pin)", () => {
-    // The signature `<T extends object>` defends at compile time, but a
-    // raw `as unknown as object` cast can sneak `null` or a primitive in
-    // at runtime. Empirically Solid is more tolerant than the audit
-    // predicted:
-    //   - `{ ...null }` → `{}` (ES2018 spread is null-safe)
-    //   - `{ ...42 }` → `{}` (primitive spread → empty)
-    //   - `reconcile(null)` / `reconcile(42)` → silently no-op on the
-    //     already-empty store; no TypeError surfaces.
-    //
-    // Net result: misuse via cast quietly produces an empty store object.
-    // This is the EXACT behaviour pinned here — locking it means a future
-    // defensive guard (§5.11 top-5 №1) that adds an explicit `throw new
-    // Error("createStoreFromSource: snapshot must be a non-null object")`
-    // surfaces as a test diff with intent, rather than silently changing
-    // the runtime answer.
-    test("snapshot=null at construction → empty store, no throw", () => {
-      const source = {
-        subscribe: () => () => {},
-        getSnapshot: () => null as unknown as Record<string, unknown>,
-        destroy: () => {},
-      };
-
-      let store: Record<string, unknown> | undefined;
-
-      expect(() => {
-        createRoot((dispose) => {
-          store = createStoreFromSource(source);
-          dispose();
-        });
-      }).not.toThrow();
-
-      expect(store).toBeDefined();
-      expect(Object.keys(store!)).toHaveLength(0);
-    });
-
-    test("snapshot=primitive (number) at construction → empty store, no throw", () => {
-      const source = {
-        subscribe: () => () => {},
-        getSnapshot: () => 42 as unknown as Record<string, unknown>,
-        destroy: () => {},
-      };
-
-      let store: Record<string, unknown> | undefined;
-
-      expect(() => {
-        createRoot((dispose) => {
-          store = createStoreFromSource(source);
-          dispose();
-        });
-      }).not.toThrow();
-
-      expect(store).toBeDefined();
-      expect(Object.keys(store!)).toHaveLength(0);
-    });
-  });
-
-  describe("Invariant 6: same-snapshot-ref emit skips reconcile (audit-2026-05-17 §6 P3 #3.10)", () => {
-    // The `lastSnapshot` reference check in createStoreFromSource.ts
-    // short-circuits when the listener is called with the snapshot the store
-    // already took — a store mounted while its source is notifying is called
-    // with the snapshot it was built from. A regression that always calls
-    // reconcile would walk a snapshot that writes nothing.
-    //
-    // We probe the skip indirectly: the store's `state.route` proxy
-    // maintains *its own* identity stability across same-ref emits (the
-    // proxy wraps the underlying snapshot object). After N same-ref
-    // emits, `store.route` must remain ref-equal to its FIRST observed
-    // value — the proxy is not recreated. A regression that ran
-    // reconcile on every same-ref emit would still preserve the proxy
-    // identity (reconcile is a no-op on structurally-equal trees), so
-    // we additionally pin "no exception thrown" + "store still readable"
-    // as the safety contract.
-    test.prop([arbSnapshot], { numRuns: NUM_RUNS.standard })(
-      "re-emitting the SAME snapshot ref keeps store.route proxy ref equal",
-      (initial) => {
-        fc.pre(initial.route !== undefined);
-
-        const { source, emit } = createMockSource(initial);
-
-        createRoot((dispose) => {
-          const store = createStoreFromSource(source);
-
-          // Read the proxy identity AFTER the bridge has stabilised
-          // (the initial spread).
-          const proxyBefore = store.route;
-
-          // Emit WITHOUT changing the snapshot value — `current` in the
-          // mock stays the same `initial` reference, so `getSnapshot()`
-          // returns the identical object.
-          expect(() => {
-            emit(initial);
-            emit(initial);
-            emit(initial);
-          }).not.toThrow();
-
-          const proxyAfter = store.route;
-
-          // Proxy identity preserved across same-ref emits.
-          expect(proxyAfter).toBe(proxyBefore);
-
-          dispose();
-        });
-      },
-    );
-
-    // A second probe: under the same-ref skip, `source.getSnapshot()` is
-    // called once per emit notification, but `reconcile` (the expensive
-    // path) is bypassed. We can't directly count reconcile calls without
-    // monkey-patching solid/store, but we CAN observe the structural
-    // effect — `store.route` deeply equals the original after N
-    // same-ref emits. (Without the skip, reconcile would still produce
-    // a deeply-equal result, so this is a defensive sibling probe rather
-    // than a direct skip detector; the first test above is the real
-    // ref-equality lock.)
-    test("N same-ref emits leave store structurally equal to initial", () => {
-      const initial: RouteSnapshotLike = {
-        route: { name: "home", params: { id: "1" } },
-        previousRoute: undefined,
-      };
-      const { source, emit } = createMockSource(initial);
-
-      createRoot((dispose) => {
-        const store = createStoreFromSource(source);
-
-        for (let i = 0; i < 5; i++) {
-          emit(initial);
-        }
-
-        expect(store.route).toStrictEqual(initial.route);
-        expect(store.previousRoute).toStrictEqual(initial.previousRoute);
-
-        dispose();
-      });
-    });
-  });
-
-  describe("Invariant 7: the store holds copies (#3170)", () => {
+  describe("Invariant 5: the store holds copies (#3170)", () => {
     // The snapshots of a router: each names the state it moved to and the one
     // it left, so an emission carries an object the store has already read.
     interface StatesSnapshot {
@@ -364,15 +225,19 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
       });
     });
 
-    test.prop([arbStates], { numRuns: NUM_RUNS.thorough })(
+    test.prop([arbStatesWithStores], { numRuns: NUM_RUNS.thorough })(
       "a write into a published Solid store shows at once",
       (drawn) => {
         const { states, writes } = commitStates(drawn);
 
         emitStates(states, (store, i) => {
-          for (const [index, write] of writes.entries()) {
-            write(i * 100 + index);
-          }
+          // As an event handler writes: in no owner.
+          runWithOwner(null, () => {
+            for (const [index, write] of writes.entries()) {
+              write(i * 100 + index);
+            }
+          });
+          flush();
 
           expect(store.route).toStrictEqual(states[i]);
           expect(store.previousRoute).toStrictEqual(states[i - 1]);
@@ -432,7 +297,8 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
       });
 
       createRoot((dispose) => {
-        const { route } = unwrap(createStoreFromSource(source));
+        // An object that nobody has read is in the snapshot as the store has it.
+        const { route } = snapshot(createStoreFromSource(source));
 
         // As many as there are rows, and ten thousand more.
         expect(route.rows.every((row) => row.item !== item)).toBe(true);
@@ -460,7 +326,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
       const { source } = createMockSource({ route: { context: { line } } });
 
       createRoot((dispose) => {
-        let held = unwrap(createStoreFromSource(source)).route.context.line;
+        let held = snapshot(createStoreFromSource(source)).route.context.line;
         let given = line;
 
         while (held !== given) {
@@ -468,7 +334,8 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
           given = given?.next;
         }
 
-        expect(given?.depth).toBe(1000);
+        // The snapshot, the state and its context are above the line.
+        expect(given?.depth).toBe(997);
 
         dispose();
       });
@@ -501,54 +368,84 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 8: array element identity preserved by reconcile (Sprint B.4 — audit-6 Stage-2 #15)", () => {
-    // Solid's `reconcile` algorithm preserves unchanged-element
-    // identity inside arrays — a new-array with structurally-equal
-    // elements has its inner items kept by reference. This is the
-    // granular-reactivity guarantee for list consumers. A regression
-    // that replaced reconcile with `setStore(newSnapshot)` would
-    // break it silently.
+  describe("Invariant 6: rows keep their identity", () => {
     interface ListSnapshot {
-      items: { id: string; label: string }[];
+      items: { id?: string; label: string }[];
     }
 
-    test("array reconcile — elements with same structural shape keep ref via store proxy semantics", () => {
-      const item1 = { id: "1", label: "A" };
-      const item2 = { id: "2", label: "B" };
-      const initial: ListSnapshot = { items: [item1, item2] };
-
-      const { source, emit } = createMockSource(initial);
+    test("rows with an `id` keep it wherever they move", () => {
+      const { source, emit } = createMockSource<ListSnapshot>({
+        items: [
+          { id: "1", label: "A" },
+          { id: "2", label: "B" },
+        ],
+      });
 
       createRoot((dispose) => {
         const store = createStoreFromSource(source);
+        const [first, second] = store.items;
 
-        // Capture proxy refs into the items array.
-        const firstBefore = store.items[0];
-        const secondBefore = store.items[1];
-
-        // Emit a new snapshot with freshly-allocated items that are
-        // structurally equal to the originals.
         emit({
           items: [
-            { id: "1", label: "A" },
+            { id: "3", label: "C" },
             { id: "2", label: "B" },
+            { id: "1", label: "A" },
           ],
         });
 
-        const firstAfter = store.items[0];
-        const secondAfter = store.items[1];
-
-        // reconcile preserves identity for structurally-equal elements
-        // — the store proxy returns the same wrapper for unchanged
-        // path positions.
-        expect(firstAfter).toBe(firstBefore);
-        expect(secondAfter).toBe(secondBefore);
+        expect(store.items[2]).toBe(first);
+        expect(store.items[1]).toBe(second);
 
         dispose();
       });
     });
 
-    test("array reconcile — changing one element does NOT reset others", () => {
+    test("rows without an `id` keep it at their index, each with its own data", () => {
+      const { source, emit } = createMockSource<ListSnapshot>({
+        items: [{ id: "1", label: "A" }, { label: "B" }, { label: "C" }],
+      });
+
+      createRoot((dispose) => {
+        const store = createStoreFromSource(source);
+        const [, second, third] = store.items;
+        const items = [{ label: "D" }, { label: "E" }, { label: "F" }];
+
+        emit({ items });
+
+        expect(store.items).toStrictEqual(items);
+        expect(store.items[1]).toBe(second);
+        expect(store.items[2]).toBe(third);
+
+        dispose();
+      });
+    });
+
+    test("two rows with one `id` each show their own data", () => {
+      const { source, emit } = createMockSource<ListSnapshot>({
+        items: [
+          { id: "2", label: "A" },
+          { id: "1", label: "B" },
+        ],
+      });
+
+      createRoot((dispose) => {
+        const store = createStoreFromSource(source);
+        const [, second] = store.items;
+        const items = [
+          { id: "1", label: "an article" },
+          { id: "1", label: "a product" },
+        ];
+
+        emit({ items });
+
+        expect(store.items).toStrictEqual(items);
+        expect(store.items[0]).toBe(second);
+
+        dispose();
+      });
+    });
+
+    test("a change of one row leaves the others", () => {
       const initial: ListSnapshot = {
         items: [
           { id: "1", label: "A" },
@@ -570,9 +467,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
           ],
         });
 
-        // Second item proxy is preserved (granular reactivity).
         expect(store.items[1]).toBe(secondBefore);
-        // First item's value reflects the new label.
         expect(store.items[0]?.label).toBe("CHANGED");
 
         dispose();

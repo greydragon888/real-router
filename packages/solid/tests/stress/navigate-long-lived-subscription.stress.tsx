@@ -32,10 +32,12 @@ describe("L1 — long-lived subscription through 10000 navigations", () => {
     function RootConsumer() {
       const routeState = useRoute();
 
-      createEffect(() => {
-        routeState();
-        rootEffectCount++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          rootEffectCount++;
+        },
+      );
 
       return null;
     }
@@ -43,10 +45,12 @@ describe("L1 — long-lived subscription through 10000 navigations", () => {
     function NodeConsumer() {
       const routeState = useRouteNode("users");
 
-      createEffect(() => {
-        routeState();
-        nodeEffectCount++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          nodeEffectCount++;
+        },
+      );
 
       return null;
     }

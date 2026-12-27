@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { hashPluginFactory } from "@real-router/hash-plugin";
 import { RouterProvider } from "@real-router/solid";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 
 import { App } from "./App";
 import { routes } from "./routes";

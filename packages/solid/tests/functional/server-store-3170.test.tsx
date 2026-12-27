@@ -5,8 +5,8 @@
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { createStore } from "solid-js/store";
-import { isServer, renderToString } from "solid-js/web";
+import { isServer, renderToString } from "@solidjs/web";
+import { createStore } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,24 +16,16 @@ import {
 } from "@real-router/solid";
 
 import type { RouteState } from "@real-router/solid";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
-// The builds that Node resolves: this suite's conditions name the browser's.
+// The builds that Node resolves: this suite's conditions name the browser's. The
+// plugin compiles the JSX of a node suite for a server.
 vi.mock(import("solid-js"), () =>
   vi.importActual("../../node_modules/solid-js/dist/server.js"),
 );
-vi.mock(import("solid-js/store"), () =>
-  vi.importActual("../../node_modules/solid-js/store/dist/server.js"),
+vi.mock(import("@solidjs/web"), () =>
+  vi.importActual("../../node_modules/@solidjs/web/dist/server.js"),
 );
-vi.mock(import("solid-js/web"), async () => ({
-  ...(await vi.importActual<object>(
-    "../../node_modules/solid-js/web/dist/server.js",
-  )),
-  // The plugin compiles this suite's JSX for the DOM: the package's modules
-  // call these two as they load, and the server's versions throw.
-  template: () => () => document.body,
-  delegateEvents: () => {},
-}));
 
 describe.each<[name: string, useStore: () => RouteState]>([
   ["useRouteStore()", () => useRouteStore()],
@@ -53,7 +45,9 @@ describe.each<[name: string, useStore: () => RouteState]>([
     await router.start("/docs");
 
     const Page = (): JSX.Element => {
-      setPage("title", "Docs");
+      setPage((state) => {
+        state.title = "Docs";
+      });
 
       return "a page";
     };

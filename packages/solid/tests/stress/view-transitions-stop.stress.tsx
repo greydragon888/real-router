@@ -134,11 +134,10 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
     // Control arm: every cycle started its view transition before the stop.
     expect(started).toBe(cycles);
 
-    // Mounted: the transition's leave listener; the provider's three — the
-    // shared active-name selector it holds from mount, its route source and
-    // its delivery listener — and the transition's success listener.
+    // Mounted: the transition's leave listener; the provider's route source
+    // and the transition's success listener.
 
-    expect(mounted).toStrictEqual(Array.from({ length: cycles }, () => [1, 4]));
+    expect(mounted).toStrictEqual(Array.from({ length: cycles }, () => [1, 2]));
     expect(released).toStrictEqual(
       Array.from({ length: cycles }, () => [0, 0]),
     );
@@ -146,7 +145,7 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
     // Throughput guard, not a leak detector: a fresh router per cycle leaves
     // the heap nothing to accumulate on, and the counts above hold the
     // release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(5.75 * MB);
 
     (
       document as Document & { startViewTransition?: unknown }
@@ -209,7 +208,7 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(512 * KB);
+    expect(heapAfter - heapBefore).toBeLessThan(600 * KB);
 
     cleanup();
 

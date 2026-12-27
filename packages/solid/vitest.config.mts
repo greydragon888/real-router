@@ -1,5 +1,5 @@
 import { mergeConfig, defineConfig } from "vitest/config";
-import solidPlugin from "vite-plugin-solid";
+import solidPlugin from "@solidjs/vite-plugin";
 import unitConfig from "../../vitest.config.unit.mjs";
 
 const config = mergeConfig(
@@ -8,7 +8,7 @@ const config = mergeConfig(
     // Hot reload off: by default the plugin appends solid-refresh's
     // `if (import.meta.hot)` block to every module — dev-server code the
     // package does not ship — and coverage counts its untaken side.
-    plugins: [solidPlugin({ hot: false })],
+    plugins: [solidPlugin({ refresh: false })],
     test: {
       environment: "jsdom",
       include: ["./tests/**/*.test.ts?(x)"],

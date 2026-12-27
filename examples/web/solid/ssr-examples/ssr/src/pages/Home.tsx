@@ -1,7 +1,7 @@
 import { ClientOnly, ServerOnly } from "@real-router/solid/ssr";
-import { isServer } from "solid-js/web";
+import { isServer } from "@solidjs/web";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Home(): JSX.Element {
   return (

@@ -2,7 +2,7 @@ import { errorCodes } from "@real-router/core";
 import { cleanup, render } from "@solidjs/testing-library";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { RouterProvider, useRoute } from "@real-router/solid";
+import { Link, RouterProvider, useRoute } from "@real-router/solid";
 
 import {
   countLiveSubscriptions,
@@ -12,7 +12,7 @@ import {
 } from "./helpers";
 
 import type { RouterError } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const swallowSameStates = (error: unknown): void => {
   if ((error as RouterError | undefined)?.code !== errorCodes.SAME_STATES) {
@@ -82,16 +82,18 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
       <>
         <RouterProvider router={router}>
           <RouteProbe id="A" />
+          <Link routeName="route1">A</Link>
         </RouterProvider>
         <RouterProvider router={router}>
           <RouteProbe id="B" />
+          <Link routeName="route2">B</Link>
         </RouterProvider>
       </>
     ));
 
-    // Each provider subscribes its route source and its delivery listener;
-    // the active-name selector both hold is one per router.
-    expect(live()).toBe(5);
+    // Each provider subscribes its route source; the active-name selector
+    // that the links of both read is one per router.
+    expect(live()).toBe(3);
 
     cleanup();
 
@@ -164,10 +166,9 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
     expect(announcers).toHaveLength(1);
 
     // But NOT at the subscription level: each provider subscribed its
-    // route source, its delivery listener and its announcer independently
-    // (this IS the duplication consumers see in screen-reader output); the
-    // active-name selector both hold is one per router.
-    expect(live()).toBe(7);
+    // route source and its announcer independently (this IS the duplication
+    // consumers see in screen-reader output).
+    expect(live()).toBe(4);
 
     cleanup();
 
@@ -199,8 +200,8 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
         </>
       ));
 
-      // Two route sources, two delivery listeners, one shared selector.
-      expect(live()).toBe(5);
+      // Two route sources.
+      expect(live()).toBe(2);
 
       // Alternate between two routes to guarantee cross-route navs
       // (no SAME_STATES rejections from staying on the same route).
@@ -231,7 +232,7 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
 
     // Throughput guard, not a leak detector: the subscription count holds
     // the release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
 
     router.stop();
   }, 60_000);

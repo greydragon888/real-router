@@ -1,30 +1,35 @@
-// #3170 — a Solid store writes each next state into the objects it holds, so
-// both store hooks give it copies: the states the router committed, and the
-// arrays an application passed to navigate(), stay as they were.
+// #3170 — the store hooks give Solid copies: the states the router committed,
+// the arrays an application passed to navigate() and the application's own
+// stores stay as they were.
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { render, renderHook, screen } from "@solidjs/testing-library";
 import {
   createEffect,
-  createResource,
+  createMemo,
+  createRoot,
   createSignal,
+  createStore,
+  flush,
   For,
-  startTransition,
-  Suspense,
+  Loading,
+  markRaw,
+  Show,
+  snapshot,
 } from "solid-js";
-import { createMutable, createStore } from "solid-js/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   RouterProvider,
+  useRoute,
   useRouteNodeStore,
   useRouteStore,
 } from "@real-router/solid";
 
 import type { Router, State } from "@real-router/core";
 import type { RouteState } from "@real-router/solid";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface MenuItem {
   title: string;
@@ -51,9 +56,29 @@ const createMenu = (): MenuItem => {
   return menu;
 };
 
+/** Such a menu as a data client gives it: frozen to the last item. */
+const createFrozenMenu = (title: string): MenuItem => {
+  const menu = Object.assign(createMenu(), { title });
+
+  menu.children.forEach((item) => Object.freeze(item));
+  Object.freeze(menu.children);
+
+  return Object.freeze(menu);
+};
+
 /** Data of the application that is no plain object. */
 class Draft {
   children = [{ title: "draft", children: [] }];
+}
+
+/** An instance that a proxy cannot stand in for. */
+class Cart {
+  title = "cart";
+  readonly #items = 3;
+
+  count(): number {
+    return this.#items;
+  }
 }
 
 /** The list of a data client: a class of its own, made from the rows. */
@@ -66,6 +91,10 @@ class Page extends Array<{ visit: number }> {
     super();
     this.push(...rows);
   }
+}
+
+interface User {
+  name: string;
 }
 
 /** Records of the application, and rows that read them: an `id` behind a signal. */
@@ -86,6 +115,22 @@ const userRows = (users: () => typeof USERS): UserRow[] =>
       return users()[name].id;
     },
   }));
+
+/** Runs `read` again each time that something it has read changes. */
+const follow = (read: () => void): void => {
+  createEffect(read, () => {});
+};
+
+/** A write of the application into a store of its own. */
+const put = <T extends object>(
+  setStore: (write: (state: T) => void) => void,
+  patch: Partial<T>,
+): void => {
+  setStore((state) => {
+    Object.assign(state, patch);
+  });
+  flush();
+};
 
 /** A store of the application. */
 const storeOf = (title: string, id?: number) =>
@@ -154,6 +199,33 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(first.search.tags).toStrictEqual(["a", "b"]);
   });
 
+  it("the params of a route are one object, whatever their id", async () => {
+    const ids: unknown[] = [];
+    const tabs: unknown[] = [];
+
+    router.stop();
+    router = createRouter([
+      {
+        name: "list",
+        path: "/list",
+        children: [{ name: "item", path: "/:id/:tab" }],
+      },
+    ]);
+    await router.start("/list/1/info");
+    mountStore((store) => {
+      const params = store.route?.params;
+
+      follow(() => ids.push(params?.id));
+      follow(() => tabs.push(store.route?.params.tab));
+    });
+
+    await router.navigate("list.item", { id: "2", tab: "info" });
+    await router.navigate("list.item", { id: "3", tab: "info" });
+
+    expect(ids).toStrictEqual(["1", "2", "3"]);
+    expect(tabs).toStrictEqual(["info"]);
+  });
+
   it("previousRoute keeps the values of the route before", async () => {
     await router.start("/list?tags=a&tags=b");
 
@@ -216,6 +288,21 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(screen.getByTestId("tags").textContent).toBe('["a","b"]');
   });
 
+  it("follows a navigation that a component starts as it renders", async () => {
+    await router.start("/list?tags=a");
+
+    const Redirect = (): JSX.Element => {
+      void openList("b");
+
+      return null;
+    };
+    const store = mountStore(() => <Redirect />);
+
+    flush();
+
+    expect(store.route?.search.tags).toStrictEqual(["b"]);
+  });
+
   it("each state keeps what a plugin published in it", async () => {
     publishVisits(router, visitData);
 
@@ -244,14 +331,13 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(visitOf(store.previousRoute)).toStrictEqual(visitData(2));
   });
 
-  it("an object that is not plain data is the same object in the store", async () => {
+  it("an object that Solid does not wrap is the same object in the store", async () => {
     const at = new Date(0);
     const pending = Promise.resolve("later");
     const ownKeys = vi.fn(Reflect.ownKeys);
-    const pixels = new Proxy(new Draft(), { ownKeys });
-    const defaults = Object.freeze(new Draft());
+    const editor = markRaw(new Proxy(new Draft(), { ownKeys }));
 
-    publishVisits(router, () => ({ at, pending, pixels, defaults }));
+    publishVisits(router, () => ({ at, pending, editor }));
     await router.start("/list?tags=a");
 
     const store = mountStore();
@@ -263,10 +349,44 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(store.route?.search.tags).toStrictEqual(["b"]);
     expect(visit.at).toBe(at);
     expect(visit.pending).toBe(pending);
-    expect(visit.defaults).toBe(defaults);
-    // A long typed array has a key for each number.
-    expect(visit.pixels).toBe(pixels);
+    expect(visit.editor).toBe(editor);
     expect(ownKeys).not.toHaveBeenCalled();
+  });
+
+  it("a class instance has its class in the store, and stays in its state", async () => {
+    const drafts = [1, 2, 3].map((visit) =>
+      Object.assign(new Draft(), { visit }),
+    );
+
+    publishVisits(router, (visit) => drafts[visit - 1]);
+    await router.start("/list?tags=a");
+
+    const store = mountStore();
+
+    await openList("b");
+    await openList("c");
+
+    expect(visitOf(store.route)).toBeInstanceOf(Draft);
+    expect(visitOf(store.route)).toHaveProperty("visit", 3);
+    expect(visitOf(store.previousRoute)).toHaveProperty("visit", 2);
+    expect(drafts.map(({ visit }) => visit)).toStrictEqual([1, 2, 3]);
+  });
+
+  it("shows a class instance through a proxy, and the instance itself under markRaw()", async () => {
+    const cart = new Cart();
+    const raw = markRaw(new Cart());
+
+    publishVisits(router, () => ({ cart, raw }));
+    await router.start("/list?tags=a");
+
+    const shown = visitOf(mountStore().route) as Record<"cart" | "raw", Cart>;
+
+    shown.cart.title = "written through the store";
+
+    expect(cart.title).toBe("cart");
+    expect(() => shown.cart.count()).toThrow(TypeError);
+    expect(shown.raw).toBe(raw);
+    expect(shown.raw.count()).toBe(3);
   });
 
   it("a list with a Date in each row goes on, though its rows share an id", async () => {
@@ -287,18 +407,28 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(visitOf(store.route)).toBe(rows);
   });
 
-  it("an object without a prototype has none in the store", async () => {
-    publishVisits(router, visitData);
+  it("an object without a prototype has none in the store, and goes on in it", async () => {
+    const names: unknown[] = [];
+    const bareOf = (store: RouteState) =>
+      (visitOf(store.route) as { bare: { name: string; visit: number } }).bare;
+
+    publishVisits(router, (visit) => ({
+      bare: Object.assign(Object.create(null) as object, {
+        name: "ann",
+        visit,
+      }),
+    }));
     await router.start("/list?tags=a");
 
-    const store = mountStore();
+    const store = mountStore((own) => {
+      follow(() => names.push(bareOf(own).name));
+    });
 
     await openList("b");
 
-    const { bare } = visitOf(store.route) as { bare: object };
-
-    expect(bare).toHaveProperty("visit", 2);
-    expect("toString" in bare).toBe(false);
+    expect(bareOf(store)).toHaveProperty("visit", 2);
+    expect("toString" in bareOf(store)).toBe(false);
+    expect(names).toStrictEqual(["ann"]);
   });
 
   it("a key named __proto__ is a key in the store", async () => {
@@ -318,7 +448,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
     await router.start("/");
 
     const store = mountStore(() => {
-      createEffect(() => {
+      follow(() => {
         if (user()) {
           void router.navigate("list");
         }
@@ -326,12 +456,13 @@ describe.each<[name: string, useStore: () => RouteState]>([
     });
 
     setUser("ann");
+    flush();
 
     expect(store.route?.name).toBe("list");
     expect(visitOf(store.route)).toStrictEqual({ unread: 1 });
 
     await router.navigate("home");
-    setInbox("unread", 2);
+    put(setInbox, { unread: 2 });
 
     expect(router.getState()?.name).toBe("home");
   });
@@ -347,7 +478,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
     await router.start("/list?tags=a");
 
     const store = mountStore((own) => {
-      createEffect(() => {
+      follow(() => {
         const { rows, current } = visitOf(own.route) as ReturnType<
           typeof visitData
         > & { current: { id: number } };
@@ -362,65 +493,97 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(seen).toStrictEqual([[1, 1]]);
   });
 
-  it("an array of the store passed to navigate() stays in its state", async () => {
-    await router.start("/list?tags=a&tags=b");
+  it.each([
+    ["route", ["c", "d"]],
+    ["previousRoute", ["a", "b"]],
+  ] as const)(
+    "a snapshot() of %s passed to navigate() stays in its state",
+    async (key, tags) => {
+      await router.start("/list?tags=a&tags=b");
 
-    const store = mountStore();
-    const second = await router.navigate(
-      "list",
-      {},
-      { tags: store.route?.search.tags, page: "2" },
-    );
+      const store = mountStore();
 
-    await openList("c", "d");
+      await openList("c", "d");
 
-    expect(store.route?.search.tags).toStrictEqual(["c", "d"]);
-    expect(second.search.tags).toStrictEqual(["a", "b"]);
-  });
+      const third = await router.navigate(
+        "list",
+        {},
+        { ...snapshot(store[key]?.search), page: "2" },
+      );
 
-  it("an array of previousRoute passed to navigate() stays in its state", async () => {
-    await router.start("/list?tags=a&tags=b");
+      await openList("e");
 
-    const store = mountStore();
+      // A history entry takes a clone, and a proxy has none.
+      expect(structuredClone(third.search)).toStrictEqual({ tags, page: "2" });
+      expect(store.previousRoute?.search.tags).toStrictEqual(tags);
+      expect(store.route?.search.tags).toStrictEqual(["e"]);
+    },
+  );
 
-    await openList("c", "d");
+  // The store knows an object by its reference, and data may have it again.
+  it.each<[name: string, pages: () => unknown[]]>([
+    [
+      "that comes back in its own place",
+      () => {
+        const page = { user: { name: "ann" }, tags: ["a", "b"] };
 
-    const third = await router.navigate(
-      "list",
-      {},
-      { ...store.previousRoute?.search },
-    );
+        return [page, { user: { name: "bob" }, tags: ["c"] }, page];
+      },
+    ],
+    [
+      "that comes back in another place",
+      () => {
+        const ann = { name: "ann" };
 
-    expect(third.search.tags).toStrictEqual(["a", "b"]);
-    expect(store.route?.search.tags).toStrictEqual(["a", "b"]);
-    expect(store.previousRoute?.search.tags).toStrictEqual(["c", "d"]);
-  });
+        return [{ user: ann }, { user: { name: "bob" } }, { owner: ann }];
+      },
+    ],
+    [
+      "that comes back in another row",
+      () => {
+        const [ann, bob] = [{ name: "ann" }, { name: "bob" }];
 
-  it("a frozen object with a getter re-runs no reader of an unchanged field", async () => {
-    const seen: unknown[] = [];
+        return [
+          [ann, bob],
+          [{ name: "cid" }, { name: "dan" }],
+          [bob, ann],
+        ];
+      },
+    ],
+    [
+      "that two rows share until each has its own",
+      () => {
+        const author = { name: "ann" };
 
-    publishVisits(router, (visit) =>
-      Object.freeze({
-        rows: visitData(visit).rows,
-        get latest(): number {
-          return visit;
-        },
-      }),
-    );
-    await router.start("/list?tags=a");
+        return [
+          [
+            { id: 1, author },
+            { id: 2, author },
+          ],
+          [
+            { id: 1, author: { name: "bob" } },
+            { id: 2, author: { name: "cid" } },
+          ],
+        ];
+      },
+    ],
+  ])("shows an object %s as it was published", async (_, pagesOf) => {
+    const pages = pagesOf();
+    const texts = pages.map((page) => JSON.stringify(page));
+    const shown: string[] = [];
 
-    const store = mountStore((own) => {
-      createEffect(() => {
-        const { rows } = visitOf(own.route) as ReturnType<typeof visitData>;
-
-        seen.push(rows[0]?.id);
-      });
+    publishVisits(router, (visit) => pages[visit - 1]);
+    await router.start("/list?tags=1");
+    mountStore((store) => {
+      follow(() => shown.push(JSON.stringify(visitOf(store.route))));
     });
 
-    await openList("b");
+    for (let visit = 2; visit <= pages.length; visit++) {
+      await openList(String(visit));
+    }
 
-    expect(visitOf(store.route)).toHaveProperty("latest", 2);
-    expect(seen).toStrictEqual([1]);
+    expect(shown.at(-1)).toBe(texts.at(-1));
+    expect(pages.map((page) => JSON.stringify(page))).toStrictEqual(texts);
   });
 
   it("an object in every row of a list stays in its own state", async () => {
@@ -501,6 +664,124 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(built).toBe(30);
   });
 
+  // Solid pairs all the rows of one key with one row, once the first has moved.
+  it.each<[name: string, first: object[], second: object[]]>([
+    [
+      "without an id or with null for it, among rows with one",
+      [{ id: 1 }, { id: null, title: "a" }, { title: "b" }],
+      [{ id: null, title: "c" }, { title: "d" }, { id: 1 }],
+    ],
+    [
+      "that have one id",
+      [{ id: 0 }, { id: 1, title: "a" }, { id: 1, title: "b" }],
+      [
+        { id: 1, title: "c" },
+        { id: 1, title: "d" },
+      ],
+    ],
+  ])("two rows %s stay two rows when they move", async (_, first, second) => {
+    publishVisits(router, (visit) => (visit === 1 ? first : second));
+    await router.start("/list?tags=a");
+
+    const store = mountStore();
+
+    expect(visitOf(store.route)).toStrictEqual(first);
+
+    await openList("b");
+
+    expect(visitOf(store.route)).toStrictEqual(second);
+  });
+
+  it("a chain of objects that is deeper than the stack is there to its end", async () => {
+    interface Link {
+      next?: Link;
+    }
+
+    const LENGTH = 20_000;
+
+    publishVisits(router, () => {
+      let chain: Link = {};
+
+      for (let i = 1; i < LENGTH; i++) {
+        chain = { next: chain };
+      }
+
+      return chain;
+    });
+    await router.start("/list?tags=a");
+
+    const store = mountStore();
+
+    await openList("b");
+
+    let length = 0;
+    let link = visitOf(store.route) as Link | undefined;
+
+    while (link) {
+      length++;
+      link = link.next;
+    }
+
+    expect(length).toBe(LENGTH);
+  });
+
+  // An object may be in a snapshot many times, as long as this does not multiply it.
+  it.each<[name: string, make: () => object, read: (data: any) => unknown]>([
+    [
+      "an author that each of thirty rows has three times",
+      () => {
+        const author = { name: "ann" };
+
+        return Array.from({ length: 30 }, (_, id) => ({
+          id,
+          author,
+          editor: author,
+          owner: author,
+        }));
+      },
+      (rows) => rows[29].owner.name,
+    ],
+    [
+      "a row of fifteen thousand that are in two lists",
+      () => {
+        const rows = Array.from({ length: 15_000 }, (_, id) => ({
+          id,
+          title: `row ${id}`,
+        }));
+
+        return { rows, shown: rows };
+      },
+      ({ shown }) => shown[14_999].title,
+    ],
+    [
+      "an object after a list that has one row too many times",
+      () => {
+        const row = { title: "row" };
+
+        return {
+          rows: Array.from({ length: 10_100 }, () => row),
+          user: { name: "ann" },
+        };
+      },
+      ({ user }) => user.name,
+    ],
+  ])(
+    "a reader of %s does not re-run for the same data",
+    async (_, make, read) => {
+      const seen: unknown[] = [];
+
+      publishVisits(router, make);
+      await router.start("/list?tags=a");
+      mountStore((store) => {
+        follow(() => seen.push(read(visitOf(store.route))));
+      });
+
+      await openList("b");
+
+      expect(seen).toHaveLength(1);
+    },
+  );
+
   it.each([
     [
       "a field",
@@ -521,28 +802,6 @@ describe.each<[name: string, useStore: () => RouteState]>([
     expect(visitOf(store.route)).toHaveProperty("[0].visit", 2);
     expect(visitOf(store.previousRoute)).toHaveProperty("total", 1);
     expect(visitOf(first)).toStrictEqual(pageOf(1));
-  });
-
-  it("a row whose id is a list goes on when its list is published again", async () => {
-    const rows = [
-      { id: ["ann", 1], title: "first" },
-      { id: ["ann", 2], title: "second" },
-    ];
-
-    publishVisits(router, (visit) => ({
-      rows: visit === 1 ? rows : rows.toReversed(),
-    }));
-    await router.start("/list?tags=a");
-
-    const store = mountStore();
-    const rowsOf = () => (visitOf(store.route) as { rows: object[] }).rows;
-    const [first, second] = rowsOf();
-
-    await openList("b");
-
-    expect(rowsOf()).toStrictEqual(rows.toReversed());
-    expect(rowsOf()[0]).toBe(second);
-    expect(rowsOf()[1]).toBe(first);
   });
 
   it("a list of the visited states is not copied over and over", async () => {
@@ -601,8 +860,8 @@ describe.each<[name: string, useStore: () => RouteState]>([
     mountStore(({ route }) => {
       const context = route?.context as { visit: { visit: number } };
 
-      createEffect(() => paths.push(route?.path));
-      createEffect(() => visits.push(context.visit.visit));
+      follow(() => paths.push(route?.path));
+      follow(() => visits.push(context.visit.visit));
     });
 
     await openList("b");
@@ -631,6 +890,69 @@ describe.each<[name: string, useStore: () => RouteState]>([
       expect(store.route?.search.tags).toStrictEqual(["b"]);
       expect(item.parent?.title).toBe("menu");
       expect(item.parent?.children[0]).toBe(item);
+    });
+
+    it.each<[name: string, plain: object, page: object]>([
+      [
+        "a class instance",
+        { visit: 1 },
+        Object.assign(new Draft(), { visit: 2 }),
+      ],
+      [
+        "a list with a field",
+        [{ title: "row" }],
+        Object.assign([{ title: "row" }], { visit: 2 }),
+      ],
+      [
+        "an object with a getter that throws",
+        { visit: 1 },
+        {
+          visit: 2,
+          get user(): string {
+            throw new Error("Session expired");
+          },
+        },
+      ],
+    ])("comes whole after a page of plain data: %s", async (_, plain, page) => {
+      publishVisits(router, (visit) => (visit === 2 ? page : plain));
+      await router.start("/list?tags=a");
+
+      const store = mountStore();
+      const shown = (state: State | undefined): unknown[] => {
+        const visit = visitOf(state) as { visit?: number };
+
+        return [state?.search.tags, visit.visit, Object.getPrototypeOf(visit)];
+      };
+      const second = [["b"], 2, Object.getPrototypeOf(page)];
+
+      expect(visitOf(store.route)).toStrictEqual(plain);
+
+      await openList("b");
+
+      expect(shown(store.route)).toStrictEqual(second);
+
+      await openList("c");
+
+      expect(visitOf(store.route)).toStrictEqual(plain);
+      expect(shown(store.previousRoute)).toStrictEqual(second);
+    });
+
+    it("gives way to the next page's when it is a frozen menu", async () => {
+      publishVisits(router, (visit) => createFrozenMenu(`menu ${visit}`));
+      await router.start("/list?tags=a");
+
+      const store = mountStore();
+
+      for (const visit of [2, 3, 4]) {
+        await openList(`v${visit}`);
+
+        expect(visitOf(store.route)).toStrictEqual(
+          createFrozenMenu(`menu ${visit}`),
+        );
+        expect(visitOf(store.previousRoute)).toStrictEqual(
+          createFrozenMenu(`menu ${visit - 1}`),
+        );
+      }
     });
 
     // A store is mounted at every visit: the second one of a node has the menu
@@ -713,17 +1035,19 @@ describe.each<[name: string, useStore: () => RouteState]>([
       await router.start("/list?tags=a");
 
       const store = mountStore((own) => {
-        createEffect(() => seen.push(own.route?.path));
+        follow(() => seen.push(own.route?.path));
       });
 
       await openList("b");
       setExpired(true);
+      flush();
       await openList("c");
 
       expect(store.route?.search.tags).toStrictEqual(["c"]);
       expect(() => userOf(store.route)).toThrow("Session expired");
 
       setExpired(false);
+      flush();
       await openList("d");
 
       expect(userOf(store.route)).toBe("ann");
@@ -753,6 +1077,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
 
       await openList("b");
       setUsers({ bob: USERS.bob });
+      flush();
       await openList("c");
 
       expect(store.route?.search.tags).toStrictEqual(["c"]);
@@ -781,6 +1106,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
             Object.entries(USERS).filter(([name]) => name !== deleted),
           ),
         );
+        flush();
         await openList("b");
 
         expect(store.route?.search.tags).toStrictEqual(["b"]);
@@ -788,46 +1114,6 @@ describe.each<[name: string, useStore: () => RouteState]>([
         expect(list.map(({ name }) => name)).toStrictEqual(left);
       },
     );
-
-    it("stays as it was when an effect that reads it throws", async () => {
-      publishVisits(router, (visit) =>
-        visit === 1
-          ? {
-              visit,
-              get user(): string {
-                throw new Error("Session expired");
-              },
-            }
-          : { visit, user: "ann" },
-      );
-
-      const first = await router.start("/");
-      const store = mountStore((own) => {
-        createEffect(
-          () =>
-            (visitOf(own.previousRoute) as { user: string } | undefined)?.user,
-        );
-      });
-
-      // The source rethrows in a microtask what its listener throws.
-      const rethrow = vi
-        .spyOn(globalThis, "queueMicrotask")
-        .mockImplementation(() => {});
-
-      await openList("b", "x");
-
-      expect(rethrow).toHaveBeenCalledTimes(1);
-
-      rethrow.mockRestore();
-
-      expect(store.route?.search.tags).toStrictEqual(["b", "x"]);
-      expect(store.previousRoute?.path).toBe("/");
-
-      await openList("c", "x");
-
-      expect(visitOf(store.route)).toStrictEqual({ visit: 3, user: "ann" });
-      expect(visitOf(first)).toHaveProperty("visit", 1);
-    });
 
     it("re-runs no reader of what is beside it, and a kept route goes on", async () => {
       const ids: unknown[] = [];
@@ -841,12 +1127,12 @@ describe.each<[name: string, useStore: () => RouteState]>([
       await router.start("/list?tags=a");
 
       const store = mountStore(({ route }) => {
-        createEffect(() => {
+        follow(() => {
           const { rows } = visitOf(route) as ReturnType<typeof visitData>;
 
           ids.push(rows[0]?.id);
         });
-        createEffect(() => paths.push(route?.path));
+        follow(() => paths.push(route?.path));
       });
 
       await openList("b");
@@ -867,7 +1153,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       await router.start("/list?tags=a");
 
       const store = mountStore((own) => {
-        createEffect(() => seen.push(visitOf(own.route)));
+        follow(() => seen.push(visitOf(own.route)));
       });
 
       await openList("b");
@@ -888,7 +1174,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       publishVisits(router, (visit) => ({ inbox: visit === 1 ? inbox : null }));
       await router.start("/list?tags=a");
       mountStore((store) => {
-        createEffect(() => {
+        follow(() => {
           const visit = visitOf(store.route) as { inbox: typeof inbox | null };
 
           seen.push(visit.inbox?.unread);
@@ -913,9 +1199,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       publishVisits(router, () => session);
       await router.start("/list?tags=a");
       mountStore((store) => {
-        createEffect(() =>
-          seen.push((visitOf(store.route) as typeof session).user),
-        );
+        follow(() => seen.push((visitOf(store.route) as typeof session).user));
       });
 
       await openList("b");
@@ -923,6 +1207,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       expect(seen).toStrictEqual(["ann"]);
 
       setUser("bob");
+      flush();
 
       expect(seen).toStrictEqual(["ann", "bob"]);
     });
@@ -934,20 +1219,18 @@ describe.each<[name: string, useStore: () => RouteState]>([
       publishVisits(router, (visit) => (visit === 3 ? { unread: 7 } : inbox));
       await router.start("/list?tags=a");
       mountStore((store) => {
-        createEffect(() =>
-          seen.push((visitOf(store.route) as typeof inbox).unread),
-        );
+        follow(() => seen.push((visitOf(store.route) as typeof inbox).unread));
       });
 
       await openList("b");
-      setInbox("unread", 2);
+      put(setInbox, { unread: 2 });
       await openList("c");
 
       expect(seen).toStrictEqual([1, 2, 7]);
       expect(inbox.unread).toBe(2);
 
       await openList("d");
-      setInbox("unread", 3);
+      put(setInbox, { unread: 3 });
 
       expect(seen).toStrictEqual([1, 2, 7, 2, 3]);
     });
@@ -1080,9 +1363,9 @@ describe.each<[name: string, useStore: () => RouteState]>([
       expect(left).toStrictEqual({ id: 1, doc: { title: "b" } });
     });
 
-    it("is not written into when it is an instance under createMutable()", async () => {
-      const [first, second] = [1, 2].map((visit) =>
-        createMutable(Object.assign(new Draft(), { visit })),
+    it("is not written into when it is an instance in the application's store", async () => {
+      const [first, second] = [1, 2].map(
+        (visit) => createStore(Object.assign(new Draft(), { visit }))[0],
       );
 
       publishVisits(router, (visit) => (visit === 1 ? first : second));
@@ -1096,7 +1379,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       expect(first).toHaveProperty("visit", 1);
     });
 
-    it("is not written into when it comes under createMutable() after its page", async () => {
+    it("is not written into when it comes into the application's store after its page", async () => {
       const draft = Object.assign(new Draft(), { visit: 1 });
 
       publishVisits(router, (visit) => (visit === 1 ? draft : { visit }));
@@ -1105,10 +1388,13 @@ describe.each<[name: string, useStore: () => RouteState]>([
       const store = mountStore();
 
       await openList("b");
-      createMutable(draft);
+
+      const [own] = createStore(draft);
+
       await openList("c");
 
       expect(visitOf(store.previousRoute)).toStrictEqual({ visit: 2 });
+      expect(own).toHaveProperty("visit", 1);
       expect(draft).toHaveProperty("visit", 1);
     });
 
@@ -1131,63 +1417,6 @@ describe.each<[name: string, useStore: () => RouteState]>([
 
       expect(walked).not.toHaveBeenCalled();
       expect(visitOf(store.route)).toHaveProperty("[1].inbox.unread", 1);
-    });
-
-    it.each<[name: string, make: (visit: number) => object]>([
-      ["a Solid store", (visit) => storeOf(`visit ${visit}`)],
-      [
-        "an object with a getter",
-        (visit) => ({
-          get title() {
-            return `visit ${visit}`;
-          },
-        }),
-      ],
-      [
-        "a list with a field",
-        (visit) => Object.assign([visit], { title: `visit ${visit}` }),
-      ],
-    ])("tells its readers in their turn when it is %s", async (_kind, make) => {
-      const told: string[] = [];
-
-      publishVisits(router, (visit) => ({
-        first: visit,
-        page: make(visit),
-        last: visit,
-      }));
-      await router.start("/list?tags=a");
-
-      mountStore((store) => {
-        const tell = (name: string, read: () => unknown): void => {
-          createEffect(() => {
-            read();
-            told.push(name);
-          });
-        };
-        const visit = () =>
-          visitOf(store.route) as {
-            first: number;
-            page: { title: string };
-            last: number;
-          };
-
-        tell("previousRoute", () => store.previousRoute?.path);
-        tell("last", () => visit().last);
-        tell("page", () => visit().page.title);
-        tell("first", () => visit().first);
-        tell("path", () => store.route?.path);
-      });
-      told.length = 0;
-
-      await openList("b");
-
-      expect(told).toStrictEqual([
-        "path",
-        "first",
-        "page",
-        "last",
-        "previousRoute",
-      ]);
     });
 
     it.each<[name: string, published: (page: object, own: object) => object]>([
@@ -1222,17 +1451,19 @@ describe.each<[name: string, useStore: () => RouteState]>([
       },
     );
 
-    it("leaves the page before it to who reads outside a pending transition", async () => {
+    it("leaves the page before it on screen while the next one waits for its data", async () => {
       const titleOf = (state: State | undefined): string =>
         (visitOf(state) as { title: string }).title;
-      const [visit, setVisit] = createSignal(1);
       let finish: (text: string) => void = () => {};
       const loaded = new Promise<string>((resolve) => {
         finish = resolve;
       });
 
       const Data = (): JSX.Element => {
-        const [data] = createResource(visit, (at) => (at === 1 ? "" : loaded));
+        const route = useRoute();
+        const data = createMemo(() =>
+          route().route.path.endsWith("a") ? "" : loaded,
+        );
 
         return <p>{data()}</p>;
       };
@@ -1240,47 +1471,30 @@ describe.each<[name: string, useStore: () => RouteState]>([
       publishVisits(router, (at) => storeOf(`visit ${at}`));
       await router.start("/list?tags=a");
 
-      const store = mountStore();
+      let store = {} as RouteState;
+
+      const Page = (): JSX.Element => {
+        store = useStore();
+
+        return <Data />;
+      };
 
       render(() => (
-        <Suspense>
-          <Data />
-        </Suspense>
+        <RouterProvider router={router}>
+          <Page />
+        </RouterProvider>
       ));
 
-      const done = startTransition(() => {
-        setVisit(2);
-        void openList("b");
-      });
+      await openList("b");
 
-      await vi.waitFor(() => {
-        expect(router.getState()?.path).toBe("/list?tags=b");
-      });
-
+      expect(router.getState()?.path).toBe("/list?tags=b");
       // Nobody has read it before.
       expect(titleOf(store.route)).toBe("visit 1");
 
       finish("");
-      await done;
-
-      expect(titleOf(store.route)).toBe("visit 2");
-    });
-
-    it("stays live when it is an object that the application's store holds too", async () => {
-      const user = { name: "ann" };
-      const [session, setSession] = createStore({ user });
-
-      expect(session.user.name).toBe("ann");
-
-      publishVisits(router, () => ({ user }));
-      await router.start("/list?tags=a");
-
-      const store = mountStore();
-
-      await openList("b");
-      setSession("user", "name", "bob");
-
-      expect(visitOf(store.route)).toStrictEqual({ user: { name: "bob" } });
+      await vi.waitFor(() => {
+        expect(titleOf(store.route)).toBe("visit 2");
+      });
     });
 
     it("stays live for every component when it is a list of Solid stores", async () => {
@@ -1293,12 +1507,12 @@ describe.each<[name: string, useStore: () => RouteState]>([
       const unread = (): unknown[] =>
         stores.map(({ route }) => (visitOf(route) as [typeof inbox])[0].unread);
 
-      setInbox("unread", 2);
+      put(setInbox, { unread: 2 });
 
       expect(unread()).toStrictEqual([2, 2]);
 
       await openList("b");
-      setInbox("unread", 3);
+      put(setInbox, { unread: 3 });
 
       expect(unread()).toStrictEqual([3, 3]);
     });
@@ -1333,7 +1547,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
 
       expect(unread()).toStrictEqual([21, 1]);
 
-      setInbox("unread", 2);
+      put(setInbox, { unread: 2 });
 
       expect(unread()).toStrictEqual([21, 2]);
 
@@ -1366,10 +1580,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       ],
       [
         "a plain row beside a store",
-        (id: number, cart: object) => ({
-          ...(id === 2 && { id }),
-          cart: { ...cart },
-        }),
+        (id: number, cart: object) => ({ id, cart: { ...cart } }),
         [
           [1, 2, 3],
           [2, 1, 3],
@@ -1498,7 +1709,7 @@ describe.each<[name: string, useStore: () => RouteState]>([
       expect(lists.map((list) => JSON.stringify(list))).toStrictEqual(texts);
       expect(JSON.stringify(visitOf(store.route))).toBe(texts[1]);
 
-      setEditor("title", "written");
+      put(setEditor, { title: "written" });
 
       expect(JSON.stringify(visitOf(store.route))).toBe(
         texts[1].replace("editor", "written"),
@@ -1537,6 +1748,77 @@ describe.each<[name: string, useStore: () => RouteState]>([
           JSON.stringify([visitUnder(1), visitUnder(2)]),
           JSON.stringify([visitUnder(2), visitUnder(3)]),
         ]);
+      },
+    );
+
+    it.each<[name: string, waiting: (user: () => User) => { user: User }]>([
+      [
+        "a getter",
+        (user) => ({
+          get user() {
+            return user();
+          },
+        }),
+      ],
+      ["a derived store", (user) => createStore(() => ({ user: user() }))[0]],
+    ])(
+      "keeps nobody waiting when it is %s that waits, until it is read",
+      async (_, waiting) => {
+        let load: (user: User) => void = () => {};
+        const loading = new Promise<User>((resolve) => {
+          load = resolve;
+        });
+        const { published, dispose } = createRoot((disposeRoot) => {
+          const user = createMemo(() => loading);
+
+          return { published: waiting(user), dispose: disposeRoot };
+        });
+        const [open, setOpen] = createSignal(false);
+
+        publishVisits(router, () => published);
+        await router.start("/list?tags=a");
+
+        const Page = (): JSX.Element => {
+          const store = useStore();
+
+          return (
+            <p data-testid="page">
+              {JSON.stringify(store.route?.search.tags)}
+              <Show when={open()}>
+                <Loading fallback=" …">
+                  {" "}
+                  {(visitOf(store.route) as { user: User }).user.name}
+                </Loading>
+              </Show>
+            </p>
+          );
+        };
+
+        render(() => (
+          <RouterProvider router={router}>
+            <Page />
+          </RouterProvider>
+        ));
+
+        const shown = (): string | null =>
+          screen.getByTestId("page").textContent;
+
+        await openList("b");
+
+        expect(shown()).toBe('["b"]');
+
+        setOpen(true);
+        flush();
+
+        expect(shown()).toBe('["b"] …');
+
+        load({ name: "ann" });
+
+        await vi.waitFor(() => {
+          expect(shown()).toBe('["b"] ann');
+        });
+
+        dispose();
       },
     );
 

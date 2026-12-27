@@ -60,10 +60,12 @@ describe("S5 — deep component tree + context cascade (Solid)", () => {
     function NodeSubscriber(props: { index: number }) {
       const routeState = useRouteNode(chain[props.index]);
 
-      createEffect(() => {
-        routeState();
-        effectCounts[props.index]++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          effectCounts[props.index]++;
+        },
+      );
 
       return null;
     }
@@ -100,10 +102,12 @@ describe("S5 — deep component tree + context cascade (Solid)", () => {
     function LeafConsumer() {
       const routeState = useRoute();
 
-      createEffect(() => {
-        routeState();
-        leafEffects++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          leafEffects++;
+        },
+      );
 
       return null;
     }
@@ -154,9 +158,7 @@ describe("S5 — deep component tree + context cascade (Solid)", () => {
     function R2Consumer() {
       const routeState = useRouteNode("");
 
-      createEffect(() => {
-        const state = routeState();
-
+      createEffect(routeState, (state) => {
         r2RouteName = state.route?.name;
         r2EffectRuns++;
       });

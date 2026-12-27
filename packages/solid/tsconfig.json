@@ -2,8 +2,17 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsxImportSource": "@solidjs/web",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    // The `exports` of @solidjs/testing-library name no types. The files here,
+    // CommonJS by the package's `type`, take its `require` target, and that one
+    // has no declarations beside it.
+    // workaround: pkg:@solidjs/testing-library@1.0.0
+    "paths": {
+      "@solidjs/testing-library": [
+        "./node_modules/@solidjs/testing-library/dist/index.d.ts"
+      ]
+    },
     "types": ["vitest/globals", "node", "@testing-library/jest-dom"]
   },
   "include": ["src", "tests"],

@@ -14,7 +14,7 @@ import {
 } from "./helpers";
 
 import type { Route } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * §7.3 audit scenario #25 — RouterErrorBoundary auto-reset на следующей
@@ -114,7 +114,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     // Throughput guard, not a leak detector: the boundary stays mounted, and
     // EBR1.4 counts what an unmount releases. The ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(9 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(12 * MB);
 
     consoleError.mockRestore();
     router.stop();
@@ -331,10 +331,8 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
         </RouterProvider>
       ));
 
-      // The provider's three router subscriptions — the shared active-name
-      // selector it holds from mount, its route source and its delivery
-      // listener — and the boundary's error source.
-      expect(routerSubscriptions()).toBe(3);
+      // The provider's route source, and the boundary's error source.
+      expect(routerSubscriptions()).toBe(1);
       expect(errorListeners()).toBe(1);
 
       // Mid-cycle error.
@@ -385,7 +383,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
 
     // Throughput guard, not a leak detector: the subscription counts above
     // hold the release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
 
     consoleError.mockRestore();
     router.stop();

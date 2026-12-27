@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { UserSettings } from "./UserSettings";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const userData: Record<string, { name: string; role: string; email: string }> =
   {

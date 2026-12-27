@@ -34,7 +34,7 @@ test.describe("Reduced motion fallback", () => {
     const elapsed = Date.now() - t0;
 
     // Without reduced-motion the fade keyframe runs 300 ms; the no-animation
-    // path resolves on the next rAF (~16 ms) plus React commit overhead.
+    // path resolves on the next rAF (~16 ms) plus the time Solid takes to change the page.
     // 200 ms is well below the normal 300 ms, so this catches the regression
     // where the keyframe accidentally still runs.
     expect(elapsed).toBeLessThan(200);

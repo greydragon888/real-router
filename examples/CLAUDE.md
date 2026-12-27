@@ -60,8 +60,8 @@ examples/
       shared/Layout.tsx
       basic/
       ssr-examples/         ← (solid) thematic subgroup — four server-rendering approaches
-        ssr/                ← classical Express + Vite SSR (renderToString + generateHydrationScript)
-        ssr-streaming/      ← Solid renderToStream + <Suspense> + createResource + <ErrorBoundary> (true OOO Suspense + selective hydration)
+        ssr/                ← classical Express + Vite SSR (awaited renderToStream + generateHydrationScript)
+        ssr-streaming/      ← Solid renderToStream + <Loading> + async createMemo + <Errored> (true out-of-order placeholders)
         ssr-mixed/
         ssg/                ← static site generation (build-time renderToString per route + dual-mode mount)
       ...

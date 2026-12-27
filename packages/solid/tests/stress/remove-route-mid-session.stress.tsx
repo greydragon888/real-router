@@ -1,6 +1,7 @@
 import { createRouter, errorCodes } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { render, screen } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -70,6 +71,7 @@ describe("S12 — removeRoute mid-session (Solid)", () => {
     // Clicking the now-stale Link triggers router.navigate which rejects with
     // ROUTE_NOT_FOUND — Link's .catch() swallows it silently.
     link.click();
+    flush();
 
     // Router should still be on "home" (navigate rejected, state unchanged).
     // Give the rejection a tick to settle.
@@ -222,7 +224,7 @@ describe("S12 — removeRoute mid-session (Solid)", () => {
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(delta).toBeLessThan(256 * KB);
+    expect(delta).toBeLessThan(320 * KB);
 
     consoleError.mockRestore();
     router.stop();

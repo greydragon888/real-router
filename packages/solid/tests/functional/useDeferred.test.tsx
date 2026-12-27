@@ -7,7 +7,7 @@ import { useDeferred } from "@real-router/solid/ssr";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 function renderInRouter(router: Router, child: () => JSX.Element): void {
   render(() => <RouterProvider router={router}>{child()}</RouterProvider>);
@@ -97,8 +97,7 @@ describe("useDeferred", () => {
     // must return the same promise reference — a regression that
     // allocated a fresh forever-pending promise per call (e.g.
     // `?? new Promise<never>(() => {})`) would balloon memory under
-    // mass-mount and prevent `<Suspense>` from coalescing identical
-    // pending states.
+    // mass-mount.
     let firstRef: Promise<unknown> | undefined;
     let secondRef: Promise<unknown> | undefined;
 

@@ -158,10 +158,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/ui"
         update-types: ["version-update:semver-major"]
-      # babel 8: babel-preset-solid, @rollup/plugin-babel and the babel 7 plugins
-      # of the Solid build peer `@babel/core ^7`, and @babel/preset-typescript 8
-      # peers `^8` — a major of either fails the re-resolve. Majors move by hand
-      # once the Solid chain takes babel 8.
+      # babel 8: @rollup/plugin-babel, which takes the types out of the Solid
+      # build, peers `@babel/core ^7`, and @babel/preset-typescript 8 peers `^8`
+      # — a major of either fails the re-resolve. Majors move by hand once the
+      # plugin takes babel 8.
       # workaround: revisit:2027-06-14
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
@@ -173,23 +173,15 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "rollup"
         update-types: ["version-update:semver-major"]
-      # solid-js stays on 1.x until @real-router/solid is ported to Solid 2.
-      # The `patches` group judges a dependency by the update to its latest
-      # version, not by its latest patch: while that latest is a major, the
-      # group proposes no patch at all, and the update to the major alone fails
-      # the re-resolve on the 1.x peers of the Solid build (observed 2026-11-30,
-      # here and in /examples). Block the major only; patches and minors keep
-      # flowing.
-      - dependency-name: "solid-js"
-        update-types: ["version-update:semver-major"]
-      # Most releases of babel-preset-solid peer `solid-js` at their own
-      # version, and such a patch installs only once solid-js's has landed:
-      # tried in the same run, it fails and fails the run (2026-10-01). So its
-      # patch is not proposed, each release of it adds to its lag, and nothing
-      # bounds the lag until it is bumped by hand.
-      # workaround: revisit:2027-06-14
-      - dependency-name: "babel-preset-solid"
-        update-types: ["version-update:semver-patch"]
+      # Each release of @solidjs/web peers `solid-js` at its own version, and
+      # Dependabot moves the dependencies of a run one at a time, this one
+      # first: the update fails and fails the run, as those of another such
+      # pair did (2026-10-01). So it moves by hand, once solid-js has. A
+      # security update still comes.
+      - dependency-name: "@solidjs/web"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
       # @angular/* — EXACT cross-peer coupling (router@x requires core@x exactly),
       # so ANY single-package bump (patch/minor/major) breaks strictPeerDependencies
       # and can halt the whole npm job (same coupled-peer class as vite above).
@@ -281,14 +273,12 @@ updates:
       # re-resolve beside the previous one — the root block has the measurement.
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
-      # solid-js and @solidjs/meta stay on Solid 1, and the major of each is
-      # Solid 2's (@solidjs/meta 2 peers solid-js 2). While such a major is the
-      # latest version, the `patches` group proposes no patch for the package —
-      # the root block has the reason.
-      - dependency-name: "solid-js"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@solidjs/meta"
-        update-types: ["version-update:semver-major"]
+      # @solidjs/web moves by hand, once solid-js has — the root block has the
+      # reason.
+      - dependency-name: "@solidjs/web"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
       # @angular/* peers each other EXACTLY, so any single-package bump breaks
       # strictPeerDependencies; it moves only by a coordinated `pnpm update`
       # (examples/CLAUDE.md § Workspace).
@@ -344,12 +334,12 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-      # solid-js and @solidjs/router stay on Solid 1, as in the root and
-      # /examples blocks, and the major of each is Solid 2's (@solidjs/router 2
-      # peers solid-js 2). The `bench` group takes the update to the latest
-      # version, so while that latest is such a major the re-resolve fails and
-      # the package gets no patch at all (observed 2026-12-01). Block the major
-      # only; patches and minors keep flowing.
+      # solid-js and @solidjs/router stay on Solid 1 until every router of the
+      # Solid cohort has a release for Solid 2, and the major of each is Solid
+      # 2's (@solidjs/router 2 peers solid-js 2). The `bench` group takes the
+      # update to the latest version, so while that latest is such a major the
+      # re-resolve fails and the package gets no patch at all (observed
+      # 2026-12-01). Block the major only; patches and minors keep flowing.
       - dependency-name: "solid-js"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@solidjs/router"

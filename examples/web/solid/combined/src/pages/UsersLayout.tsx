@@ -8,7 +8,7 @@ import {
 import { For, Show } from "solid-js";
 
 import type { Params } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const routeLabels: Record<string, string> = {
   home: "Home",

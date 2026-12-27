@@ -1,5 +1,5 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { onCleanup, onMount } from "solid-js";
+import { onSettled } from "solid-js";
 
 import { useRouter } from "./useRouter";
 
@@ -47,11 +47,10 @@ export type RouteExitHandler = (
  *     short-circuits the handler — query-only navigations (sort, filter,
  *     pagination) skip the work. Opt out with `skipSameRoute: false`.
  *
- * Returns nothing. The subscription starts in `onMount` and ends in
- * `onCleanup`, so a page left before its `onMount` runs no handler (#3138).
- * Solid holds `onMount` back while the nearest `<Suspense>` above the
- * component shows its fallback; a resolved `<Suspense>` under one that still
- * waits does not hold it.
+ * Returns nothing. The subscription lives from `onSettled` to the cleanup of
+ * the component, so a page left before Solid has shown it runs no handler
+ * (#3138): one that waits for its data, or stands under a `<Loading>` with its
+ * fallback on the page.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -125,11 +124,7 @@ export function useRouteExit(
   // The same-route + reentrant-abort guards and the Promise passthrough live
   // in the shared listener (@real-router/sources, #1435); the handler is
   // captured at init (Solid composables run once).
-  onMount(() => {
-    const off = router.subscribeLeave(
-      guardLeaveListener(handler, { skipSameRoute }),
-    );
-
-    onCleanup(off);
-  });
+  onSettled(() =>
+    router.subscribeLeave(guardLeaveListener(handler, { skipSameRoute })),
+  );
 }

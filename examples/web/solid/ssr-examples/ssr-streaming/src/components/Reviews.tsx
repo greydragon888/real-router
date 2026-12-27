@@ -1,6 +1,7 @@
-import { createResource, For, Show } from "solid-js";
+import { markSafeError } from "@solidjs/web";
+import { createMemo, For, Show } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface Review {
   id: string;
@@ -23,16 +24,16 @@ const REVIEWS_BY_PRODUCT: Record<string, Review[]> = {
 
 const SERVER_REVIEWS_DELAY_MS = 600;
 
-// Suspense-boundary error containment for product id "4": both server and
-// client reject. Solid serializes the server-resolved resource value to the
-// client (unlike Vue's `<Suspense>` + `async setup()` which re-runs the
-// fetcher on hydration), so the rejection must originate on the server side
-// for the streamed HTML to ship the `<ErrorBoundary>` fallback. The error
-// is therefore observable in both no-JS HTML and the hydrated DOM —
-// symmetric with the streaming model.
+// Error containment for product id "4". Hydration takes the outcome of the server
+// from the page (unlike Vue's `<Suspense>` + `async setup()`, which re-runs the
+// fetcher), so the rejection of the server is what the streamed HTML and the
+// hydrated page show. In a production build Solid sends the browser a generic
+// error in place of the real one; `markSafeError` lets this message through.
 function fetchReviews(productId: string): Promise<Review[]> {
   if (productId === "4") {
-    return Promise.reject(new Error("Reviews service unavailable"));
+    return Promise.reject(
+      markSafeError(new Error("Reviews service unavailable")),
+    );
   }
 
   const reviews = REVIEWS_BY_PRODUCT[productId] ?? [];
@@ -49,7 +50,7 @@ function fetchReviews(productId: string): Promise<Review[]> {
 }
 
 export function Reviews(props: { productId: string }): JSX.Element {
-  const [reviews] = createResource(() => props.productId, fetchReviews);
+  const reviews = createMemo(() => fetchReviews(props.productId));
 
   return (
     <Show when={reviews()} keyed>

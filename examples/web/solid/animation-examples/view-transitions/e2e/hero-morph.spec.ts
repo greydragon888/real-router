@@ -20,7 +20,7 @@ test.describe("Hero morph", () => {
     // 1) sets html.vt-hero-morph + data-vt-hero-id="1"
     // 2) adds .vt-hero-active to the source thumb (old DOM, subscribeLeave)
     // 3) adds .vt-hero-active to the destination cover (new DOM,
-    //    router.subscribe via setTimeout after React commit)
+    //    router.subscribe via setTimeout, once Solid has changed the page)
     // CSS then gives each of those one shared name "hero" which the browser
     // uses to pair them for FLIP-morph. Verify the wiring by reading the
     // computed name on the cover after arrival.

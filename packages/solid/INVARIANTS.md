@@ -41,7 +41,7 @@ Invariants verified by property-based tests in `tests/property/`.
 
 ## buildRenderList (RouteView helper)
 
-`tests/property/routeView.properties.ts`
+`tests/property/routeView.properties.ts`. `buildRenderList` is the suite's own wrapper: it gives as a list what `pickWinner` + `materializeWinner` of `helpers.tsx` render.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
@@ -54,7 +54,7 @@ Invariants verified by property-based tests in `tests/property/`.
 
 ## buildActiveClassName (`shared/dom-utils/link-utils.ts`)
 
-`tests/property/linkUtils.properties.ts`. Mirrors the React adapter's invariant set so any regression in the shared symlink is caught on the Solid side too.
+`tests/property/linkUtils.properties.ts`. Mirrors the React adapter's invariant set. `<Link>` does not call it: its `class` is an array, which Solid joins.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
@@ -140,7 +140,7 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
 | 1 | **Initial value mirrors `getSnapshot()`** | The accessor's first read must match the source's current snapshot |
-| 2 | **Each emit propagates** — after N source emits, the accessor returns the last emitted value | Defines the bridge's primary purpose |
+| 2 | **Each emit propagates** — once Solid has flushed, the accessor returns the last emitted value | Defines the bridge's primary purpose |
 | 3 | **Default `===` equality — no spurious notify on same-reference re-emit** (verified via `createRenderEffect` run counter) — 3 same-reference emits produce `runs === 1` (baseline run only) | Solid `createSignal` default equality is strict `===` (not Object.is). A regression flipping to `{ equals: false }` would notify on every set and cascade spurious re-renders. The render-effect counter catches this — an accessor()-only check would not, because under `{equals: false}` accessor() still returns the same value |
 | 4 | **Cleanup unsubscribes** — once the owner disposes, source emits no longer change the accessor | `onCleanup` contract; required for Solid's fine-grained ownership model to release subscriptions |
 | 5 | **Error propagation from source** (2 tests) — `getSnapshot()` throw at init → bubbles to `createRoot`; `subscribe()` throw after `createSignal(getSnapshot())` → bubbles unchanged | Intentional: no defensive `try/catch`. A thrown source error is a contract violation, not recoverable; swallowing would hide bugs |
@@ -149,18 +149,16 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 
 ## createStoreFromSource
 
-`tests/property/createStoreFromSource.properties.ts`. Solid-specific store bridge: `RouterSource<T>` → `createStore` + `reconcile`.
+`tests/property/createStoreFromSource.properties.ts`. Solid-specific store bridge: `RouterSource<T>` → a derived store (`createProjection`).
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
 | 1 | **Initial state mirrors `getSnapshot()`** | The store is created from a copy of the snapshot; field values match at creation |
-| 2 | **Reconcile preserves identity for unchanged paths** — re-emitting a structurally-equal but freshly-allocated sub-object of plain data keeps the store's reference stable | Core granular-reactivity guarantee — readers of an unchanged path don't see a new reference and don't re-run. Without `reconcile`, every emit would invalidate every reader |
+| 2 | **Unchanged paths keep their identity** — re-emitting a structurally-equal but freshly-allocated sub-object of plain data keeps the store's reference stable | Core granular-reactivity guarantee — readers of an unchanged path don't see a new reference and don't re-run |
 | 3 | **Changes are visible per-property** — emitting a snapshot with a single field change propagates the new value at that path | Defines the bridge's primary purpose |
-| 4 | **Cleanup unsubscribes** — once the owner disposes, source emits do not mutate the store | `onCleanup` contract; required to release router subscriptions on component unmount |
-| 5 | **Null/non-object snapshot — behaviour-pin** (2 tests) — `getSnapshot: () => null` → empty store, no throw; `getSnapshot: () => 42` → empty store, no throw | `T extends object` defends at compile time; `as unknown as object` cast can sneak null/primitive. Solid `reconcile` is tolerant — silently no-ops on the empty store. Locks behaviour so a future defensive `if (typeof snapshot !== "object") throw` change surfaces as a test diff |
-| 6 | **Same-snapshot-ref emit** — re-emitting the snapshot the store already took keeps `store.route` reference-equal and throws nothing | A store mounted while its source is notifying is called with the snapshot it was built from, and the reference check skips that `reconcile`. `reconcile` keeps the references on its own, so the cells hold the outcome, not the skip |
-| 7 | **The store holds copies of plain data** — no emission writes into the plain data of a snapshot the source handed over, whatever is published beside it; after every emission the store shows the last snapshot; a write into that data after its emission does not reach the store, and a write into a Solid store in it shows at once | `reconcile` writes into the objects a store holds, and a snapshot carries the router's own: the arrays of a committed `search`, the objects plugins publish in `context` (#3170). What has no copy — a class instance, a Solid store, an object with a getter, a list with more than its rows, an object inside itself — goes in as it is, and is replaced whole, not written into. `reconcile` passes over the keys `constructor` and `prototype` |
-| 8 | **Array element identity preserved by reconcile** (2 tests) — structurally equal elements of plain data keep their proxy; changing one element keeps the other's | Granular reactivity for list consumers: writing the snapshot without `reconcile` replaces every element |
+| 4 | **Cleanup unsubscribes** — once the owner disposes, source emits do not change the store | `onCleanup` contract; required to release router subscriptions on component unmount |
+| 5 | **The store holds copies of plain data** — no emission writes into a snapshot the source handed over; after every emission the store shows the last snapshot; a write into that data after its emission does not reach the store, and a write into a Solid store in it shows at once | A snapshot carries what is not the store's: the arrays of a committed `search`, the objects plugins publish in `context` (#3170). And the router sends each state again as `previousRoute`: given the state itself, a derived store re-runs the readers of fields that did not change. What has no copy — a class instance, a Solid store, an object with a getter, a list with more than its rows, an object inside itself, and what is past the bounds on repeats and depth — goes in as it is, and is replaced whole, not written into |
+| 6 | **Rows keep their identity** — a row with an `id` keeps it wherever it moves, one without an `id` at its index, and two rows with one `id` each show their own data; a change of one row leaves the others | Granular reactivity for list consumers: a list whose rows are taken for new ones builds all of them again |
 
 ## shouldNavigate (`shared/dom-utils/link-utils.ts`)
 

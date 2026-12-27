@@ -1,6 +1,6 @@
 import { useRouteAnimation } from "../use-route-animation";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function About(): JSX.Element {
   // eslint-disable-next-line no-unassigned-vars -- assigned by Solid ref={ref} JSX binding
@@ -57,16 +57,12 @@ export function About(): JSX.Element {
 
       <h2>motion-animations/</h2>
       <p>
-        Router-coordinated via <code>solid-motionone</code> (Solid bindings
-        around Motion One — the framework-agnostic engine powering Framer
-        Motion). <code>&lt;Presence&gt;</code> with an <code>exitToken</code>{" "}
-        counter bumped inside <code>useRouteExit</code>; the Promise the router
-        awaits resolves on <code>onExitComplete</code>. Same URL-and-UI
-        lock-step semantics as the other three. Hero morph through{" "}
-        <code>Motion.div layout-id</code> and list reorder through{" "}
-        <code>Motion.li layout</code> are <strong>library-native</strong> —
-        declarative props rather than procedural code. Trade-off: ~6 KB extra in
-        bundle.
+        Router-coordinated via <code>animate()</code> from{" "}
+        <code>motion/mini</code>. One hook in <code>App</code> fades every page
+        out in <code>useRouteExit</code>, which the router waits for, and the
+        next one in from <code>useRouteEnter</code>. Same URL-and-UI lock-step
+        semantics as the other three. It animates the page and nothing inside
+        it: no hero morph, no list reorder. Trade-off: ~4 KB extra in bundle.
       </p>
 
       <h2>Decision tree</h2>
@@ -84,9 +80,8 @@ export function About(): JSX.Element {
           coordinated reorder? → <code>page-animations/</code> (this).
         </li>
         <li>
-          Cross-browser, hero morph + list FLIP via library primitives, willing
-          to add a Motion One dependency for declarative ergonomics? →{" "}
-          <code>motion-animations/</code>.
+          Cross-browser, one transition for every page, willing to add a small
+          library instead of CSS keyframes? → <code>motion-animations/</code>.
         </li>
       </ul>
 

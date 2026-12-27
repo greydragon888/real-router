@@ -1,6 +1,6 @@
-import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createSignal, onSettled } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface DashboardData {
   alerts: number;
@@ -10,16 +10,16 @@ interface DashboardData {
 export function AdminDashboard(): JSX.Element {
   const [data, setData] = createSignal<DashboardData | null>(null);
 
-  onMount(() => {
+  onSettled(() => {
     // Simulates a client-side fetch — server skipped the loader because of
     // `ssr: false`, so we fetch (or compute) the data here on hydration.
     const handle = setTimeout(() => {
       setData({ alerts: 3, tickets: 12 });
     }, 50);
 
-    onCleanup(() => {
+    return () => {
       clearTimeout(handle);
-    });
+    };
   });
 
   return (

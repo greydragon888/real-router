@@ -1,7 +1,7 @@
 import { Link, useRoute } from "@real-router/solid";
 import { For, createMemo } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const ITEMS = [
   { id: "alpha", label: "Alpha", category: "letter" },
@@ -33,13 +33,11 @@ export function QueryDemo(): JSX.Element {
     <div>
       <h1>Query-only navigation</h1>
       <p>
-        Switch a filter — the page-level Motion.div does not exit/enter because
-        filter changes are same-route (
-        <code>route.name === nextRoute.name</code>) and{" "}
+        Switch a filter — the page does not exit/enter because filter changes
+        are same-route (<code>route.name === nextRoute.name</code>) and{" "}
         <code>useRouteExit</code>'s default <code>skipSameRoute: true</code>{" "}
-        short-circuits before the exitToken bumps. The <code>{`<For>`}</code>{" "}
-        re-renders the visible items array in place. Motion One does not ship
-        list-layout primitives, so individual items do not glide between
+        passes over them. The <code>{`<For>`}</code> re-renders the visible
+        items array in place, and individual items do not glide between
         positions — for that effect in Solid, see <code>page-animations/</code>{" "}
         → <code>useListFlip</code>.
       </p>

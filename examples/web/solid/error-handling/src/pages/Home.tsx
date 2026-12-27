@@ -2,7 +2,7 @@ import { RouterError } from "@real-router/core";
 import { Link, RouterErrorBoundary, useNavigator } from "@real-router/solid";
 import { createSignal, Show } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Home(): JSX.Element {
   const navigator = useNavigator();

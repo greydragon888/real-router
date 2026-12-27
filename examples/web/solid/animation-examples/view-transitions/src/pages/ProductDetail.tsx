@@ -1,7 +1,7 @@
 import { Link, useRoute } from "@real-router/solid";
 import { Show } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Partial lets TS see `COVERS[id]` as possibly undefined for unknown ids,
 // so the `!product` fallback branch below is reachable under strict checks.

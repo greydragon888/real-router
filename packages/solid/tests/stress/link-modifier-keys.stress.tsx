@@ -1,5 +1,6 @@
 import { render, screen } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
+import { flush } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -89,6 +90,7 @@ describe("S9 — Link modifier-keys stress (Solid)", () => {
 
     // Plain click should still work.
     fireEvent.click(link, { button: 0 });
+    flush();
 
     // Navigation is fire-and-forget via catch(() => {}) inside Link —
     // poll until state updates.

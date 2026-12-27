@@ -6,7 +6,7 @@ import { RouterProvider, useRouteNode, Link } from "@real-router/solid";
 import { countLiveSubscriptions, createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Scenario S2 from audit section 7.2: a navigation fires concurrently with
 // component teardown. A teardown that races a navigation must still release
@@ -44,10 +44,9 @@ describe("T1 — navigate during teardown", () => {
       </RouterProvider>
     ));
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, which the Links' names also subscribe, its route source and its
-    // delivery listener — and one cached node source per name.
-    expect(live()).toBe(13);
+    // The provider's route source, the active-name selector that the Links
+    // read, and one cached node source per name.
+    expect(live()).toBe(12);
 
     const navPromise = router.navigate("route5");
 
@@ -93,10 +92,9 @@ describe("T1 — navigate during teardown", () => {
       released.push(live());
     }
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, which the Links' names also subscribe, its route source and its
-    // delivery listener — and the two consumers' node sources.
-    expect(mounted).toStrictEqual(Array.from({ length: 100 }, () => 5));
+    // The provider's route source, the active-name selector that the Links
+    // read, and the two consumers' node sources.
+    expect(mounted).toStrictEqual(Array.from({ length: 100 }, () => 4));
     expect(released).toStrictEqual(Array.from({ length: 100 }, () => 0));
 
     // Sanity: router still responds after the burst.

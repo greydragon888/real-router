@@ -8,7 +8,7 @@ export interface PageMeta {
 const DEFAULTS: PageMeta = {
   title: "Real-Router Solid SSR Example",
   description:
-    "Server-side rendering with Real-Router and Solid 1.x via Vite + Express.",
+    "Server-side rendering with Real-Router and Solid 2 via Vite + Express.",
 };
 
 export function getMetaForState(state: {
@@ -66,7 +66,7 @@ export function getMetaForState(state: {
     case "asyncPage": {
       return {
         title: "Async Page — Real-Router Solid SSR",
-        description: "Async-rendered page demonstrating renderToStringAsync.",
+        description: "Async-rendered page: the server awaits renderToStream.",
       };
     }
     case "form": {

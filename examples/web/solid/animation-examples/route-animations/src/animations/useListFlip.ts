@@ -183,8 +183,8 @@ function applyFlip(snapshot: FlipSnapshot): void {
  *
  *   1. On exit (same-route only), capture the bounding rect of every
  *      `[data-flip-key]` element AND clone it (clones are needed
- *      because Solid unmounts removed items synchronously before
- *      `subscribe` fires).
+ *      because Solid has taken the removed items off the page by the
+ *      time the new positions are measured).
  *   2. Pre-hide newly-mounted items with `opacity: 0` via a
  *      `MutationObserver` running during Solid's commit phase.
  *   3. After commit + `requestAnimationFrame`, measure new positions,

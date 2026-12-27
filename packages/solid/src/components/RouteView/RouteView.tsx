@@ -1,4 +1,4 @@
-import { children as resolveChildren, createMemo } from "solid-js";
+import { children as resolveChildren, createMemo, untrack } from "solid-js";
 
 import { useRouteNode } from "../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
@@ -12,10 +12,11 @@ import {
 import type { RouteViewMarker } from "./components";
 import type { RouteViewWinner } from "./helpers";
 import type { RouteViewProps } from "./types";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
-  const routeState = useRouteNode(props.nodeName);
+  const nodeName = untrack(() => props.nodeName);
+  const routeState = useRouteNode(nodeName);
 
   const resolved = resolveChildren(() => props.children);
 
@@ -44,9 +45,8 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
         return null;
       }
 
-      return pickWinner(elements(), state.route.name, props.nodeName);
+      return pickWinner(elements(), state.route.name, nodeName);
     },
-    null,
     { equals: winnersEqual },
   );
 

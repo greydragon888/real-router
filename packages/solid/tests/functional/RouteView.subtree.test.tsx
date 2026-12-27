@@ -16,7 +16,7 @@ import { RouteView, RouterProvider } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("RouteView — subtree preservation (#1094)", () => {
   let router: Router;

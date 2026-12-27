@@ -1,7 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { getTransitionSource } from "@real-router/sources";
 import { render } from "@solidjs/testing-library";
-import { renderToString } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
@@ -184,7 +183,7 @@ describe("RouterProvider — scrollSpy", () => {
   // solid render is synchronous and the IO callback → scroll-spy →
   // `router.navigate` path fires under `vi.runAllTimers()` (navigate is spied at
   // the call site, not awaited), so there is no reactivity to flush before
-  // asserting. Install runs in the adapter's onMount block (SSR-safe).
+  // asserting. Install runs once the provider is on the page.
   function renderSpy(
     // The full `ScrollSpyOptions` surface the wiring tests reach for. Fields
     // are spread through as written — a test that omits `rootMargin` /
@@ -922,28 +921,5 @@ describe("RouterProvider — scrollSpy", () => {
     expect(warnSpy).toHaveBeenCalled();
 
     plain.stop();
-  });
-
-  it("SSR renderToString never wires scroll-spy (onMount is client-only)", () => {
-    // Server-render the provider. `onMount` is the client-only wiring point for
-    // scroll-spy; Solid guarantees it never fires during `renderToString`, so
-    // createScrollSpy is never invoked server-side and no IntersectionObserver
-    // is instantiated — this is the scroll-spy contract the react original
-    // locks via `expect(ioInstances).toHaveLength(0)`.
-    //
-    // The react original also asserts `expect(view).toContain("server content")`.
-    // That DOM-string check is dropped here: under this package's DOM-codegen
-    // vitest env, `solid-js/web` `renderToString` returns `undefined` rather
-    // than an HTML string (no SSR generate — see the audit note in
-    // ClientOnly.test.tsx). The server-string path is covered end-to-end by
-    // `examples/web/solid/ssr-examples/ssr/`, which flips on the SSR codegen via
-    // `vite-plugin-solid({ ssr: true })`.
-    renderToString(() => (
-      <RouterProvider router={router} scrollSpy={{ selector: "[id]" }}>
-        <div>server content</div>
-      </RouterProvider>
-    ));
-
-    expect(ioInstances).toHaveLength(0);
   });
 });

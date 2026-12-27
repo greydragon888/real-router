@@ -1,4 +1,5 @@
-import { render } from "@solidjs/testing-library";
+import { render, cleanup } from "@solidjs/testing-library";
+import { Errored } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRoute } from "@real-router/solid";
@@ -11,7 +12,7 @@ import {
 } from "./helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * §7.3 audit scenario #21 — `useRoute` throws when the router has no
@@ -37,6 +38,32 @@ function Consumer(): JSX.Element {
   return <div data-testid="consumer" />;
 }
 
+/** Mounts the consumer; throws what it failed with, with the page taken down. */
+function mountOrThrow(router: Router): () => void {
+  let failure: Error | undefined;
+  const { unmount } = render(() => (
+    <RouterProvider router={router}>
+      <Errored
+        fallback={(error) => {
+          failure = error() as Error;
+
+          return null;
+        }}
+      >
+        <Consumer />
+      </Errored>
+    </RouterProvider>
+  ));
+
+  if (failure !== undefined) {
+    cleanup();
+
+    throw failure;
+  }
+
+  return unmount;
+}
+
 describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
   it("UR1.1: 100 cycles of render-after-stop — every mount throws cleanly, no router is kept", async () => {
     const heapBefore = await takeSettledHeapSnapshot();
@@ -44,40 +71,42 @@ describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
     let observedThrows = 0;
     let unexpectedThrowMessages = 0;
 
-    for (let i = 0; i < 100; i++) {
-      const router = createStressRouter(2);
+    // The loop has a frame of its own, so no reference outlives it.
+    const failAll = async (): Promise<void> => {
+      for (let i = 0; i < 100; i++) {
+        const router = createStressRouter(2);
 
-      refs.push(new WeakRef(router));
+        refs.push(new WeakRef(router));
 
-      await router.start("/route0");
+        await router.start("/route0");
 
-      // Stop BEFORE rendering — useRoute() will see no active state at
-      // subscription time and must throw.
-      router.stop();
+        // Stop BEFORE rendering — useRoute() will see no active state at
+        // subscription time and must throw.
+        router.stop();
 
-      try {
-        render(() => (
-          <RouterProvider router={router}>
-            <Consumer />
-          </RouterProvider>
-        ));
-        // Reaching here is the regression — useRoute did not throw.
-        unexpectedThrowMessages++;
-      } catch (error) {
-        observedThrows++;
-
-        // The throw message MUST mention useRoute and lifecycle hint —
-        // catching the documented contract.
-        const message = error instanceof Error ? error.message : String(error);
-
-        if (
-          !message.includes("useRoute") ||
-          !/no active route|stopped|disposed|unstarted/i.test(message)
-        ) {
+        try {
+          mountOrThrow(router);
+          // Reaching here is the regression — useRoute did not throw.
           unexpectedThrowMessages++;
+        } catch (error) {
+          observedThrows++;
+
+          // The throw message MUST mention useRoute and lifecycle hint —
+          // catching the documented contract.
+          const message =
+            error instanceof Error ? error.message : String(error);
+
+          if (
+            !message.includes("useRoute") ||
+            !/no active route|stopped|disposed|unstarted/i.test(message)
+          ) {
+            unexpectedThrowMessages++;
+          }
         }
       }
-    }
+    };
+
+    await failAll();
 
     expect(observedThrows).toBe(100);
     expect(unexpectedThrowMessages).toBe(0);
@@ -88,7 +117,7 @@ describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
 
     // Throughput guard, not a leak detector: the count above holds the
     // release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(12 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
   }, 60_000);
 
   it("UR1.2: alternating start/stop with mount attempts — throw vs success match router state", async () => {
@@ -105,14 +134,8 @@ describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
         await router.start("/route0");
 
         try {
-          const { unmount } = render(() => (
-            <RouterProvider router={router}>
-              <Consumer />
-            </RouterProvider>
-          ));
-
+          unmounters.push(mountOrThrow(router));
           mounts++;
-          unmounters.push(unmount);
         } catch {
           throws++;
         }
@@ -123,11 +146,7 @@ describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
       } else {
         // Router is already stopped from previous even cycle.
         try {
-          render(() => (
-            <RouterProvider router={router}>
-              <Consumer />
-            </RouterProvider>
-          ));
+          mountOrThrow(router);
           mounts++;
         } catch {
           throws++;

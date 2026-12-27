@@ -207,7 +207,7 @@ under the same rule. That is the price of the rows above, not a blanket pass.
 | Context count             | 3                                       | 3                               | 2                           | 3                                |
 | `keepAlive` / Activity    | React 19.2+ only                        | Vue native `<KeepAlive>`        | Not available               | Not available                    |
 | Entry points              | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` | Main + `/ssr` | Main + `/ssr` |
-| Build tool                | tsdown                                  | tsdown                          | rollup + babel-preset-solid | svelte-package                   |
+| Build tool                | tsdown                                  | tsdown                          | rollup + `@solidjs/compiler` | svelte-package                   |
 | Components                | JSX (.tsx)                              | `defineComponent` + `h()` (.ts) | JSX (.tsx)                  | `.svelte` SFC                    |
 | Composable files          | .tsx                                    | .ts                             | .tsx                        | `.svelte.ts`                     |
 | RouteView child detection | Element type markers                    | `vnode.type === Match`          | Symbol `$$type` markers     | Named snippets (rest `$props()`) |
@@ -313,7 +313,8 @@ stack, where navigation is allowed):
 </script>
 ```
 
-The same ban applies to `useRouteEnter` handlers.
+A `useRouteEnter` handler runs in an effect, after the router has announced the
+navigation: `router.navigate()` works there.
 
 ### getContext Must Be Called During Component Init
 

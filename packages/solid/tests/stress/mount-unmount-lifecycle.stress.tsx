@@ -1,6 +1,6 @@
 import { getTransitionSource } from "@real-router/sources";
 import { cleanup, render } from "@solidjs/testing-library";
-import { createSignal, createEffect } from "solid-js";
+import { flush, createSignal, createEffect } from "solid-js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import {
@@ -19,7 +19,7 @@ import {
 } from "./helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("R3 — mount/unmount subscription lifecycle", () => {
   let router: Router;
@@ -86,7 +86,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(0.5 * MB);
   });
 
   it("3.3: 50 components mount -> navigate × 10 -> unmount -> remount -> navigate × 10 — each unmount releases every subscription", async () => {
@@ -103,10 +103,8 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const { unmount } = mount();
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and one cached node
-    // source per name.
-    expect(live()).toBe(53);
+    // The provider's route source and one cached node source per name.
+    expect(live()).toBe(51);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i + 1}`);
@@ -118,7 +116,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const { unmount: unmount2 } = mount();
 
-    expect(live()).toBe(53);
+    expect(live()).toBe(51);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i % 10}`);
@@ -145,18 +143,19 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
       </RouterProvider>
     ));
 
-    // The provider's three stay; each shown name adds its node source.
-    expect(live()).toBe(23);
+    // The provider's route source stays; each shown name adds its node source.
+    expect(live()).toBe(21);
 
     const counts: number[] = [];
 
     for (let i = 0; i < 100; i++) {
       setShow((s) => !s);
+      flush();
       counts.push(live());
     }
 
     expect(counts).toStrictEqual(
-      Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 3 : 23)),
+      Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 1 : 21)),
     );
   });
 
@@ -166,9 +165,12 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     function RootConsumer() {
       const routeState = useRouteNode("");
 
-      createEffect(() => {
-        lastSeenRoute = routeState().route?.name;
-      });
+      createEffect(
+        () => routeState().route?.name,
+        (value) => {
+          lastSeenRoute = value;
+        },
+      );
 
       return <div>{routeState().route?.name ?? "none"}</div>;
     }
@@ -208,11 +210,10 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
         </RouterProvider>
       ));
 
-      // The provider's three: the shared active-name selector it holds from
-      // mount, which the default-options Link's name also subscribes through
-      // the provider's routeSelector, its route source and its delivery
-      // listener. The Link subscribes nothing of its own.
-      expect(live()).toBe(3);
+      // The provider's route source, and the shared active-name selector that
+      // the default-options Link reads through the provider's routeSelector.
+      // The Link subscribes nothing of its own.
+      expect(live()).toBe(2);
 
       cleanup();
     }

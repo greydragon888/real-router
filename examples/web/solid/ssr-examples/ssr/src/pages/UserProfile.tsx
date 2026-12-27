@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 import { UserPosts } from "./UserPosts";
 
 import type { UserProfileData } from "../router/loaders";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function UserProfile(): JSX.Element {
   const routeState = useRoute();

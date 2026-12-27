@@ -175,7 +175,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | Context count             | 3                                         | 2                             | 3                                                                                                              |
 | `keepAlive` / Activity    | React 19.2+ only                          | Not available                 | Vue native `<KeepAlive>`                                                                                       |
 | Entry points              | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` | Main + `/ssr` |
-| Build tool                | tsdown                                    | rollup + babel-preset-solid   | tsdown                                                                                                         |
+| Build tool                | tsdown                                    | rollup + `@solidjs/compiler`  | tsdown                                                                                                         |
 | Components                | JSX (.tsx)                                | JSX (.tsx)                    | `defineComponent` + `h()` (.ts)                                                                                |
 | RouteView child detection | Element type checking                     | Symbol-based `$$type` markers | `vnode.type === Match`                                                                                         |
 

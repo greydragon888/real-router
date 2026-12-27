@@ -188,7 +188,7 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(html).toContain('data-related-id="k2"');
   });
 
-  test("Scenario 9: Suspense error containment — rejected reviews promise renders boundary fallback, rest of page unaffected", async ({
+  test("Scenario 9: <Errored> containment — rejected reviews promise renders boundary fallback, rest of page unaffected", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -238,14 +238,14 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(html).toContain("404");
   });
 
-  test("Scenario 11: chunked transfer + per-Suspense timing", async ({
+  test("Scenario 11: chunked transfer + per-boundary timing", async ({
     request,
   }) => {
     // Solid's renderToStream uses chunked HTTP transfer (Transfer-Encoding:
     // chunked). Wall-clock body delivery >= max(reviews=600ms,
     // related=1200ms) — the response cannot complete sooner than the slowest
-    // deferred section because onCompleteAll closes the writer only after
-    // every Suspense boundary resolves.
+    // deferred section because the stream closes only after every <Loading>
+    // boundary resolves.
     const start = Date.now();
     const response = await request.get("/products/1");
     const html = await response.text();
@@ -265,7 +265,7 @@ test.describe("Streaming SSR Example (Solid)", () => {
   test("Scenario 12 (Solid OOO): streamed HTML contains <template id=\"...\"> chunks for deferred sections", async ({
     request,
   }) => {
-    // Solid's renderToStream emits each Suspense boundary as
+    // Solid's renderToStream emits each <Loading> boundary as
     //   1) inline fallback marker on first paint
     //   2) <template id="..."> with the resolved subtree, plus an inline
     //      $df(...) script that splices the template into the placeholder.
@@ -447,7 +447,7 @@ test.describe("Streaming SSR Example (Solid)", () => {
     // Find the FIRST chunk that contains the fallback marker — this is
     // the shell. Resolved review markup MUST appear in a LATER chunk
     // (proves selective hydration: server emits resolved sections
-    // separately, not all-at-once after the slowest Suspense resolves).
+    // separately, not all-at-once after the slowest section resolves).
     const fallbackChunkIndex = chunkBodies.findIndex((body) =>
       body.includes('data-testid="reviews-fallback"'),
     );
@@ -467,34 +467,10 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(afterFallback).toContain("data-review-id=");
   });
 
-  // FIXME(vite-plugin-solid 2.11.x): when ProductActions sits as a sibling
-  // to streaming `<Suspense>` boundaries (Reviews, RelatedItems), the
-  // hydration-key counter drifts and ProductActions' event handlers /
-  // `onMount` / `use:trackView` directive silently fail to attach. Verified
-  // independent of `defer()` API or any extra wrapper component — happens
-  // with bare `<Suspense>` + `createResource`. Same root cause as the
-  // `RouteView.NotFound` workaround in App.tsx and the `<SuspenseList>` note
-  // in ProductDetail.tsx. Track upstream and re-enable when the plugin's
-  // hydration-key generator stabilises.
-  //
-  // PR #643 workaround attempts (all failed identically):
-  //   1. Wrap `<ProductActions />` in its own `<Suspense>` (isolated
-  //      hydration island)
-  //   2. Move `<ProductActions />` AFTER the streaming siblings (so its
-  //      keys allocate post-stream)
-  //   3. Inline `CrashOnDemand` into `ProductActions` (kill the reactive
-  //      prop boundary, read `crashed()` directly)
-  // All three reproduce the same symptom: `PAGEERROR: e is not a function`
-  // fires on initial page load, click handler attaches (Playwright finds
-  // and clicks the button), but `setCrashed(true)` never propagates to
-  // the message accessor — the effect graph for the ProductActions
-  // subtree never properly hydrates. The bug is deeper than DOM layout
-  // or prop scope; only an upstream fix or removing the streaming
-  // siblings (which defeats the example) can unblock these scenarios.
-  test.fixme("Scenario 19: <ErrorBoundary> reset — clicking 'Try again' restores the original tree without remount", async ({
+  test("Scenario 19: <Errored> reset — clicking 'Try again' restores the original tree without remount", async ({
     page,
   }) => {
-    // Solid's <ErrorBoundary fallback={(err, reset) => ...}> exposes a
+    // Solid's <Errored fallback={(err, reset) => ...}> exposes a
     // `reset` callback that re-attempts the failed branch. Combined
     // with our local `crashed` signal, click-to-recover works:
     //   1. Click trigger → child throws → fallback renders
@@ -502,8 +478,8 @@ test.describe("Streaming SSR Example (Solid)", () => {
     //      tree is back, no full unmount
     await page.goto("/products/1");
 
-    // Streaming pipeline: ProductActions is the last sibling. Wait for
-    // the trigger button to be hydrated before clicking.
+    // The entry runs at the end of the document, and `goto` waits for the
+    // `load` event after it: the button is hydrated by now.
     await expect(page.getByTestId("trigger-client-error")).toBeVisible({
       timeout: 7000,
     });
@@ -537,8 +513,7 @@ test.describe("Streaming SSR Example (Solid)", () => {
     // renderToStream. server/index.ts has an explicit `app.head()`
     // handler that returns 200 + headers + empty body without invoking
     // the entry-server.tsx render path. Verify timing < 200 ms (the
-    // GET path takes ≥1500 ms because of Suspense awaits with the
-    // nested breakdown).
+    // GET path takes over a second: it waits for the slowest section).
     const startedAt = Date.now();
     const response = await request.fetch("/products/1", { method: "HEAD" });
     const elapsed = Date.now() - startedAt;
@@ -552,37 +527,29 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(body.length).toBe(0);
   });
 
-  // FIXME(vite-plugin-solid 2.11.x): same hydration-key drift as Scenario 19
-  // — ProductActions' `onMount` callback never fires post-hydration. SSR
-  // HTML scrub guarantee (server side) is preserved by Scenario 24. See
-  // Scenario 19's FIXME for the PR #643 workaround attempts that did not
-  // help (same root cause).
-  test.fixme("Scenario 20: onMount + isServer — populates window.__MOUNT_LOG__ on hydration; SSR HTML never references it", async ({
+  test("Scenario 20: onSettled — populates window.__MOUNT_LOG__ on hydration; SSR HTML never references it", async ({
     page,
     request,
   }) => {
-    // The action's body uses `window.__MOUNT_LOG__`. Solid's `onMount`
-    // hook + `isServer` constant guarantee the body never runs on the
-    // server. Verify both:
+    // The callback writes `window.__MOUNT_LOG__`, and a server never runs
+    // `onSettled`. Verify both:
     //   1. After hydration, window.__MOUNT_LOG__ is populated.
     //   2. The raw SSR HTML response contains zero references to
-    //      __MOUNT_LOG__ — the side-effect statement is dead code on
-    //      the server.
+    //      __MOUNT_LOG__.
     const response = await request.get("/products/1");
     const html = await response.text();
 
     expect(html).not.toContain("__MOUNT_LOG__");
 
-    // SuspenseList delays the streaming pipeline up to ~1.2 s. Wait
-    // for the action element specifically — populated as soon as its
-    // onMount hook fires post-hydration of the actions chunk.
+    // Wait for the action element specifically — the log is there as soon as
+    // its onSettled callback runs after hydration.
     await page.goto("/products/1");
     await expect(page.getByTestId("product-actions")).toBeVisible({
       timeout: 7000,
     });
 
-    // Poll for the log populated by onMount; allow up to 5 s after the
-    // actions chunk is visible to absorb any post-hydration scheduling.
+    // Poll for the log; allow up to 5 s after the actions are visible to
+    // absorb any post-hydration scheduling.
     const log = await page.waitForFunction(
       () =>
         (window as Window & { __MOUNT_LOG__?: { source: string }[] })
@@ -599,20 +566,14 @@ test.describe("Streaming SSR Example (Solid)", () => {
     );
   });
 
-  // FIXME(vite-plugin-solid 2.11.x): same hydration-key drift as Scenarios
-  // 19/20 — `use:trackView` directive on the `<article>` never executes
-  // because the runtime fails to claim its DOM node during selective
-  // hydration. SSR HTML scrub guarantee (server side) is preserved by
-  // Scenario 24. See Scenario 19's FIXME for the PR #643 workaround
-  // attempts that did not help (same root cause).
-  test.fixme("Scenario 23: use:trackView directive — IntersectionObserver fires on hydration, populates window.__VIEW_LOG__", async ({
+  test("Scenario 23: trackView directive — IntersectionObserver fires on hydration, populates window.__VIEW_LOG__", async ({
     page,
   }) => {
-    // `<article use:trackView={{ productId }}>` registers an
+    // `<article ref={trackView(() => ({ productId }))}>` registers an
     // IntersectionObserver on hydration. The article is in the
     // viewport on page load → observer fires → log entry pushed.
-    // Same pattern as Svelte's `use:` action — Solid action body never
-    // runs on the server (verified by Scenario 24).
+    // Same pattern as Svelte's `use:` action — a server never calls the ref
+    // (verified by Scenario 24).
     await page.goto("/products/2");
 
     const log = await page.waitForFunction(
@@ -629,13 +590,13 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(logValue[0]?.productId).toBe("2");
   });
 
-  test("Scenario 24: use:trackView is SSR-safe — server HTML never references window or __VIEW_LOG__", async ({
+  test("Scenario 24: trackView is SSR-safe — server HTML never references window or __VIEW_LOG__", async ({
     request,
   }) => {
-    // Solid SSR runtime skips action invocations entirely. Verify by
-    // inspecting the wire response: no marker that the action ran, no
-    // inline reference to its globals. (Same SSR-safety guarantee as
-    // Svelte's `use:` actions.)
+    // A server never calls the function that takes the element. Verify by
+    // inspecting the wire response: no marker that it ran, no inline
+    // reference to its globals. (Same SSR-safety guarantee as Svelte's
+    // `use:` actions.)
     const response = await request.get("/products/1");
     const html = await response.text();
 

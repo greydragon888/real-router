@@ -3,7 +3,7 @@ import { RouteView } from "@real-router/solid";
 import { AdminSettings } from "./AdminSettings";
 import { AdminUsers } from "./AdminUsers";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Admin(): JSX.Element {
   return (

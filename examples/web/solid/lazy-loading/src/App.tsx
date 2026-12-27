@@ -5,7 +5,7 @@ import { Layout } from "../../shared/Layout";
 import { Home } from "./pages/Home";
 import { Spinner } from "./Spinner";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Analytics = lazy(() => import("./pages/Analytics"));

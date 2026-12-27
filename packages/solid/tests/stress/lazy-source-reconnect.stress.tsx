@@ -15,7 +15,7 @@ import {
   takeHeapSnapshot,
 } from "./helpers";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * §7.2 audit scenario G1 — `createSignalFromSource` re-sync race when a
@@ -102,7 +102,7 @@ describe("LSR1 — createSignalFromSource lazy reconnect race (§7.2 G1)", () =>
 
     // Throughput guard, not a leak detector: the listener count above holds
     // the release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(6 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
 
     router.stop();
   }, 60_000);

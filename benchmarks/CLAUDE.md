@@ -52,10 +52,10 @@ The cross-router benchmark's three are in [its CLAUDE.md](../cross-router-bench/
 ⚠ **A framework whose JSX runtime is not React's needs its own config, not an
 exclusion.** `apps/preact.tsx` and `apps/solid.tsx` are carved out of the main
 `include` because one `jsx` setting cannot serve six frameworks: folded back in,
-they raise 31 errors, all from `packages/preact` and `packages/solid` and none
+they raise errors, all from `packages/preact` and `packages/solid` and none
 from an app's own code. The carve-outs mirror what each adapter package already
 declares — preact `jsx: react-jsx` + `jsxImportSource: preact`, solid
-`jsx: preserve` + `jsxImportSource: solid-js` (#2167).
+`jsx: preserve` + `jsxImportSource: @solidjs/web` (#2167).
 
 `benchmarks/tsconfig.node.json` is not in the list either: it holds the repo's
 ROOT `*.mts` and `tsdown.base.ts`, no benchmarks file at all. It is what

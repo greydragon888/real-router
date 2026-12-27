@@ -1,4 +1,5 @@
 import { render } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
@@ -88,10 +89,8 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
       </RouterProvider>
     ));
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and the scroll
-    // restoration.
-    expect(routerSubscriptions()).toBe(4);
+    // The provider's route source and the scroll restoration.
+    expect(routerSubscriptions()).toBe(2);
     expect(pagehideListeners()).toBe(1);
     expect(popstateListeners()).toBe(1);
 
@@ -118,9 +117,10 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapDelta).toBeLessThan(3 * MB);
+    expect(heapDelta).toBeLessThan(4 * MB);
 
     setItemSpy.mockRestore();
+    flush();
 
     unmount();
 

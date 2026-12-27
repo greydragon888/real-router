@@ -1,8 +1,6 @@
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-// @ts-expect-error - link is used in JSX directives
-// eslint-disable-next-line @typescript-eslint/no-unused-vars, sonarjs/unused-import
 import { RouterProvider, link } from "@real-router/solid";
 
 import {
@@ -26,11 +24,14 @@ describe("link-directive stress tests", () => {
     router.stop();
   });
 
-  it("6.1: 100 use:link elements mount — all receive a11y attributes", () => {
+  it("6.1: 100 link() elements mount — all receive a11y attributes", () => {
     render(() => (
       <RouterProvider router={router}>
         {Array.from({ length: 100 }, (_, i) => (
-          <div use:link={{ routeName: `route${i}` }} data-testid={`dlink-${i}`}>
+          <div
+            ref={link({ routeName: `route${i}` })}
+            data-testid={`dlink-${i}`}
+          >
             Link {i}
           </div>
         ))}
@@ -48,13 +49,13 @@ describe("link-directive stress tests", () => {
   // A detached element takes its click listeners with it, so the heap does not see
   // one that the directive forgot: a click after an unmount does, in
   // `link-directive.test.tsx`.
-  it("6.2: mount/unmount 100 use:link elements × 50 cycles — bounded heap", () => {
+  it("6.2: mount/unmount 100 link() elements × 50 cycles — bounded heap", () => {
     const cycle = (): void => {
       render(() => (
         <RouterProvider router={router}>
           {Array.from({ length: 100 }, (_, i) => (
             <div
-              use:link={{ routeName: `route${i}` }}
+              ref={link({ routeName: `route${i}`, activeClassName: "active" })}
               data-testid={`dlink-${i}`}
             >
               Link {i}
@@ -87,15 +88,15 @@ describe("link-directive stress tests", () => {
     expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
   });
 
-  it("6.3: 100 use:link with activeClassName — correct active class after navigation", async () => {
+  it("6.3: 100 link() with activeClassName — correct active class after navigation", async () => {
     render(() => (
       <RouterProvider router={router}>
         {Array.from({ length: 100 }, (_, i) => (
           <div
-            use:link={{
+            ref={link({
               routeName: `route${i}`,
               activeClassName: "active",
-            }}
+            })}
             data-testid={`dlink-${i}`}
           >
             Link {i}
@@ -119,12 +120,12 @@ describe("link-directive stress tests", () => {
 
   // A link with an `onClick` waits for its turn in listeners on what is around it,
   // `document` among them.
-  it("6.4: a click on each of 100 use:link elements — none stays after an unmount", async () => {
+  it("6.4: a click on each of 100 link() elements — none stays after an unmount", async () => {
     render(() => (
       <RouterProvider router={router}>
         {Array.from({ length: 100 }, (_, i) => (
           <div
-            use:link={{ routeName: "route0" }}
+            ref={link({ routeName: "route0" })}
             onClick={() => {}}
             data-testid={`dlink-${i}`}
           />

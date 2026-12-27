@@ -1,5 +1,5 @@
 import { render, screen } from "@solidjs/testing-library";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, flush } from "solid-js";
 import { describe, afterEach, it, expect } from "vitest";
 
 import {
@@ -54,6 +54,7 @@ describe("reactive lifecycle (#778)", () => {
     // Hide → Reader's owner disposes → the node's source loses its last
     // listener and disconnects from the router.
     setShow(false);
+    flush();
 
     expect(screen.getByTestId("off")).not.toBeNull();
     expect(screen.queryByTestId("reader")).toBeNull();
@@ -64,6 +65,7 @@ describe("reactive lifecycle (#778)", () => {
     // Show → a fresh Reader reads and re-subscribes → the source answers from
     // the router → the reader shows the current route, not the stale one.
     setShow(true);
+    flush();
 
     expect(screen.getByTestId("reader").textContent).toBe("users.view");
   });
@@ -99,6 +101,7 @@ describe("reactive lifecycle (#778)", () => {
 
     // Mount the boundary now (e.g. a lazily-loaded app shell).
     setShow(true);
+    flush();
 
     expect(screen.getByTestId("fb")).not.toBeNull();
     expect(screen.getByTestId("fb").textContent).toBe("ROUTE_NOT_FOUND");

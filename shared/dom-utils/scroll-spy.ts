@@ -20,6 +20,8 @@ import type { NavigationOptions, Router } from "@real-router/core";
  *    click + smooth `scrollIntoView`). Cleared on `scrollend` or after a
  *    500ms safety timeout. Spy's own emits are excluded via the synchronous
  *    `selfEmitting` flag — required so the spy doesn't rate-limit itself.
+ * 3. `commitsAhead` — the page on screen is not the one the router shows yet.
+ *    Only a view layer that gives `onShown` has such a time.
  *
  * **Self-healing** (RFC §7.3): if the initial URL contains a hash without a
  * matching `id` (e.g. `/page#nonexistent`), the first IO event emitted right
@@ -560,9 +562,20 @@ const createObserverPair = (
 // Main: compositional wiring
 // =============================================================================
 
+/** For a view layer that shows the page of a commit before the spy can look. */
+const lookNow = (look: () => void): void => {
+  look();
+};
+
+/**
+ * `onShown` calls back once the page of the commit is on screen, for a view
+ * layer that can keep the page before it there for longer. The spy is silent
+ * until then: the anchors it sees are not those of the router's state.
+ */
 export function createScrollSpy(
   router: Router,
   options: ScrollSpyOptions,
+  onShown?: (look: () => void) => void,
 ): ScrollSpy {
   // Feature-detect IntersectionObserver — no polyfill ships (RFC §4). A
   // server has none either, so this is the SSR guard too (RFC §7.5).
@@ -584,6 +597,8 @@ export function createScrollSpy(
   let destroyed = false;
   let silenced = false;
   let selfEmitting = false;
+  // The commits whose page `onShown` has not reported yet.
+  let commitsAhead = 0;
 
   const isStopped = (): boolean => silenced || destroyed;
 
@@ -639,7 +654,7 @@ export function createScrollSpy(
     // consumes it. Clearing under a gate would re-introduce the overwrite
     // bug for any anchor whose intersection state did not change during
     // the gate window.
-    if (transitionSource.getSnapshot().isTransitioning) {
+    if (transitionSource.getSnapshot().isTransitioning || commitsAhead > 0) {
       return;
     }
 
@@ -736,17 +751,26 @@ export function createScrollSpy(
       return;
     }
 
-    // #1216: a route-tied scroll container may have unmounted since the last
-    // navigation. The container-scoped MutationObserver can't observe its own
-    // removal (a mutation of its parent), so re-resolve + re-observe here —
-    // navigation is exactly when such containers mount / die.
-    if (observers.isContainerDetached()) {
-      observers.reconcile();
-    }
+    commitsAhead += 1;
+    (onShown ?? lookNow)(() => {
+      commitsAhead -= 1;
 
-    if (getUrlContext(route)?.hashChanged) {
-      cooldown.start();
-    }
+      if (destroyed) {
+        return;
+      }
+
+      // #1216: a route-tied scroll container may have unmounted since the last
+      // navigation. The container-scoped MutationObserver can't observe its own
+      // removal (a mutation of its parent), so re-resolve + re-observe here —
+      // navigation is exactly when such containers mount / die.
+      if (observers.isContainerDetached()) {
+        observers.reconcile();
+      }
+
+      if (getUrlContext(route)?.hashChanged) {
+        cooldown.start();
+      }
+    });
   });
 
   return {

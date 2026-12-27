@@ -1,5 +1,7 @@
+import { untrack } from "solid-js";
+
 import type { MatchProps, NotFoundProps, SelfProps } from "./types";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Local (non-global) Symbols — Symbol.for() would expose markers to spoofing
 // via the global Symbol registry. See Gotchas section "RouteView Marker Objects".
@@ -57,23 +59,29 @@ function createMarker<M extends RouteViewMarker>(
     },
   };
 
-  return result as unknown as JSX.Element;
+  return result;
 }
 
 export function Match(props: MatchProps): JSX.Element {
-  return createMarker<MatchMarker>(MATCH_MARKER, () => props.children, {
-    segment: props.segment,
-    exact: props.exact ?? false,
-    fallback: props.fallback,
-  });
+  return createMarker<MatchMarker>(
+    MATCH_MARKER,
+    () => props.children,
+    untrack(() => ({
+      segment: props.segment,
+      exact: props.exact ?? false,
+      fallback: props.fallback,
+    })),
+  );
 }
 
 Match.displayName = "RouteView.Match";
 
 export function Self(props: SelfProps): JSX.Element {
-  return createMarker<SelfMarker>(SELF_MARKER, () => props.children, {
-    fallback: props.fallback,
-  });
+  return createMarker<SelfMarker>(
+    SELF_MARKER,
+    () => props.children,
+    untrack(() => ({ fallback: props.fallback })),
+  );
 }
 
 Self.displayName = "RouteView.Self";

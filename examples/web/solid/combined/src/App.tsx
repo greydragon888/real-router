@@ -1,6 +1,6 @@
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { RouteView, useNavigator } from "@real-router/solid";
-import { createEffect, createSignal, lazy, onCleanup } from "solid-js";
+import { createSignal, lazy, onCleanup } from "solid-js";
 
 import { defineAbilities } from "../../../../shared/abilities";
 import { store } from "../../../../shared/store";
@@ -18,7 +18,7 @@ import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
 
 import type { User } from "../../../../shared/api";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const LazyDashboard = lazy(() => import("./pages/Dashboard"));
 
@@ -29,13 +29,7 @@ export function App(): JSX.Element {
     store.get("user") as User | null,
   );
 
-  createEffect(() => {
-    const unsub = store.subscribe(() =>
-      setUser(store.get("user") as User | null),
-    );
-
-    onCleanup(unsub);
-  });
+  onCleanup(store.subscribe(() => setUser(store.get("user") as User | null)));
 
   const privateLinks = [
     { routeName: "dashboard", label: "Dashboard" },

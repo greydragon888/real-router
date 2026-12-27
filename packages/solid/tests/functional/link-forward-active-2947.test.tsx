@@ -3,14 +3,12 @@ import { render, screen } from "@solidjs/testing-library";
 import { useContext } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-// @ts-expect-error - link is used in JSX directives
-// eslint-disable-next-line @typescript-eslint/no-unused-vars, sonarjs/unused-import
 import { Link, RouterContext, RouterProvider, link } from "@real-router/solid";
 
 import type { Route, Router } from "@real-router/core";
 
 // #2947: every active check Solid renders — the default-props `<Link>`, which
-// asks `routeSelector`, the slow-path `<Link>`, `use:link`, and the public
+// asks `routeSelector`, the slow-path `<Link>`, `link()`, and the public
 // `routeSelector` itself — answers what `router.isActiveRoute` answers with the
 // same arguments. A link to a forwarding route lights on the page it lands on
 // (#1573), and a link to a route with `defaultParams` points at the defaults
@@ -63,7 +61,7 @@ function Page() {
         Home
       </Link>
       <a
-        use:link={{ routeName: "home", activeClassName: "active" }}
+        ref={link({ routeName: "home", activeClassName: "active" })}
         data-testid="directive"
       >
         Home
@@ -105,7 +103,7 @@ const CHECKED: readonly Checked[] = [
   },
   {
     testId: "directive",
-    what: "use:link",
+    what: "link()",
     core: (router) => router.isActiveRoute("home"),
   },
   {
@@ -192,7 +190,7 @@ describe("Solid's active checks answer what router.isActiveRoute answers (#2947)
   // The cells read a class and a data attribute; this shows each reader works
   // on a link the current code lights, so a dark cell above is the verdict,
   // not a reader that never ran.
-  it("the readers see a lit link, use:link writes its href (controls)", async () => {
+  it("the readers see a lit link, link() writes its href (controls)", async () => {
     const router = createRouter(routes);
 
     await router.start("/settings");

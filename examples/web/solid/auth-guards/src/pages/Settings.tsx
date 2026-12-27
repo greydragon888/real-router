@@ -3,29 +3,27 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { store } from "../../../../../shared/store";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Settings(): JSX.Element {
   const navigator = useNavigator();
   const [displayName, setDisplayName] = createSignal("");
 
-  createEffect(() => {
-    store.set("settings:unsaved", displayName() !== "");
+  createEffect(displayName, (value) => {
+    store.set("settings:unsaved", value !== "");
   });
 
   onCleanup(() => {
     store.set("settings:unsaved", false);
   });
 
-  createEffect(() => {
-    const unsub = navigator.subscribeLeave(({ route }) => {
+  onCleanup(
+    navigator.subscribeLeave(({ route }) => {
       if (route.name === "settings" && displayName()) {
         localStorage.setItem("settings:draft", displayName());
       }
-    });
-
-    onCleanup(unsub);
-  });
+    }),
+  );
 
   return (
     <div>

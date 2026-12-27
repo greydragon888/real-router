@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 
 import { createMountedSignal } from "../utils/createMountedSignal";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export interface ServerOnlyProps {
   readonly children: JSX.Element;

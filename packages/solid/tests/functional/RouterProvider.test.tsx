@@ -11,7 +11,7 @@ import {
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("RouterProvider component", () => {
   let router: Router;
@@ -78,13 +78,12 @@ describe("RouterProvider component", () => {
       wrapper,
     });
 
-    // The shared active-name selector the provider holds from mount, its
-    // route source and its delivery listener.
-    expect(router.subscribe).toHaveBeenCalledTimes(3);
+    // The provider's route source.
+    expect(router.subscribe).toHaveBeenCalledTimes(1);
 
     cleanup();
 
-    expect(unsubscribe).toHaveBeenCalledTimes(3);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("should provide navigator via RouterContext", async () => {

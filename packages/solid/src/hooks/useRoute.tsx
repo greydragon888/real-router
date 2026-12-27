@@ -1,4 +1,4 @@
-import { useContext } from "solid-js";
+import { untrack, useContext } from "solid-js";
 
 import { RouteContext } from "../context";
 
@@ -15,7 +15,7 @@ export const useRoute = <P extends Params = Params>(): Accessor<
     throw new Error("useRoute must be used within a RouterProvider");
   }
 
-  if (!routeSignal().route) {
+  if (!untrack(routeSignal).route) {
     throw new Error(
       "useRoute called with no active route. Did you forget to await router.start() before rendering, or is the router stopped/disposed?",
     );

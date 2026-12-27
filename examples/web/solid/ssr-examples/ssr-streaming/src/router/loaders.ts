@@ -13,12 +13,11 @@ export interface ProductDetailData {
   product: Product;
 }
 
-// Solid streams `<Suspense>` boundaries natively via `createResource` +
-// selective hydration — server-side resources serialize through Solid's own
-// `$df()` splice scripts, and the client picks them up without a separate
-// transport bridge. So this example pairs `ssr-data-plugin` for the critical
-// product fetch with **per-component `createResource`** for the streaming
-// review/related sections, instead of `defer({ critical, deferred })`.
+// Solid streams `<Loading>` boundaries natively: the value of an async
+// `createMemo` travels in the stream, and hydration takes it from there without
+// a separate transport bridge. So this example pairs `ssr-data-plugin` for the
+// critical product fetch with **an async `createMemo` per component** for the
+// streaming review/related sections, instead of `defer({ critical, deferred })`.
 //
 // `defer()` is shipped for the React/Preact/Vue/Svelte/Angular adapters where
 // the absence of a built-in resource serialization layer makes the explicit

@@ -62,9 +62,7 @@ export function useListFlip<T extends HTMLElement>(): (
   let container: T | undefined;
   const previousMap = new Map<string, Snapshot>();
 
-  createEffect(() => {
-    routeState(); // track all route changes (sort, filter, navigation)
-
+  createEffect(routeState, () => {
     if (!container) {
       return;
     }

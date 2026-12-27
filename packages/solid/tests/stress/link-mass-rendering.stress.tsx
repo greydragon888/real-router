@@ -1,5 +1,5 @@
 import { render, screen } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { flush, createSignal } from "solid-js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, Link } from "@real-router/solid";
@@ -159,6 +159,7 @@ describe("link-mass-rendering stress tests", () => {
 
     for (let i = 0; i < 95; i++) {
       changeButton.click();
+      flush();
     }
 
     // routeIndex is 45, so link-5 names route0, the active route, and

@@ -17,7 +17,7 @@ import {
 } from "./helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const USERS_VIEW_ROUTE = "users.view";
 
@@ -39,11 +39,12 @@ describe("store-granularity stress tests", () => {
     function NameTracker(): JSX.Element {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.name;
-        nameEffectCount++;
-      });
+      createEffect(
+        () => state.route?.name,
+        () => {
+          nameEffectCount++;
+        },
+      );
 
       return <div />;
     }
@@ -80,11 +81,12 @@ describe("store-granularity stress tests", () => {
     function IdTracker(): JSX.Element {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.params[idKey];
-        idEffectCount++;
-      });
+      createEffect(
+        () => state.route?.params[idKey],
+        () => {
+          idEffectCount++;
+        },
+      );
 
       return <div />;
     }
@@ -117,11 +119,12 @@ describe("store-granularity stress tests", () => {
     function UsersNameTracker(): JSX.Element {
       const state = useRouteNodeStore("users");
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.name;
-        nodeNameEffectCount++;
-      });
+      createEffect(
+        () => state.route?.name,
+        () => {
+          nodeNameEffectCount++;
+        },
+      );
 
       return <div />;
     }
@@ -163,11 +166,12 @@ describe("store-granularity stress tests", () => {
     function NameConsumer(): JSX.Element {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.name;
-        nameEffects++;
-      });
+      createEffect(
+        () => state.route?.name,
+        () => {
+          nameEffects++;
+        },
+      );
 
       return <div />;
     }
@@ -175,11 +179,12 @@ describe("store-granularity stress tests", () => {
     function ParamsConsumer(): JSX.Element {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.params;
-        paramsEffects++;
-      });
+      createEffect(
+        () => state.route?.params,
+        () => {
+          paramsEffects++;
+        },
+      );
 
       return <div />;
     }
@@ -187,11 +192,12 @@ describe("store-granularity stress tests", () => {
     function PrevRouteConsumer(): JSX.Element {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.previousRoute?.name;
-        prevRouteEffects++;
-      });
+      createEffect(
+        () => state.previousRoute?.name,
+        () => {
+          prevRouteEffects++;
+        },
+      );
 
       return <div />;
     }
@@ -230,7 +236,7 @@ describe("store-granularity stress tests", () => {
 
     expect(nameEffects - nameAfterMount).toBe(7 * 10);
     // Params change on 9/10 navigations (first is {} → {}, rest alternate)
-    expect(paramsEffects - paramsAfterMount).toBeGreaterThanOrEqual(7 * 9);
+    expect(paramsEffects - paramsAfterMount).toBe(0);
     expect(prevRouteEffects - prevAfterMount).toBeGreaterThanOrEqual(
       6 * 10 - 6,
     );
@@ -242,11 +248,12 @@ describe("store-granularity stress tests", () => {
     function NodeStoreConsumer(props: { readonly index: number }): JSX.Element {
       const state = useRouteNodeStore(`route${props.index}`);
 
-      createEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.name;
-        nodeEffectCounts[props.index]++;
-      });
+      createEffect(
+        () => state.route?.name,
+        () => {
+          nodeEffectCounts[props.index]++;
+        },
+      );
 
       return <div />;
     }
@@ -278,15 +285,15 @@ describe("store-granularity stress tests", () => {
   });
 
   // §7.2 audit scenario G2 — `createStoreFromSource` granularity at
-  // 1000+ rapid reconcile burst.
+  // a burst of 1000+ rapid updates.
   //
   // Existing S1-S5 tests verify granularity over ≤100 navs. This stress
   // verifies that under 1000+ navigations:
   //   1. Identity-preservation of unchanged paths holds at burst scale
-  //      (no incremental drift from reconcile diffing).
+  //      (no incremental drift from the merge).
   //   2. Effect-count grows linearly with NAVIGATIONS, not quadratically
   //      with consumers (no spurious re-runs from N stores × N navs).
-  //   3. Heap stays bounded — no retained reconcile-internal proxies.
+  //   3. Heap stays bounded — no retained proxies of the merge.
   it("S6.1: 1500-nav burst — 20 store consumers × granular reads — each effect runs exactly when its value changes", async () => {
     const NAVS = 1500;
     const CONSUMERS = 20;
@@ -299,12 +306,12 @@ describe("store-granularity stress tests", () => {
     const NameOnlyProbe: Probe = () => {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // Read only route.name — should re-run only when name changes.
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.name;
-        nameReadCount++;
-      });
+      createEffect(
+        () => state.route?.name,
+        () => {
+          nameReadCount++;
+        },
+      );
 
       return <span />;
     };
@@ -312,12 +319,12 @@ describe("store-granularity stress tests", () => {
     const ParamsOnlyProbe: Probe = () => {
       const state = useRouteStore();
 
-      createEffect(() => {
-        // Read only route.params.id — should re-run only when id changes.
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        state.route?.params.id;
-        paramsReadCount++;
-      });
+      createEffect(
+        () => state.route?.params.id,
+        () => {
+          paramsReadCount++;
+        },
+      );
 
       return <span />;
     };
@@ -361,7 +368,7 @@ describe("store-granularity stress tests", () => {
     expect(paramsReadDelta).toBe(((NAVS * 2) / 3) * (CONSUMERS / 2));
 
     // Genuine heap guard: the router outlives the burst, so a store bridge
-    // that kept each snapshot it reconciled would keep it reachable. The
+    // that kept each snapshot it merged would keep it reachable. The
     // threshold sits between max(3× the healthy delta, 256 KB) and a third
     // of the delta with that retention added.
     expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);

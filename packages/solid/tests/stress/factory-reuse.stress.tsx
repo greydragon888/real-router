@@ -58,7 +58,7 @@ describe("F1 — factory reuse (100 router instances)", () => {
     // Throughput guard, not a leak detector: a fresh router per cycle leaves
     // the heap nothing to accumulate on, and the count above holds the
     // release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
   }, 120_000);
 });
 

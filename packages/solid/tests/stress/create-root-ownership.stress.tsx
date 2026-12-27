@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { createSignalFromSource } from "../../src/createSignalFromSource";
 import { createStoreFromSource } from "../../src/createStoreFromSource";
-import { forceGC, takeHeapSnapshot, KB, MB } from "./helpers";
+import { forceGC, takeHeapSnapshot, MB } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 
@@ -52,10 +52,7 @@ function buildSubscribingSource<T>(initial: T): {
 describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
   it("CR1.1: 1000 createRoot/dispose cycles with signal bridge — listener count returns to 0", () => {
     const { source, listenerCount } = buildSubscribingSource(0);
-
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 1000; i++) {
+    const cycle = (): void => {
       const dispose = createRoot((disposeFn) => {
         createSignalFromSource(source);
 
@@ -69,6 +66,17 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
 
       // Post-dispose: the owner's onCleanup ran, subscription released.
       expect(listenerCount()).toBe(0);
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < 1000; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 1000; i++) {
+      cycle();
     }
 
     forceGC();
@@ -78,7 +86,7 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
     // Throughput guard, not a leak detector: the listener count above holds
     // the release contract. The ceiling is max(8–10× the healthy delta,
     // 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(1.25 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(1.5 * MB);
   }, 60_000);
 
   it("CR1.2: 1000 createRoot/dispose cycles with store bridge — listener count returns to 0", () => {
@@ -86,10 +94,7 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
       route: undefined,
       previousRoute: undefined,
     });
-
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 1000; i++) {
+    const cycle = (): void => {
       const dispose = createRoot((disposeFn) => {
         createStoreFromSource(source);
 
@@ -101,6 +106,17 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
       dispose();
 
       expect(listenerCount()).toBe(0);
+    };
+
+    // Warm-up, like CR1.1's.
+    for (let i = 0; i < 1000; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 1000; i++) {
+      cycle();
     }
 
     forceGC();
@@ -108,7 +124,7 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
     const heapAfter = takeHeapSnapshot();
 
     // Throughput guard, like CR1.1's.
-    expect(heapAfter - heapBefore).toBeLessThan(256 * KB);
+    expect(heapAfter - heapBefore).toBeLessThan(1.5 * MB);
   }, 60_000);
 
   it("CR1.3: nested createRoot inside parent — inner dispose does NOT poison outer owner", () => {

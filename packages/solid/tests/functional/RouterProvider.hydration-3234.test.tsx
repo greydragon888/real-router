@@ -67,9 +67,12 @@ const rendered: string[] = [];
 function Page(): null {
   const state = useRoute();
 
-  createRenderEffect(() => {
-    rendered.push(state().route.name);
-  });
+  createRenderEffect(
+    () => {
+      rendered.push(state().route.name);
+    },
+    () => {},
+  );
 
   return null;
 }
