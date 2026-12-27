@@ -24,7 +24,7 @@ import {
 } from "@real-router/solid/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `solid-js` >= 1.7.0
+**Peer dependencies:** `@real-router/core`, `solid-js` >= 1.7.0 < 2.0.0 — the adapter does not build with Solid 2, which has no `solid-js/store`
 
 **Architecture:** Flat structure. All code lives in `src/`. Two entry points — main (`.`) and `/ssr` (full SSR-feature surface mirrored from `@real-router/react/ssr`); no legacy/modern split inside either entry. RouteView included but without `keepAlive` (Solid has no Activity API).
 
@@ -357,6 +357,42 @@ useRouteNode("users"); // Only "users" and "users.*" routes
 useRouteNode("users")().previousRoute; // = items (not users.list!)
 ```
 
+### Store Hooks Hold Copies (#3170)
+
+`useRouteStore()` and `useRouteNodeStore()` copy the plain data of every snapshot:
+`reconcile` writes the next snapshot into the objects a store holds, and those must not be
+the router's. What follows from it:
+
+- **Compare rows by `id`, not by reference.** An object published under two paths
+  (`{ rows, current: rows[1] }`) is two objects in the store. `reconcile` matches rows by
+  `id`; rows without one keep their place in the list, not their object. What two states
+  share is two objects as well, `route.context.user` and `previousRoute.context.user` for one.
+- **Call the hook once and hand the store down.** Every call copies the state for itself
+  at each navigation, and keeps its copy.
+- **Some of what a plugin publishes has no copy and goes in as it is**: a class instance,
+  what a Solid store holds and an object with a getter, which both stay live, a list with
+  a class or a field of its own, and an object that is inside itself, such as a menu whose
+  items have a `parent`. When the next state has another one in its place, what reads it
+  re-runs, and new row objects in it are built again. What is beside it stays granular. A
+  frozen object with a getter is copied, with the value of that moment.
+- **A store does not see what is written into `state.context` after the navigation was
+  announced**: a loader's data under `start()`, for a store created before it. Nothing
+  tells a component of such a write, so mount what shows it after `start()` has resolved.
+- **Give `navigate()` a copy of an array read from the store**:
+  `{ ...store.route.search, tags: [...store.route.search.tags] }`. A URL plugin cannot write
+  the store's own array, a proxy, into the history entry, and the address stays where it
+  was. The state that got an array of a `useRouteNodeStore()` may change with the store.
+- On a server nothing is copied: Solid's server store writes into nothing below its top level.
+  A comparison by reference that marks a row in the server's HTML marks none in the browser.
+
+### `RouterErrorBoundary` Builds the Fallback per Error (#3188)
+
+The fallback is called again for each new error object, as Solid's own `<ErrorBoundary>`
+does it. What the fallback held — the focus, the text of an input — starts over, so state
+that outlives an error belongs outside it. Whatever the fallback starts, a redirect for
+one, starts again with each error. `SAME_STATES` is one shared error object: a repeated
+one keeps the fallback.
+
 ### createSignalFromSource Ownership
 
 `createSignalFromSource` calls `onCleanup` — it must be called inside a reactive owner (component, `createRoot`, etc.). Don't call it at module level.
@@ -685,7 +721,7 @@ All **source** caches live inside `@real-router/sources`. The adapter keeps two 
 > route-source subscription for the whole tree. `useRouteStore()` is **not** shared:
 > it calls `createRouteSource(router)` itself on every invocation (the factory
 > is non-cached by design), so N store consumers create **N** sources → N router
-> subscriptions and N reconcile passes per navigation. The lifecycle is still
+> subscriptions, N copies of the state and N reconcile passes per navigation. The lifecycle is still
 > correct (each bridge's `onCleanup` removes its own subscription — no leak), but
 > for a single shared store call `useRouteStore()` once high in the tree and pass
 > the store down through your own context.

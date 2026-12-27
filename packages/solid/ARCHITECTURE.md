@@ -103,7 +103,7 @@ src/
 | `keepAlive` / Activity      | React 19.2+                                     | Not available                              | Not available                                           |
 | Entry points                | Main + Legacy + /ssr + /legacy/ssr + /ink + RSC | Main + /ssr                                | Main + /ssr                                             |
 | Build tool                  | tsdown                                          | tsdown                                     | rollup + babel-preset-solid                             |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js` >= 1.7.0                                     |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js` >= 1.7.0 < 2.0.0                             |
 | RouteView child detection   | React element type checking                     | `toChildArray` + element type checking     | Symbol-based marker objects (`$$type`)                  |
 
 ### createSignalFromSource
@@ -189,8 +189,8 @@ Link (no memo — Solid components run once)
 RouterErrorBoundary
 ├── createSignalFromSource(createDismissableError(router)) — shared per-router source
 │     (integrated dismissedVersion + resetError — no local state)
-├── onErrorRef — for callback stability (avoids closure churn)
-└── Renders: children + fallback(error, resetError) via Fragment
+├── createEffect(() => ...) — onError, once per error
+└── Renders: children + fallback(error, resetError) in a keyed <Show>, built anew for each new error object
 ```
 
 **No `memo()` needed:** Solid components are functions that run exactly once. The reactive graph tracks signal dependencies automatically. `createMemo` is used for derived values (href, class), not for preventing re-renders.
@@ -247,7 +247,7 @@ createEffect(() => {
 });
 ```
 
-`reconcile` performs a deep diff on each snapshot update, only patching changed properties. The existing signal-based hooks (`useRoute`, `useRouteNode`) remain available for simpler use cases.
+`reconcile` performs a deep diff on each snapshot update, only patching changed properties. It writes into the objects the store holds, so `createStoreFromSource` gives the store copies of plain data: a snapshot carries the router's own arrays and the objects plugins publish in `state.context`. A class instance, what a Solid store holds, an object with a getter, a list with a class or a field of its own and an object inside itself have no copy: they go in as they are, and an update that brings another value to their place puts it there whole. So `reconcile` writes into nothing but the store's own copies. The existing signal-based hooks (`useRoute`, `useRouteNode`) remain available for simpler use cases.
 
 ## Data Flow
 

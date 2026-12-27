@@ -120,10 +120,10 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     router.stop();
   }, 60_000);
 
-  it("EBR1.2: alternating error → SAME_STATES error → success — boundary reports each error, then resets", async () => {
+  it("EBR1.2: alternating error → SAME_STATES error → success — boundary shows and reports each error, then resets", async () => {
     // Between error and success, fire ANOTHER error of a different code
-    // (SAME_STATES on the current route). The boundary must report each
-    // newer error and reset on the success that follows.
+    // (SAME_STATES on the current route). The boundary must show and report
+    // each newer error and reset on the success that follows.
     const routes: Route[] = [
       { name: "home", path: "/" },
       { name: "users", path: "/users" },
@@ -170,15 +170,22 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     // Round 2: SAME_STATES — same-route nav on /home rejects.
     await router.navigate("home").catch(() => {});
 
+    expect(screen.getByTestId("fallback").textContent).toBe(
+      errorCodes.SAME_STATES,
+    );
+
     // Round 3: the guard again.
     await router.navigate("guarded").catch(() => {});
+
+    expect(screen.getByTestId("fallback").textContent).toBe(
+      errorCodes.CANNOT_ACTIVATE,
+    );
 
     expect(reported).toStrictEqual([
       errorCodes.CANNOT_ACTIVATE,
       errorCodes.SAME_STATES,
       errorCodes.CANNOT_ACTIVATE,
     ]);
-    expect(screen.getByTestId("fallback")).toBeInTheDocument();
 
     // Round 4: success — boundary auto-resets.
     await router.navigate("users");

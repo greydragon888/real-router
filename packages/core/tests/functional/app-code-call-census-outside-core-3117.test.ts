@@ -404,6 +404,8 @@ const HOPS = new Map<string, string>([
   ["packages/solid/src/RouterProvider.tsx › mountFeature()", OWN],
   ["packages/solid/src/context.ts", OWN],
   ["packages/solid/src/createRouteSelector.ts › Reader", OWN],
+  ["packages/solid/src/createStoreFromSource.ts › PlaceOf", OWN],
+  ["packages/solid/src/createStoreFromSource.ts › copyFields()", OWN],
   ["packages/solid/src/directives/link.tsx › activations.navigate", OWN],
   ["packages/sources/src", OWN],
   ["packages/ssr-data-plugin/src/server.ts › bootstrapForwarder()", OWN],

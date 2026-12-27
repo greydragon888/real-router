@@ -210,6 +210,9 @@ describe("config-door census (#2303)", () => {
   }
 
   const { filled, files, calls, reach } = scan();
+  const declaredByPlugins =
+    augmentations(ROOT, globSync("packages/*/src/**/*.ts", { cwd: ROOT }))
+      .Route ?? [];
 
   const sorted = (s: Set<string>): string[] => [...s].toSorted(byName);
   const all = (type: string): string[] => {
@@ -245,10 +248,6 @@ describe("config-door census (#2303)", () => {
     // that core never declared and cannot refuse. They are exactly the fields
     // plugins merge into `Route` by `declare module` — a field filled that no
     // plugin declares, or one declared that nothing fills, reds here.
-    const declaredByPlugins =
-      augmentations(ROOT, globSync("packages/*/src/**/*.ts", { cwd: ROOT }))
-        .Route ?? [];
-
     expect(declaredByPlugins.length).toBeGreaterThan(0);
     expect(extra).toStrictEqual(declaredByPlugins);
 
