@@ -51,6 +51,15 @@ const products = new Map<string, Product>([
       price: 29.99,
     },
   ],
+  [
+    "6",
+    {
+      id: "6",
+      name: "Broken Page Demo",
+      description: "Its page reads the document, and a server has none.",
+      price: 0,
+    },
+  ],
 ]);
 
 export function getProduct(id: string): Product | undefined {

@@ -605,6 +605,43 @@ test.describe("Streaming SSR Example (Solid)", () => {
     expect(html).not.toContain("IntersectionObserver");
   });
 
+  test("Scenario 25: a page that throws on the server — 500 with the error page, and the server goes on", async ({
+    page,
+    request,
+  }) => {
+    // <Stock /> reads the `document` for this product, and a server has none.
+    // The two sections above it wait for their data at that moment.
+    const response = await page.goto("/products/6");
+
+    expect(response?.status()).toBe(500);
+    await expect(page.getByTestId("page-error")).toBeVisible();
+    await expect(page.getByTestId("product-detail")).toHaveCount(0);
+
+    // That data comes to a page that is gone, and the server has to outlive
+    // it. This request waits for the same data, and it started later.
+    const next = await request.get("/products/1");
+
+    expect(next.status()).toBe(200);
+    expect(await next.text()).toContain('data-testid="related-section"');
+  });
+
+  test("Scenario 26: the error page of a failed server render goes on the next navigation and on 'Try again'", async ({
+    page,
+  }) => {
+    await page.goto("/products/6");
+    await page.getByTestId("nav-products-list").click();
+
+    await expect(page.getByTestId("products-list")).toBeVisible();
+    await expect(page.getByTestId("page-error")).toHaveCount(0);
+
+    // A browser has a `document`: here the same page renders.
+    await page.goto("/products/6");
+    await page.getByTestId("page-error-reset").click();
+
+    await expect(page.getByTestId("product-stock")).toBeVisible();
+    await expect(page.getByTestId("page-error")).toHaveCount(0);
+  });
+
   test("post-hydration loader skip (#596): client makes zero loader-driven calls on first paint", async ({
     page,
   }) => {

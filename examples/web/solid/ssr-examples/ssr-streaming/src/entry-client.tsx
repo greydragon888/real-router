@@ -1,4 +1,8 @@
 import { RouterProvider } from "@real-router/solid";
+import {
+  createHttpStatusSink,
+  HttpStatusProvider,
+} from "@real-router/solid/ssr";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import { hydrateRouter } from "@real-router/ssr-utils";
 import { hydrate } from "@solidjs/web";
@@ -69,12 +73,18 @@ await hydrateRouter(router, ssrState);
 
 const rootElement = document.querySelector("#root");
 
+// The provider is here because the server has one: hydration needs the same
+// tree on both sides. Nobody reads this sink.
+const httpStatusSink = createHttpStatusSink();
+
 if (rootElement) {
   hydrate(
     () => (
-      <RouterProvider router={router}>
-        <App />
-      </RouterProvider>
+      <HttpStatusProvider sink={httpStatusSink}>
+        <RouterProvider router={router}>
+          <App />
+        </RouterProvider>
+      </HttpStatusProvider>
     ),
     rootElement,
   );

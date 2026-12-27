@@ -122,7 +122,9 @@ async function startServer(): Promise<void> {
     // Per-route Cache-Control. Auth-sensitive paths get `private, no-
     // store`; public paths get long max-age + s-maxage. Combined with
     // ETag, even short max-age routes serve cheap 304s on revalidate.
-    const cacheControl = getCachePolicy(url);
+    // An error page is nobody's to keep, whatever the path says.
+    const cacheControl =
+      result.statusCode < 500 ? getCachePolicy(url) : "no-store";
 
     response.set("ETag", etag);
     if (cacheControl) {

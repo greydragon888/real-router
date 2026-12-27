@@ -103,7 +103,8 @@ async function startServer(): Promise<void> {
         .replace("<!--ssr-outlet-->", () => result.html)
         .replace("<!--ssr-state-->", () => result.serializedData);
 
-      const cacheControl = getCachePolicy(url);
+      const cacheControl =
+        result.statusCode < 500 ? getCachePolicy(url) : "no-store";
 
       if (cacheControl) {
         response.set("Cache-Control", cacheControl);

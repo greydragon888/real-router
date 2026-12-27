@@ -33,6 +33,7 @@ export const routes = [
   { name: "legacyUser", path: "/legacy-user/:id" },
   { name: "slow", path: "/slow" },
   { name: "asyncPage", path: "/async-page" },
+  { name: "brokenPage", path: "/broken-page" },
   { name: "form", path: "/form" },
   { name: "boom", path: "/boom" },
   // Per-route SSR mode demo (#597): server skips loader for `ssr: false`.

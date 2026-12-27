@@ -11,10 +11,11 @@
 - **`<Loading>` + an async `createMemo`** for deferred sections (reviews, related items) that ship as separate `<template id="...">` chunks once their data is there
 - **Why no `defer()` from `@real-router/ssr-data-plugin` here?** Solid sends the value of an async memo in the stream, and hydration takes it from there — the settle scripts of `defer()` would send the same values a second time. The cross-adapter `defer()` API is available via `@real-router/solid/ssr` (`useDeferred`/`<Await>`/`<Streamed>`) but **this example stays on Solid-native primitives**. See `packages/ssr-data-plugin/CLAUDE.md` ("Adapters that intentionally don't dogfood `defer()`") for the full rationale
 - **Per-route artificial delays** (600 ms reviews, 1200 ms related items) on **server only** — hydration takes the server's values and does not ask for them again. Exception: id `4` (`Broken Reviews Demo`) intentionally rejects (`Reviews.tsx`) — hydration takes the server's outcome, an error included, so the streamed HTML and the hydrated page both show the `<Errored>` fallback. `markSafeError` lets the message of that error reach the browser: in a production build Solid replaces the others with a generic one
-- **`<Errored>` first-class** — `Reviews` is wrapped in `<Errored>` + `<Loading>`; a rejected promise renders the fallback without affecting siblings. `ProductActions` demonstrates the **`reset` callback** path (`fallback={(err, reset) => ...}`) — clicking "Try again" re-attempts the failed branch without remounting the whole tree.
+- **`<Errored>` first-class** — each section is wrapped in `<Errored>` + `<Loading>`; a rejected promise renders the fallback of its section without affecting siblings. `ProductActions` demonstrates the **`reset` callback** path (`fallback={(err, reset) => ...}`) — clicking "Try again" re-attempts the failed branch without remounting the whole tree.
+- **An error page with the status 500** — the `<Errored>` around the pages in `App.tsx` catches what no section does. `PageError.tsx` shows the page, sets the status through `<HttpStatusCode>` and resets the boundary on the next navigation. `entry-server.tsx` reads the status as soon as `renderToStream()` returns, ahead of the first chunk, and logs the error from `onError`. With no `<Errored>` above a `<Loading>` that still waits, an error elsewhere on the page ends the server process (`@solidjs/web` 2.0.6). Verified by Scenarios 25 + 26.
 - **No `browser-plugin`** — each direct page load (typed URL, browser refresh, deep link, `page.goto()`) triggers a fresh streamed render. `<Link>` components emit correct `<a href>` HTML for crawlers and modifier-key clicks
 - **Loader-driven 404** — `products.detail` loader throws `LoaderNotFound` for unknown ids; `entry-server.tsx` short-circuits the streaming pipeline and sends `404 + text/plain`. A `LOADER_NOT_FOUND` thrown while the shell renders gets the same 404. Same pattern as `svelte/ssr-streaming` and `angular/ssr` — gives streaming examples a clean way to bail out before the first chunk for missing data.
-- **Test fixtures cover all branches** — `database.ts` ships 5 products: ids `1`/`2`/`3` (happy paths with reviews + related items, varying counts), id `4` (`Broken Reviews Demo` — `fetchReviews` rejects, exercises `<Errored>` containment on the server and in the hydrated page), id `5` (`Niche Cable Tester` — empty review/related lookups, exercises empty-state UI in `Reviews.tsx`/`RelatedItems.tsx`).
+- **Test fixtures cover all branches** — `database.ts` ships 6 products: ids `1`/`2`/`3` (happy paths with reviews + related items, varying counts), id `4` (`Broken Reviews Demo` — `fetchReviews` rejects, exercises `<Errored>` containment on the server and in the hydrated page), id `5` (`Niche Cable Tester` — empty review/related lookups, exercises empty-state UI in `Reviews.tsx`/`RelatedItems.tsx`), id `6` (`Broken Page Demo` — `Stock.tsx` reads the `document`, which a server does not have: an error page from the server, and the whole page after "Try again" in the browser).
 - **`onSettled` for client-only side effects** — `ProductActions` populates `window.__MOUNT_LOG__` in `onSettled`, which a server never runs, so the callback needs no `isServer` guard. Verified by Scenario 20.
 - **A directive of the app's own (`trackView`)** — `src/actions/track-view.ts` registers an `IntersectionObserver` on the product article: `ref={trackView(() => ({ productId }))}`. In Solid 2 a directive is a function that returns a `ref`. `trackView` runs with the component, on a server too; the function it returns gets the element, and a server never calls it, so DOM-only APIs are safe there. Verified by Scenarios 23 + 24.
 
@@ -42,10 +43,12 @@ Server (per request):
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                   # critical data resolved (sync product)
     → generateHydrationScript()                    # injected into <head> BEFORE stream chunks
-    → renderToStream(<RouterProvider><App /></RouterProvider>, {
+    → renderToStream(<HttpStatusProvider><RouterProvider><App /></RouterProvider></HttpStatusProvider>, {
+        onError: (error) => console.error(error),
         onCompleteAll: () => scope.dispose(),
       }).readable                                  # ReadableStream<Uint8Array>: the shell first, then
                                                    # a chunk for each <Loading> once its data is there
+    → httpStatusSink.code ?? (404 or 200)          # 500 when <PageError /> has rendered
     → scope.dispose() — idempotent via `disposed: boolean` guard
                           (onCompleteAll and the server's `cleanup()` in its `finally` call it;
                           only the first call disposes, a later one is a no-op)
@@ -54,7 +57,7 @@ Client (initial hydration only):
   createAppRouter()
     → usePlugin(ssrDataPluginFactory(loaders))     # reuses pre-resolved data via #596 — loader skipped
     → hydrateRouter(router, window.__SSR_STATE__)  # deposits parsed state in scratchpad, starts on the server's state
-    → hydrate(() => <RouterProvider><App /></RouterProvider>, #root)
+    → hydrate(() => <HttpStatusProvider><RouterProvider><App /></RouterProvider></HttpStatusProvider>, #root)
                                                    # claims streamed DOM, attaches handlers
                                                    # an async createMemo takes the server's value
                                                    # → no flash, no re-fetch
@@ -86,7 +89,7 @@ pnpm test:e2e     # Playwright
 
 ## E2e Coverage
 
-[`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts) — Playwright scenarios (numbered 1–20 plus 22–24, with one historical gap at 21):
+[`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts) — Playwright scenarios (numbered 1–20 plus 22–26, with one historical gap at 21):
 
 - baseline (404, per-request isolation, no hydration warnings, critical data round-trip, deferred section visibility, `<template id="…">` OOO chunks, `_$HY` injection, fallback flicker) — Solid-specific OOO behaviour
 - **Scenario 16**: typed `LoaderNotFound` for unknown product id → `404 + text/plain`. Streaming pipeline short-circuits before the first chunk.
@@ -97,6 +100,8 @@ pnpm test:e2e     # Playwright
 - **Scenario 22**: HEAD request — early-exits the streaming pipeline (`200` + `Content-Type`, empty body, fast). Cheap probe path that bypasses the full render so health checks / link previewers don't wait for the slowest section.
 - **Scenario 23**: `trackView` directive — `IntersectionObserver` fires on hydration and populates `window.__VIEW_LOG__` with the product id.
 - **Scenario 24**: `trackView` SSR-safety — server HTML never references `window` or `__VIEW_LOG__`; a server never calls the function that takes the element.
+- **Scenario 25**: a page that throws on the server — a 500 with the error page, and the server answers the next request.
+- **Scenario 26**: the error page goes on the next navigation, and "Try again" renders the page in the browser.
 
 - **Removed from Vue baseline:** scenario "critical content precedes deferred sections" — Solid's OOO model can deliver deferred content out of source order, so the positional invariant does not hold
 - **Removed from Vue baseline:** "no fallback flicker" — Solid's OOO model intentionally ships fallbacks first; the inverse (`reviews-section` is eventually visible) is asserted instead

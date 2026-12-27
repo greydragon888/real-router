@@ -5,6 +5,7 @@ import { trackView } from "../actions/track-view";
 import { ProductActions } from "./ProductActions";
 import { RelatedItems } from "./RelatedItems";
 import { Reviews } from "./Reviews";
+import { Stock } from "./Stock";
 
 import type { ProductDetailData } from "../router/loaders";
 import type { JSX } from "@solidjs/web";
@@ -46,13 +47,21 @@ export function ProductDetail(): JSX.Element {
             </Loading>
           </Errored>
 
-          <Loading
+          <Errored
             fallback={
-              <p data-testid="related-fallback">Loading related items…</p>
+              <p data-testid="related-error">Related items unavailable</p>
             }
           >
-            <RelatedItems productId={d.product.id} />
-          </Loading>
+            <Loading
+              fallback={
+                <p data-testid="related-fallback">Loading related items…</p>
+              }
+            >
+              <RelatedItems productId={d.product.id} />
+            </Loading>
+          </Errored>
+
+          <Stock productId={d.product.id} />
         </article>
       )}
     </Show>

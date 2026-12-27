@@ -120,6 +120,11 @@ export async function render(
         onHead: (markup) => {
           head = markup;
         },
+        // What an <Errored> has caught, too: in a production build nothing
+        // else logs it, and the fallback gets a generic error in its place.
+        onError: (error) => {
+          console.error(error);
+        },
       },
     );
 

@@ -1,5 +1,9 @@
 import { UNKNOWN_ROUTE } from "@real-router/core";
 import { RouterProvider } from "@real-router/solid";
+import {
+  createHttpStatusSink,
+  HttpStatusProvider,
+} from "@real-router/solid/ssr";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import {
   createRequestScope,
@@ -71,18 +75,27 @@ export async function render(
     const state = await scope.router.start(url);
 
     const ssrJson = serializeRouterState(state);
-    const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
     const hydrationScript = generateHydrationScript();
 
     const cleanup = (): Promise<void> => scope.dispose();
 
+    // <PageError /> writes 500 here when a page has thrown.
+    const httpStatusSink = createHttpStatusSink();
+
     const { readable } = renderToStream(
       () => (
-        <RouterProvider router={scope.router}>
-          <App />
-        </RouterProvider>
+        <HttpStatusProvider sink={httpStatusSink}>
+          <RouterProvider router={scope.router}>
+            <App />
+          </RouterProvider>
+        </HttpStatusProvider>
       ),
       {
+        // What an <Errored> has caught, too: in a production build nothing
+        // else logs it, and the fallback gets a generic error in its place.
+        onError: (error) => {
+          console.error(error);
+        },
         // Every <Loading> boundary has settled. The server's `finally` calls
         // `cleanup()` too; the scope's `disposed` flag makes whichever of the
         // two runs second a no-op.
@@ -91,6 +104,11 @@ export async function render(
         },
       },
     );
+
+    // The render has got as far as it can without waiting, and nothing is sent
+    // yet: a page that has thrown so far has left its status in the sink.
+    const statusCode =
+      httpStatusSink.code ?? (state.name === UNKNOWN_ROUTE ? 404 : 200);
 
     return {
       stream: readable,

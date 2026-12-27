@@ -441,6 +441,35 @@ test.describe("SSR (Solid)", () => {
     expect(html).not.toContain("window.__SSR_STATE__");
   });
 
+  test("render error: a page that throws returns 500 with the app's error page, and the server goes on", async ({
+    page,
+    request,
+  }) => {
+    // <BrokenPage /> reads the `document` under a <Loading> that still waits
+    // for its data, and a server has no `document`.
+    const response = await page.goto("/broken-page");
+
+    expect(response?.status()).toBe(500);
+    expect(response?.headers()["cache-control"]).toBe("no-store");
+    await expect(page.getByTestId("page-error")).toBeVisible();
+
+    // That data comes to a page that is gone, and the server has to outlive
+    // it: this answer takes longer than the data does.
+    const next = await request.get("/async-page");
+
+    expect(next.status()).toBe(200);
+
+    // The page has never run in the browser, and the next one still comes.
+    await page.getByRole("link", { name: "Home" }).click();
+
+    await expect(page.getByTestId("page-error")).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+
+    // A browser has a `document`: here the same page renders.
+    await page.goBack();
+    await expect(page.getByTestId("broken-page")).toBeVisible();
+  });
+
   test("query params: ?sort=desc reverses the user list via loader", async ({
     browser,
   }) => {
