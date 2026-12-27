@@ -16448,6 +16448,8 @@ Without a `dist`, core's dry run passes with 5737 tests, the 5740 of a hand excl
 
 ## Vitest 5: three coverage reports shrink at 100 %, and a nested `??` becomes a branch (2026-10-31)
 
+> **Updated (2026-12-27).** `@analogjs/vite-plugin-angular` now keeps the modules of the AOT project out of `fsModuleCache`: "The aot project of `packages/angular` turns the JIT emit of Analog off".
+
 > **Updated (2026-11-12).** The gap closed for an owner's `src/` alone: a file no test loads in its `shared/<dir>` stayed out of the report, and the test held the shared entries as a loaded file is matched, until "An owner reports the shared files no test loads".
 
 **Problem.** `vitest`, `@vitest/ui` and `@vitest/coverage-v8` move from 4.1.12 to 5.0.5 as one, by hand: Dependabot's `ignore` holds the major, because the three peer each other's exact version. The install needs nothing. Strict peers pass, the tree holds one `vitest`, and no override moves, so what breaks is what a test count does not show. With the bump alone, 22 of 23 packages report their v4 test count, and the failures are of three kinds.
@@ -20555,3 +20557,15 @@ Dependabot's refresh of the root's `dev-dependencies` group (run 52042803685) en
 - The dry runs of `core` (7444 tests) and `logger-plugin` (203) pass on 10.2.0. Their scores were not measured.
 - 10.2.0 adds the `BitwiseOperator` mutator and turns it on. The three mutated packages hold no bitwise expression, so it adds no mutant.
 - The lockfile moves only `@stryker-mutator/*`, and `core` now depends on `jsonc-parser`, with which it reads a `tsconfig`.
+
+## The aot project of `packages/angular` turns the JIT emit of Analog off (2026-12-27)
+
+**Problem.** The `aot` project of `packages/angular/vitest.config.mts` was not compiled ahead of time. `angular()` takes `jit` from the environment when the option is absent, and under Vitest that is `true`. The plugin then emits `__decorate` calls with signal metadata, and the template is compiled at run time. That metadata registers `input()` and `contentChildren()`, so every fixture passed, the K0 canary included.
+
+**Solution.** `jit: false` in the options of `angular()`.
+
+**Why — measured on one tree with and without the option, on 3.2.1 unless said otherwise:**
+
+- On 3.0.1, which caches the modules of either emit, the option takes the modules of an `aot` run that carry `__decorate` from 9 to none, and those that call `ɵɵdefineComponent` from 1 to 5. The suite passes either way, 276 tests, so no test tells one emit from the other.
+- Coverage of `src/**` stays above the floors: statements 97.59 → 96.93 %, branches 88.97 → 90.91 %, functions 98.96 → 99.05 %, lines 97.95 → 97.70 %. The aot copy still maps few lines, 21 of the 54 of `RouteView.ts` against 19, and the untaken lines of the three dual-tested files are the same, so "Angular keeps its coverage floors" holds.
+- With `jit: false` the plugin excludes the modules of the project from `fsModuleCache`: an `aot` run leaves 7 entries instead of 201. A warm run of the whole suite takes 0.3 to 0.6 s more.

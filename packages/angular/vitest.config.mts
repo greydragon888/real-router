@@ -84,6 +84,9 @@ const config = mergeConfig(
               // Type-checking is the package's own tsc gate; skipping it here
               // keeps the AOT program fast.
               disableTypeChecking: true,
+              // The plugin turns its JIT emit on under Vitest unless told
+              // otherwise, and the tests pass on either emit.
+              jit: false,
             }),
             aotScope,
           ],
