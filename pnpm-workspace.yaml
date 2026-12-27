@@ -25,10 +25,8 @@ overrides:
   # minimatch 10 carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in
   # 11.0.1 and 11.0.8 alone, and glob 13 carries GHSA-c6wh-w8c3-cv3g and
   # GHSA-qxr8-q827-836c, fixed in 14.0.6 alone: each a major above what the
-  # parents declare. minimatch 11 removes `makeRe`: of every parent in the three
-  # workspaces only eslint-plugin-import-x below 4.19 reads it, which is why the
-  # eslint.config.mjs of a workspace that holds such a release loads that
-  # plugin's CJS entry. Bounded by `~`: an open floor would let dedupe take the
+  # parents declare. minimatch 11 removes `makeRe`, and no parent in the three
+  # workspaces calls it. Bounded by `~`: an open floor would let dedupe take the
   # next major. Drop an entry when its parents declare the fix.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
