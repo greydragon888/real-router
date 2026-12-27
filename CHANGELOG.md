@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-27]
 
+### @real-router/solid@0.30.0
+
+### Minor Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - The adapter is for Solid 2 ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  **Breaking Change:** the peer dependencies are `solid-js` and `@solidjs/web`, both `>=2.0.5 <3.0.0`. For Solid 1, install `@real-router/solid@0.29`. The package holds ES modules only, as `solid-js` 2 does.
+
+  **Migration:** move the application to Solid 2, then turn the directive into a `ref`. All exports keep their names.
+
+  ```diff
+  - <a use:link={{ routeName: "users" }}>Users</a>
+  + <a ref={link({ routeName: "users" })}>Users</a>
+  ```
+
+  What to look at in an application:
+
+  - The page changes in the microtask after a navigation, not during it. A test that reads the DOM right after `router.navigate()` needs `await`, or `flush()` of `solid-js`.
+  - A page that waits for its data or for a `lazy()` chunk keeps the page before it on screen, and `useRoute()` and the active links with it. The `fallback` of `<RouteView.Match>` shows at once, as before. A `<Loading>` around `<RouteView>` shows its own on a navigation only with `on={route().route.name}`. The announcement, the focus, the scroll position and the scroll spy wait for the page; a view transition does not.
+  - An error thrown by a page, by a `useRouteEnter` handler or by `onError` of `<RouterErrorBoundary>` stops the whole application when no `<Errored>` is above it. With one around `<RouteView>`, the next navigation brings its page.
+  - An effect that reads `store.route.params` of `useRouteStore()` as a whole does not run when only its `id` changes. Read `store.route.params.id`.
+  - The stores show a class instance through a proxy: a method that reads a `#private` field throws, and a write through the store is ignored. Publish `markRaw(instance)`, and the store gives the instance itself.
+  - Give `navigate()` plain data, as `{ ...snapshot(store.route.search), page: "2" }`. A list of a store changes in the router's state together with the store.
+  - Of two navigations in one task only the last page is mounted. `useRouteEnter` runs once, for it, and the `useRouteExit` handler of the page that is left hears both. Of two refusals in one task `<RouterErrorBoundary>` shows and reports the last.
+  - `isTransitioning` of `useRouterTransition()` stays `false` for a navigation that waits for nothing.
+
+  What works now:
+
+  - `router.navigate()` in a `useRouteEnter` handler opens its page. It threw `REENTRANT_NAVIGATION`.
+  - A page that is left no longer hears `useRouteEnter` for the page that takes its place.
+  - Back to a long page from a shorter one restores its scroll position, which was lost.
+  - `<RouterErrorBoundary>` shows another `fallback` as soon as the prop changes, and does not call a changed `onError` again for the same error.
+  - A frozen menu whose items have a `parent` no longer stops the store.
+
+### @real-router/angular@0.28.1
+
+### Patch Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - With the `scrollRestoration` option of `provideRealRouter()`, a page opened in a background tab no longer takes the position of the page before it ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  A browser draws no frames in a background tab, so a page that the app opens there, as on a sign-out timer, is not scrolled to its place yet. When the document was reloaded or left at that moment, the position of the page before was saved under the new page too. With `navigation-plugin` and a router that starts after the bootstrap, as under `provideClientRouter()`, the new page then opened scrolled to it after the reload or Back. A position is now saved only for the page that it belongs to.
+
+### @real-router/preact@0.26.3
+
+### Patch Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - With `scrollRestoration`, a page opened in a background tab no longer takes the position of the page before it ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  A browser draws no frames in a background tab, so a page that the app opens there, as on a sign-out timer, is not scrolled to its place yet. When the document was reloaded or left at that moment, `RouterProvider` saved the position of the page before under the new page too. With `navigation-plugin` and a provider mounted before `router.start()`, the new page then opened scrolled to it after the reload or Back. A position is now saved only for the page that it belongs to.
+
+### @real-router/react@0.41.1
+
+### Patch Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - With `scrollRestoration`, a page opened in a background tab no longer takes the position of the page before it ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  A browser draws no frames in a background tab, so a page that the app opens there, as on a sign-out timer, is not scrolled to its place yet. When the document was reloaded or left at that moment, `RouterProvider` saved the position of the page before under the new page too. With `navigation-plugin` and a provider mounted before `router.start()`, the new page then opened scrolled to it after the reload or Back. A position is now saved only for the page that it belongs to.
+
+### @real-router/svelte@0.27.2
+
+### Patch Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - With `scrollRestoration`, a page opened in a background tab no longer takes the position of the page before it ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  A browser draws no frames in a background tab, so a page that the app opens there, as on a sign-out timer, is not scrolled to its place yet. When the document was reloaded or left at that moment, `<RouterProvider>` saved the position of the page before under the new page too. With `navigation-plugin` and a provider mounted before `router.start()`, the new page then opened scrolled to it after the reload or Back. A position is now saved only for the page that it belongs to.
+
+### @real-router/vue@0.29.3
+
+### Patch Changes
+
+- [#3398](https://github.com/greydragon888/real-router/pull/3398) [`c558afb`](https://github.com/greydragon888/real-router/commit/c558afbf4d2552886d225e03d83564b90f20e27d) Thanks [@greydragon888](https://github.com/greydragon888)! - With `scrollRestoration`, a page opened in a background tab no longer takes the position of the page before it ([#512](https://github.com/greydragon888/real-router/issues/512))
+
+  A browser draws no frames in a background tab, so a page that the app opens there, as on a sign-out timer, is not scrolled to its place yet. When the document was reloaded or left at that moment, `<RouterProvider>` saved the position of the page before under the new page too. With `navigation-plugin` and a provider mounted before `router.start()`, the new page then opened scrolled to it after the reload or Back. A position is now saved only for the page that it belongs to.
+
+
 ### @real-router/solid@0.29.2
 
 ### Patch Changes
