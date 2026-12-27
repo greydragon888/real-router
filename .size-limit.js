@@ -73,8 +73,7 @@ export default [
   ]),
   esm("solid", "6.8 kB", [
     "solid-js",
-    "solid-js/store",
-    "solid-js/web",
+    "@solidjs/web",
     ...ignoreCore,
     ...ignoreShared,
   ]),

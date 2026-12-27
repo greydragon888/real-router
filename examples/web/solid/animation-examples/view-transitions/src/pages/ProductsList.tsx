@@ -1,7 +1,7 @@
 import { Link, useRoute } from "@real-router/solid";
 import { For, createMemo } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface Product {
   id: string;

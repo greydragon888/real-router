@@ -170,7 +170,7 @@ router.navigate(...)
 
 **Synchronous through `source.updateSnapshot`** — all source-level listeners fire before `router.subscribe` returns. A framework subscriber (`useSyncExternalStore`'s `onStoreChange`, or a Vue/Solid/Svelte signal writer) is called synchronously here.
 
-**Asynchronous from framework subscriber onward.** React schedules a rerender via its scheduler; Vue/Svelte flush in a microtask; Solid fine-grained updates are closer to synchronous but still post-`onStoreChange`. **DOM is not committed inside the `router.subscribe` call stack.**
+**Asynchronous from framework subscriber onward.** React schedules a rerender via its scheduler; Vue, Svelte and Solid flush in a microtask. **DOM is not committed inside the `router.subscribe` call stack.**
 
 **Practical consequences:**
 - Code running in `router.subscribe` listeners sees the *new* state in the router, but the *old* DOM.

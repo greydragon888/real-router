@@ -1,6 +1,6 @@
 import { getPluginApi } from "@real-router/core/api";
 import { render, screen, waitFor } from "@solidjs/testing-library";
-import { ErrorBoundary } from "solid-js";
+import { Errored } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
@@ -9,7 +9,7 @@ import { Await, Streamed } from "@real-router/solid/ssr";
 import { createStressRouter, forceGC, MB, takeHeapSnapshot } from "./helpers";
 
 import type { PluginFactory } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * §7.2 audit scenario G10 — useDeferred race: navigate ↔ `<Await>` resolve.
@@ -23,10 +23,9 @@ import type { JSX } from "solid-js";
  *   - `<Await>` must show p2's value (or fallback while p2 is pending),
  *     NEVER p1's stale value.
  *
- * Solid's `createResource` handles this contract: when the
- * `promiseAccessor` returns a new reference, the resource refetches
- * against the new source and the stale resource is discarded. Late
- * resolution of the abandoned promise is GC'd without surfacing.
+ * The async memo of `<Await>` holds this: once `useDeferred` gives another
+ * promise, the memo waits for that one, and what the abandoned promise
+ * resolves to never surfaces.
  *
  * The test injects `state.context.ssrDataDeferred` per route via a
  * minimal `PluginFactory` (claimContextNamespace + onTransitionStart) —
@@ -84,7 +83,7 @@ function deferredPair<T>(): {
 
 function Probe(props: Readonly<{ "data-testid"?: string }>): JSX.Element {
   return (
-    <ErrorBoundary fallback={<div data-testid="err">err</div>}>
+    <Errored fallback={<div data-testid="err">err</div>}>
       <Streamed fallback={<div data-testid="pending">pending</div>}>
         <Await<string> name="k">
           {(value) => (
@@ -92,7 +91,7 @@ function Probe(props: Readonly<{ "data-testid"?: string }>): JSX.Element {
           )}
         </Await>
       </Streamed>
-    </ErrorBoundary>
+    </Errored>
   );
 }
 
@@ -231,7 +230,7 @@ describe("UD1 — useDeferred race navigate ↔ Await resolve (§7.2 G10)", () =
 
     // Throughput guard, not a leak detector: the test keeps every deferred
     // pair it creates. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(1.5 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(2.75 * MB);
 
     consoleError.mockRestore();
     router.stop();

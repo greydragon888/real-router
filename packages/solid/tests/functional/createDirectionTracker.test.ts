@@ -1,4 +1,5 @@
 import { createRouter } from "@real-router/core";
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDirectionTracker } from "@real-router/solid";
@@ -25,6 +26,7 @@ describe("createDirectionTracker from the package entry", () => {
     tracker = createDirectionTracker(router);
 
     globalThis.dispatchEvent(new PopStateEvent("popstate"));
+    flush();
     await router.navigate("about");
 
     expect(document.documentElement.dataset.navDirection).toBe("back");

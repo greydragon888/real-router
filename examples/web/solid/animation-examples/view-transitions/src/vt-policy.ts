@@ -104,12 +104,11 @@ export function installViewTransitionPolicy(router: Router): () => void {
   });
 
   const offSuccess = router.subscribe(() => {
-    // After Solid commits the new DOM, find the target element on the
-    // destination page and mark it. Solid's fine-grained reactivity
-    // commits synchronously inside subscribe, but setTimeout(0) is kept
-    // for symmetry with other adapters and runs before the VT utility's
-    // own setTimeout — so the class is in place when the browser
-    // captures the new snapshot.
+    // Find the target element on the destination page and mark it. Solid
+    // changes the page in the microtask after the `subscribe` callbacks,
+    // so setTimeout(0) finds the new DOM. It runs before the VT utility's
+    // own setTimeout — so the class is in place when the browser captures
+    // the new snapshot.
     const heroId = html.dataset.vtHeroId ?? null;
 
     setTimeout(() => {

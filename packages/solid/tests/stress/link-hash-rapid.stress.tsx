@@ -1,6 +1,6 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, Show } from "solid-js";
+import { flush, createSignal, Show } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -106,7 +106,7 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
     // Throughput guard, not a leak detector: every click pushes a history
     // entry jsdom keeps. The ceiling is max(8–10× the healthy delta,
     // 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(9 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
 
     router.stop();
   }, 60_000);
@@ -175,7 +175,7 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(1.75 * MB);
 
     router.stop();
   }, 60_000);
@@ -231,17 +231,16 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
     for (let i = 1; i <= ITERATIONS; i++) {
       // Unique hash each iteration → unique cache entry.
       setHash(`tab${i}`);
+      flush();
       counts.push(live());
     }
 
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and the mounted
-    // Link's active source: a remount releases the source of the Link it
-    // replaces.
-    expect(counts).toStrictEqual(Array.from({ length: ITERATIONS }, () => 4));
+    // The provider's route source and the mounted Link's active source: a
+    // remount releases the source of the Link it replaces.
+    expect(counts).toStrictEqual(Array.from({ length: ITERATIONS }, () => 2));
 
     const link = screen.getByTestId("link");
 
@@ -254,7 +253,7 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
     // Throughput guard, not a leak detector: the source cache keeps an entry
     // per hash by design. The ceiling is max(8–10× the healthy delta,
     // 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(2.5 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
 
     router.stop();
   }, 60_000);

@@ -1172,14 +1172,9 @@
       "1a9864dfed80",
       "d7294177f708"
     ],
-    "packages/solid/src/createRouteSelector.ts": [
-      "2449c43534f8",
-      "aee41286fae3",
-      "19cd0604bf0c",
-      "3f01c7fca642"
-    ],
+    "packages/solid/src/createRouteSelector.ts": [],
     "packages/solid/src/directives/link.tsx": [
-      "0a6bb5985d07"
+      "69d9a31cba47"
     ],
     "packages/solid/src/hooks/useRouteEnter.tsx": [
       "5e4cd13e6b7b"
@@ -1559,10 +1554,10 @@
       "b07ea92df218",
       "6bf4adbf0517",
       "a417c270bd66",
-      "d46204beacb8",
-      "c85bdc830023",
+      "d1826c0e3e0d",
+      "8f9ced9ff6e0",
       "eff9adb98c03",
-      "51b3f257d0d0",
+      "10436d02ecb9",
       "508da06be954",
       "5be01a5066c1",
       "1bbe26330639",

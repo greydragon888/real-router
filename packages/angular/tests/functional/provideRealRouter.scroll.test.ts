@@ -153,6 +153,39 @@ describe("provideRealRouter — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(512);
   });
 
+  it("a page unloaded in the frame after a navigation saves the position of the route on screen", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const unloadAt = (y: number): unknown => {
+      Object.defineProperty(globalThis, "scrollY", {
+        value: y,
+        configurable: true,
+      });
+      globalThis.dispatchEvent(new Event("pagehide"));
+
+      return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
+    };
+
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+      frames.push(cb),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, { scrollRestoration: { mode: "restore" } }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    await router.navigate("users");
+
+    expect(unloadAt(100)).toStrictEqual({ "/": 100 });
+
+    for (const frame of frames.splice(0)) {
+      frame(0);
+    }
+
+    expect(unloadAt(40)).toStrictEqual({ "/": 100, "/users": 40 });
+  });
+
   it("keeps to the container it was given at bootstrap", () => {
     const list = document.createElement("div");
     const other = document.createElement("div");

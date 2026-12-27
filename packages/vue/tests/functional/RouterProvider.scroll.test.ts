@@ -1404,6 +1404,25 @@ describe("RouterProvider — scrollRestoration (destroyed guard)", () => {
     vi.advanceTimersByTime(10);
   });
 
+  it("a page unloaded in the frame after a navigation saves the position of the route on screen", async () => {
+    const unloadAt = (y: number): unknown => {
+      setScrollY(y);
+      globalThis.dispatchEvent(new Event("pagehide"));
+
+      return JSON.parse(sessionStorage.getItem(STORAGE_KEY)!);
+    };
+
+    mountRouterProvider(router, { scrollRestoration: { mode: "restore" } });
+
+    await router.navigate("about");
+
+    expect(unloadAt(100)).toStrictEqual({ "/": 100 });
+
+    vi.advanceTimersByTime(10);
+
+    expect(unloadAt(40)).toStrictEqual({ "/": 100, "/about": 40 });
+  });
+
   it("restorePos retry bails when the provider is destroyed mid-budget", async () => {
     const navRouter = createNavRouter({ direction: "back" });
 

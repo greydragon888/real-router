@@ -1,26 +1,22 @@
-import { createSignal, ErrorBoundary, onMount } from "solid-js";
-import { isServer } from "solid-js/web";
+import { createSignal, Errored, onSettled } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Demonstrates two Solid SSR-relevant patterns:
 //
-//   1. <ErrorBoundary fallback={(err, reset) => ...}> — Solid's primitive
+//   1. <Errored fallback={(err, reset) => ...}> — Solid's primitive
 //      for catching errors thrown during render or in child resources.
-//      The `reset` argument is what makes Solid's ErrorBoundary distinct
+//      The `reset` argument is what makes Solid's Errored distinct
 //      from React's: callers can re-attempt the failed branch without
 //      remounting the whole tree.
 //
-//   2. onMount + isServer — Solid's safe pattern for client-only side
-//      effects. `isServer` is a compile-time constant: dead-code
-//      elimination removes the body on the server, so window-only APIs
-//      stay out of the SSR bundle.
+//   2. onSettled — Solid's safe place for client-only side effects: a
+//      server never runs it, so window-only APIs need no guard there.
 //
 // The crash trigger toggles a signal that a child component reads inside
 // its render path. When `crashed` is true, the child throws; the boundary
-// catches it and renders the @failed fallback with `reset`. Clicking
-// "Try again" calls `reset()` and `setCrashed(false)`, restoring the
-// original tree.
+// catches it and renders the fallback with `reset`. Clicking "Try again"
+// calls `reset()` and `setCrashed(false)`, restoring the original tree.
 
 declare global {
   interface Window {
@@ -39,7 +35,7 @@ const instrumentationHost = globalThis as unknown as Window;
 function CrashOnDemand(props: { crashed: boolean }): JSX.Element {
   // Solid components run their function body once. To re-throw on every
   // reactive update, derive a reactive accessor that throws inline. The
-  // ErrorBoundary catches the throw because it happens inside a tracked
+  // Errored catches the throw because it happens inside a tracked
   // expression. Plain `if (props.crashed) throw` would only run at mount.
   const message = (): string => {
     if (props.crashed) {
@@ -55,26 +51,21 @@ function CrashOnDemand(props: { crashed: boolean }): JSX.Element {
 export function ProductActions(): JSX.Element {
   const [crashed, setCrashed] = createSignal(false);
 
-  // onMount is the SSR-safe place for side effects. It runs on the
-  // client after hydration, never on the server. The isServer guard is
-  // belt-and-suspenders — onMount alone would already be skipped on the
-  // server, but the explicit branch makes the safety contract obvious.
-  onMount(() => {
-    if (!isServer) {
-      instrumentationHost.__MOUNT_LOG__ ??= [];
-      instrumentationHost.__MOUNT_LOG__.push({
-        source: "ProductActions",
-        ts: Date.now(),
-      });
-    }
+  // Runs on the client after hydration, never on the server.
+  onSettled(() => {
+    instrumentationHost.__MOUNT_LOG__ ??= [];
+    instrumentationHost.__MOUNT_LOG__.push({
+      source: "ProductActions",
+      ts: Date.now(),
+    });
   });
 
   return (
-    <ErrorBoundary
-      fallback={(err: Error, reset) => (
+    <Errored
+      fallback={(err, reset) => (
         <section data-testid="product-actions-error">
           <h3>Actions unavailable</h3>
-          <p data-testid="actions-error-message">{err.message}</p>
+          <p data-testid="actions-error-message">{(err() as Error).message}</p>
           <button
             type="button"
             data-testid="actions-error-reset"
@@ -99,6 +90,6 @@ export function ProductActions(): JSX.Element {
           Trigger client error
         </button>
       </section>
-    </ErrorBoundary>
+    </Errored>
   );
 }

@@ -35,6 +35,15 @@ export default {
       range: ">=",
     },
     {
+      // The build tools of the Solid adapter and of its examples: `@solidjs/*` of
+      // the group below names Solid itself and its testing library.
+      label: "Solid's build tools are pinned (save-exact)",
+      packages: ["**"],
+      dependencies: ["@solidjs/compiler", "@solidjs/vite-plugin"],
+      dependencyTypes: ["prod", "dev"],
+      range: "",
+    },
+    {
       // UI frameworks and testing libraries are dev/test-only — they never ship
       // to consumers (published adapters expose them via peerDependency ranges,
       // governed by the ">= ranges" group above).

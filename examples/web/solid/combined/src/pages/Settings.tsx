@@ -2,13 +2,13 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { store } from "../../../../../shared/store";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Settings(): JSX.Element {
   const [displayName, setDisplayName] = createSignal("");
 
-  createEffect(() => {
-    store.set("settings:unsaved", displayName() !== "");
+  createEffect(displayName, (value) => {
+    store.set("settings:unsaved", value !== "");
   });
 
   onCleanup(() => {

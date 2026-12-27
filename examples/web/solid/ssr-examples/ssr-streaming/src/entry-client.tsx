@@ -1,7 +1,7 @@
 import { RouterProvider } from "@real-router/solid";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import { hydrateRouter } from "@real-router/ssr-utils";
-import { hydrate } from "solid-js/web";
+import { hydrate } from "@solidjs/web";
 
 import { App } from "./App";
 import { createAppRouter } from "./router/createAppRouter";
@@ -32,8 +32,17 @@ const loaderCalls: Record<string, number> = {};
 instrumentationHost.__LOADER_CALLS__ = loaderCalls;
 
 const instrumentedLoaders: DataLoaderFactoryMap = Object.fromEntries(
-  (Object.entries(loaders) as [string, DataLoaderFnFactory][]).map(
-    ([name, factory]) => [
+  Object.entries(loaders).map(([name, raw]) => {
+    // Per-route SSR mode (#597): non-function entries (`{ ssr: false }`)
+    // pass through as-is. Only the function form needs the loader-call
+    // counter wrap.
+    if (typeof raw !== "function") {
+      return [name, raw];
+    }
+
+    const factory = raw as DataLoaderFnFactory;
+
+    return [
       name,
       (r, getDep) => {
         const loader = factory(r, getDep);
@@ -44,9 +53,9 @@ const instrumentedLoaders: DataLoaderFactoryMap = Object.fromEntries(
           return loader(params);
         };
       },
-    ],
-  ),
-);
+    ];
+  }),
+) as DataLoaderFactoryMap;
 
 router.usePlugin(ssrDataPluginFactory(instrumentedLoaders));
 

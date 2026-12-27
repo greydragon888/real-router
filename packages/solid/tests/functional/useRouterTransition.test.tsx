@@ -2,13 +2,13 @@ import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { render, screen, renderHook } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show, flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { RouterProvider, useRouterTransition } from "@real-router/solid";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -79,6 +79,38 @@ describe("useRouterTransition", () => {
     await router.navigate("dashboard");
 
     expect(result().isTransitioning).toBe(false);
+  });
+
+  // One that waits for nothing has ended before Solid runs the readers.
+  it("reports a transition that waits for a guard, and none that waits for nothing", async () => {
+    const seen: boolean[] = [];
+
+    getLifecycleApi(router).addActivateGuard(
+      "settings",
+      () => () => Promise.resolve(true),
+    );
+
+    renderHook(
+      () => {
+        const transition = useRouterTransition();
+
+        createEffect(
+          () => transition().isTransitioning,
+          (isTransitioning) => {
+            seen.push(isTransitioning);
+          },
+        );
+      },
+      { wrapper: wrapper(router) },
+    );
+
+    await router.navigate("dashboard");
+
+    expect(seen).not.toContain(true);
+
+    await router.navigate("settings");
+
+    expect(seen).toContain(true);
   });
 
   it("isTransitioning === false upon TRANSITION_ERROR", async () => {
@@ -273,6 +305,7 @@ describe("useRouterTransition", () => {
     await Promise.resolve();
 
     fireEvent.click(screen.getByTestId("show"));
+    flush();
 
     expect(screen.getByTestId("status").textContent).toBe("false");
 

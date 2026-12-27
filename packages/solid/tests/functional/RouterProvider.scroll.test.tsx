@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { render } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
@@ -190,6 +190,7 @@ describe("RouterProvider — scrollRestoration", () => {
     ));
 
     globalThis.dispatchEvent(new Event("pagehide"));
+    flush();
 
     const raw = sessionStorage.getItem(STORAGE_KEY);
 
@@ -202,8 +203,8 @@ describe("RouterProvider — scrollRestoration", () => {
     unmount();
   });
 
-  // The utility subscribes to the router as it is created. Solid reads
-  // `scrollRestoration` in `onMount`, once, so a new object makes no other one.
+  // The utility subscribes to the router as it is created. The provider reads
+  // `scrollRestoration` once, as it mounts, so a new object makes no other one.
   it("replacing the options ref with same fields — does NOT re-create the utility", () => {
     const [opts, setOpts] = createSignal<ScrollRestorationOptions>({
       mode: "restore",
@@ -217,6 +218,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const subscribe = vi.spyOn(router, "subscribe");
 
     setOpts({ mode: "restore" });
+    flush();
 
     expect(subscribe).not.toHaveBeenCalled();
   });
@@ -261,6 +263,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
   it("captures the previous route's position on navigation", async () => {
     setScrollY(250);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -282,6 +285,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 
     setScrollY(120);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -299,6 +303,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 
     setScrollY(0);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -309,7 +314,8 @@ describe("RouterProvider — scrollRestoration", () => {
     await router.navigate("about");
 
     scrollTo.mockClear();
-    setScrollY(180); // user scrolled within "about"
+    setScrollY(180);
+    flush(); // user scrolled within "about"
 
     await router.navigate("about", {}, undefined, { reload: true });
 
@@ -424,6 +430,7 @@ describe("RouterProvider — scrollRestoration", () => {
     ));
 
     setScrollY(60);
+    flush();
 
     await router.navigate("about");
 
@@ -465,7 +472,7 @@ describe("RouterProvider — scrollRestoration", () => {
           : {},
     ],
     [
-      "a getter, as splitProps and a store give",
+      "a getter, as omit() and a store give",
       (boxes, name) => ({
         scrollRestoration: {
           get scrollContainer() {
@@ -599,6 +606,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
   it("storageKey: the positions go under the given key, and none under the default one", async () => {
     setScrollY(1200);
+    flush();
     render(() => (
       <RouterProvider
         router={router}
@@ -709,6 +717,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
   it("does not re-serialize when a route is left at its already-stored position", async () => {
     setScrollY(75);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -725,6 +734,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const setItem = vi.spyOn(sessionStorage, "setItem");
 
     setScrollY(75);
+    flush();
 
     // Leave "test" AGAIN at the same 75 → putPos sees cached[test] === 75 and
     // skips both the in-memory write and the setItem.
@@ -738,6 +748,7 @@ describe("RouterProvider — scrollRestoration", () => {
       throw new Error("storage blocked");
     });
     setScrollY(50);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -758,6 +769,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 
     setScrollY(200);
+    flush();
 
     render(() => (
       <RouterProvider
@@ -773,6 +785,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     scrollTo.mockClear();
     setScrollY(0);
+    flush();
 
     // Back to "test" → nav.direction === "back" → restore the saved test@200.
     await navRouter.navigate("test");
@@ -793,6 +806,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 
     setScrollY(310);
+    flush();
 
     render(() => (
       <RouterProvider
@@ -807,6 +821,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     scrollTo.mockClear();
     setScrollY(0);
+    flush();
 
     // navigationType === "traverse" → restore the saved test@310.
     await navRouter.navigate("test");
@@ -827,6 +842,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     await plain.start("/");
     setScrollY(140);
+    flush();
 
     render(() => (
       <RouterProvider router={plain} scrollRestoration={{ mode: "restore" }}>
@@ -846,6 +862,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const setItem = vi.spyOn(sessionStorage, "setItem");
 
     setScrollY(140);
+    flush();
 
     // Leaving it captures the route under its path, `/about`: no param value
     // reaches the key.
@@ -869,6 +886,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     await plain.start("/");
     setScrollY(90);
+    flush();
 
     render(() => (
       <RouterProvider router={plain} scrollRestoration={{ mode: "restore" }}>
@@ -915,6 +933,7 @@ describe("RouterProvider — scrollRestoration", () => {
       JSON.stringify({ "preexisting:{}": 300 }),
     );
     setScrollY(120);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -1035,6 +1054,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     // Store a position for /about by leaving it, then come back.
     setScrollY(90);
+    flush();
     await plain.navigate("home");
     await plain.navigate("about", { big: 1n as unknown as string });
 
@@ -1058,6 +1078,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 
     setScrollY(50);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -1127,6 +1148,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const setItem = vi.spyOn(sessionStorage, "setItem");
 
     globalThis.dispatchEvent(new Event("pagehide"));
+    flush();
 
     // onPageHide keys by path, so an unserializable param no longer skips
     // the capture.
@@ -1146,6 +1168,7 @@ describe("RouterProvider — scrollRestoration", () => {
     const setItem = vi.spyOn(sessionStorage, "setItem");
 
     globalThis.dispatchEvent(new Event("pagehide"));
+    flush();
 
     expect(setItem).not.toHaveBeenCalled();
   });
@@ -1210,6 +1233,7 @@ describe("RouterProvider — scrollRestoration (destroyed guard)", () => {
 
   it("skips capture for a second navigation before the first frame settles (#782)", async () => {
     setScrollY(100);
+    flush();
 
     render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>

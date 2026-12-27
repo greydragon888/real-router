@@ -17,9 +17,11 @@
 import { fc, test } from "@fast-check/vitest";
 import { createRouter, errorCodes } from "@real-router/core";
 import {
+  children,
   createComponent,
   createRenderEffect,
   createRoot,
+  flush,
   useContext,
 } from "solid-js";
 import { describe, expect, vi } from "vitest";
@@ -127,7 +129,7 @@ function mountProvider(
   const holder: { context?: RouterContextValue | null } = {};
 
   const dispose = createRoot((disposeRoot) => {
-    createComponent(RouterProvider, {
+    const view = createComponent(RouterProvider, {
       router,
       get children() {
         return createComponent(() => {
@@ -136,11 +138,14 @@ function mountProvider(
           holder.context = context;
 
           for (const name of names) {
-            createRenderEffect(() => {
-              if (context) {
-                track(context.routeSelector, name);
-              }
-            });
+            createRenderEffect(
+              () => {
+                if (context) {
+                  track(context.routeSelector, name);
+                }
+              },
+              () => {},
+            );
           }
 
           return null;
@@ -148,8 +153,17 @@ function mountProvider(
       },
     });
 
+    // A provider makes its children when they are read, and a memo nobody reads
+    // is disposed.
+    createRenderEffect(
+      children(() => view),
+      () => {},
+    );
+
     return disposeRoot;
   });
+
+  flush();
 
   const { context } = holder;
 
@@ -185,6 +199,7 @@ describe("routeSelector — Property Tests (Solid RouterProvider)", () => {
 
       for (const nav of navigations) {
         await navigateAllowingSameState(router, nav);
+        flush();
 
         for (const name of names) {
           const answer = router.isActiveRoute(name);
@@ -225,9 +240,11 @@ describe("routeSelector — Property Tests (Solid RouterProvider)", () => {
       reads.push(routeSelector(""));
 
       await router.start("/settings");
+      flush();
 
       for (const nav of navigations) {
         await navigateAllowingSameState(router, nav);
+        flush();
         reads.push(routeSelector(""));
       }
 

@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function About(): JSX.Element {
   return (
@@ -82,9 +82,8 @@ export function About(): JSX.Element {
           <code>page-animations/</code>.
         </li>
         <li>
-          Want library-native hero morph (<code>layoutId</code>) + list FLIP (
-          <code>Motion.li layout</code>) declaratively, with router-coordinated
-          semantics, willing to accept a ~6 KB bundle cost? Use{" "}
+          Want one transition for every page from a small library (~4 KB), with
+          router-coordinated semantics and no hero morph or list FLIP? Use{" "}
           <code>motion-animations/</code>.
         </li>
       </ul>

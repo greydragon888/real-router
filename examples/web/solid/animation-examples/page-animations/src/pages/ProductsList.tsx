@@ -4,7 +4,7 @@ import { For, createMemo } from "solid-js";
 import { useListFlip } from "../use-list-flip";
 import { useRouteAnimation } from "../use-route-animation";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface Product {
   id: string;

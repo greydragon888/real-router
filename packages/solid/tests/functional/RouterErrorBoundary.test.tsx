@@ -2,7 +2,7 @@ import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { render, screen, waitFor } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
-import { createSignal } from "solid-js";
+import { createSignal, Errored, flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/solid";
@@ -10,7 +10,7 @@ import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 import { labelOf } from "../helpers";
 
 import type { Router, RouterError, State } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("RouterErrorBoundary", () => {
   let router: Router;
@@ -177,6 +177,7 @@ describe("RouterErrorBoundary", () => {
     });
 
     fireEvent.click(screen.getByTestId("dismiss"));
+    flush();
 
     expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
     expect(screen.getByTestId("children")).toBeInTheDocument();
@@ -215,6 +216,7 @@ describe("RouterErrorBoundary", () => {
     });
 
     fireEvent.click(screen.getByTestId("dismiss"));
+    flush();
 
     expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
 
@@ -265,6 +267,29 @@ describe("RouterErrorBoundary", () => {
       }
     });
 
+    // Solid shows the two in one go, so the page never had the first.
+    it("of two refusals in one task the second alone is shown and reported", async () => {
+      const onError = vi.fn();
+
+      renderDismissable(onError);
+
+      const refusals = await Promise.allSettled([
+        router.navigate("missing"),
+        router.navigate("home"),
+      ]);
+
+      expect(refusals.map(({ status }) => status)).toStrictEqual([
+        "rejected",
+        "rejected",
+      ]);
+      expect(screen.getByTestId("fallback").textContent).toContain(
+        errorCodes.SAME_STATES,
+      );
+      expect(onError.mock.calls.map(([error]) => labelOf(error))).toStrictEqual(
+        [errorCodes.SAME_STATES],
+      );
+    });
+
     it("resetError() of the second fallback hides it", async () => {
       getLifecycleApi(router).addActivateGuard("dashboard", () => () => false);
       renderDismissable();
@@ -281,6 +306,7 @@ describe("RouterErrorBoundary", () => {
       );
 
       fireEvent.click(screen.getByTestId("fallback"));
+      flush();
 
       expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
     });
@@ -305,6 +331,67 @@ describe("RouterErrorBoundary", () => {
       expect(onError).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId("fallback")).toBe(shown);
     });
+  });
+
+  // As the `fallback` of Solid's own <Errored> does.
+  it("another fallback takes the place of the one on the page", async () => {
+    const [isShort, setIsShort] = createSignal(false);
+
+    render(
+      () => (
+        <RouterErrorBoundary
+          fallback={
+            isShort()
+              ? () => <div data-testid="fallback">Failed</div>
+              : (error) => <div data-testid="fallback">{labelOf(error)}</div>
+          }
+        >
+          <div>App</div>
+        </RouterErrorBoundary>
+      ),
+      { wrapper },
+    );
+
+    await expect(router.navigate("missing")).rejects.toMatchObject({
+      code: errorCodes.ROUTE_NOT_FOUND,
+    });
+
+    expect(screen.getByTestId("fallback").textContent).toBe(
+      errorCodes.ROUTE_NOT_FOUND,
+    );
+
+    setIsShort(true);
+    flush();
+
+    expect(screen.getByTestId("fallback").textContent).toBe("Failed");
+  });
+
+  it("an error thrown by onError is the nearest <Errored>'s, and the next page comes", async () => {
+    const { container } = render(
+      () => (
+        <Errored fallback={(error) => (error() as Error).message}>
+          <RouterErrorBoundary
+            fallback={() => "refused"}
+            onError={() => {
+              throw new Error("onError failed");
+            }}
+          >
+            the page
+          </RouterErrorBoundary>
+        </Errored>
+      ),
+      { wrapper },
+    );
+
+    await expect(router.navigate("missing")).rejects.toMatchObject({
+      code: errorCodes.ROUTE_NOT_FOUND,
+    });
+
+    expect(container.textContent).toBe("onError failed");
+
+    await router.navigate("dashboard");
+
+    expect(container.textContent).toBe("the page");
   });
 
   it("onError called on error", async () => {
@@ -375,7 +462,9 @@ describe("RouterErrorBoundary", () => {
 
     const firstOnError = vi.fn();
     const secondOnError = vi.fn();
-    const [handler, setHandler] = createSignal(firstOnError);
+    const [handler, setHandler] = createSignal<typeof firstOnError>(
+      () => firstOnError,
+    );
 
     render(
       () => (
@@ -407,6 +496,7 @@ describe("RouterErrorBoundary", () => {
     const firstOnErrorCallsBeforeSwap = firstOnError.mock.calls.length;
 
     setHandler(() => secondOnError);
+    flush();
 
     await expect(router.navigate("settings")).rejects.toMatchObject({
       code: errorCodes.CANNOT_ACTIVATE,
@@ -416,13 +506,8 @@ describe("RouterErrorBoundary", () => {
       expect(secondOnError).toHaveBeenCalled();
     });
 
-    // audit-2026-05-17 §1 MEDIUM #10 — secondOnError fires at least once
-    // for the post-swap navigation. The reactive effect re-runs whenever
-    // the snapshot accessor flips, so the handler may pick up BOTH the
-    // pre-swap snapshot (still error-flagged) and the new error — total
-    // ≥ 1 calls. The `.at(-1)` check below verifies the LAST call carries
-    // the post-swap error code; here we only lock the lower bound.
-    expect(secondOnError.mock.calls.length).toBeGreaterThanOrEqual(1);
+    // The error on the page has been reported to the handler of its time.
+    expect(secondOnError).toHaveBeenCalledTimes(1);
 
     // After reassignment, new navigation errors land on secondOnError — the
     // latest one must be SAME_STATES-free and carry the CANNOT_ACTIVATE code
@@ -460,6 +545,7 @@ describe("RouterErrorBoundary", () => {
     expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("link"));
+    flush();
 
     await waitFor(() => {
       expect(screen.getByTestId("fallback")).toBeInTheDocument();
@@ -584,6 +670,7 @@ describe("RouterErrorBoundary", () => {
     );
 
     fireEvent.click(screen.getByTestId("dismiss"));
+    flush();
 
     expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
 

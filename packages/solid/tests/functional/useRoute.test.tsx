@@ -1,6 +1,6 @@
 import { errorCodes } from "@real-router/core";
-import { renderHook } from "@solidjs/testing-library";
-import { createEffect } from "solid-js";
+import { renderHook, render } from "@solidjs/testing-library";
+import { createEffect, Errored } from "solid-js";
 import {
   describe,
   beforeEach,
@@ -15,7 +15,7 @@ import { RouterProvider, useRoute } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Params, Router, RouterError } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -81,9 +81,28 @@ describe("useRoute hook", () => {
   it("should throw a clear error if router has not started yet", () => {
     const unstartedRouter = createTestRouterWithADefaultRouter();
 
-    expect(() =>
-      renderHook(() => useRoute(), { wrapper: wrapper(unstartedRouter) }),
-    ).toThrow(
+    let failure: unknown;
+    const Reader = (): null => {
+      useRoute();
+
+      return null;
+    };
+
+    render(() => (
+      <RouterProvider router={unstartedRouter}>
+        <Errored
+          fallback={(error) => {
+            failure = error();
+
+            return null;
+          }}
+        >
+          <Reader />
+        </Errored>
+      </RouterProvider>
+    ));
+
+    expect((failure as Error).message).toMatch(
       /useRoute called with no active route\. Did you forget to await router\.start\(\) before rendering, or is the router stopped\/disposed\?/,
     );
   });
@@ -102,11 +121,12 @@ describe("useRoute hook", () => {
       () => {
         const routeState = useRoute();
 
-        createEffect(() => {
-          // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-          routeState().route.name;
-          effectRunCount++;
-        });
+        createEffect(
+          () => routeState().route.name,
+          () => {
+            effectRunCount++;
+          },
+        );
       },
       { wrapper: wrapper(router) },
     );
@@ -173,9 +193,12 @@ describe("useRoute hook", () => {
         destructuredName = route.name;
 
         // CORRECT pattern — reads via accessor inside a reactive owner.
-        createEffect(() => {
-          accessorName = routeState().route.name;
-        });
+        createEffect(
+          () => routeState().route.name,
+          (value) => {
+            accessorName = value;
+          },
+        );
       },
       { wrapper: wrapper(router) },
     );

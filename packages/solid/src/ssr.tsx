@@ -1,8 +1,8 @@
-// SSR-feature entry — Solid 1.7+
+// SSR-feature entry
 //
 // Server-side and SSR-aware components/hooks. Mirror of `@real-router/react/ssr`
-// — same exports, Solid-native idioms (Accessor returns, createResource-backed
-// Await, native Suspense for Streamed).
+// — same exports, Solid's own idioms: hooks return accessors, `Await` is an async
+// memo, `Streamed` is a `<Loading>`.
 
 // Components
 export { ClientOnly } from "./components/ClientOnly";

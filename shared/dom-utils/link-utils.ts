@@ -177,11 +177,11 @@ export function targetsAnotherContext(
 }
 
 /**
- * The same question, asked about an ELEMENT — for the `use:link` / `v-link`
- * forms, which attach to whatever element the consumer wrote and so cannot
- * assume an anchor (#1834). The `<Link>` components pass a value instead
- * (they render the anchor), and so does Angular's directive (its selector is
- * `a[realLink]`).
+ * The same question, asked about an ELEMENT — for the directives (`use:link`,
+ * `v-link`, `ref={link()}`), which attach to whatever element the consumer
+ * wrote and so cannot assume an anchor (#1834). The `<Link>` components pass a
+ * value instead (they render the anchor), and so does Angular's directive (its
+ * selector is `a[realLink]`).
  *
  * ⚠ `tagName`, never `instanceof HTMLAnchorElement`, for the reason
  * `applyLinkA11y` sets out below: the constructor belongs to the realm this
@@ -227,8 +227,8 @@ const isHyperlink = (passed: EventTarget): boolean =>
   (passed as Partial<Element>).matches?.(HYPERLINK) === true;
 
 /**
- * Whether a click or a key press on an element with `use:link` / `v-link` opens
- * its route, as far as the handlers that have run by now leave it.
+ * Whether a click or a key press on an element with a link directive opens its
+ * route, as far as the handlers that have run by now leave it.
  *
  * A prevented event is taken: a handler called it off, or a link inside the
  * element opened its own route. A click on a link inside that names another

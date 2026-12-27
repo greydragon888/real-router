@@ -33,7 +33,7 @@ async function startServer(): Promise<void> {
   // HEAD requests must NOT trigger the streaming pipeline. CDN probes,
   // health checks, and clients using `fetch(method: "HEAD")` only need
   // response headers — running renderToStream just to discard the body
-  // wastes CPU and prolongs Suspense awaits. Send a minimal 200 with
+  // wastes CPU and waits for the slowest section. Send a minimal 200 with
   // the right Content-Type and exit. Production HEAD handling could
   // mirror GET status codes (loader 404 → 404, etc.) but for the demo
   // a fixed 200 is sufficient to prove the early-exit contract.

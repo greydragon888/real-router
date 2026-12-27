@@ -7,8 +7,8 @@ interface DeferredContext {
 }
 
 const NEVER_PROMISE = new Promise<never>(() => {
-  // Intentionally never resolves — surfaces a forever-pending Suspense boundary
-  // when a key is requested that the loader never declared.
+  // Never resolves: a key that the loader has not declared keeps the fallback
+  // of its `<Loading>` on the page.
 });
 
 /**
@@ -16,13 +16,12 @@ const NEVER_PROMISE = new Promise<never>(() => {
  * inside an SSR data loader.
  *
  * Returns a Solid `Accessor<Promise<T>>` so the value tracks the active route
- * — re-reading on navigation picks up the new state's deferred map. Wrap with
- * `<Await name="key">{(value) => …}</Await>` (this package), which builds on
- * `createResource` + `<Suspense>` for native Solid streaming.
+ * — re-reading on navigation picks up the new state's deferred map. `<Await
+ * name="key">{(value) => …}</Await>` reads it, and so does a memo of the app:
+ * `createMemo(useDeferred("key"))`.
  *
- * Returns a forever-pending promise when the key is missing — surfaces
- * loader/consumer key drift as a visible Suspense fallback rather than a
- * silent runtime error.
+ * The promise of a missing key never settles, so a key that the loader and the
+ * component spell differently shows as a fallback that stays.
  */
 export function useDeferred<T = unknown>(key: string): Accessor<Promise<T>> {
   const routeAccessor = useRoute();

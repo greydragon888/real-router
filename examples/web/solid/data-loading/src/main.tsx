@@ -3,7 +3,7 @@ import { createRouter } from "@real-router/core";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
 import { preloadPluginFactory } from "@real-router/preload-plugin";
 import { RouterProvider } from "@real-router/solid";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 
 import { App } from "./App";
 import { routes } from "./routes";

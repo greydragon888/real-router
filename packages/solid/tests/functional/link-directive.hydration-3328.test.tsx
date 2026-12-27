@@ -1,15 +1,15 @@
-import { lazy } from "solid-js";
-import { hydrate } from "solid-js/web";
+import { hydrate } from "@solidjs/web";
+import { lazy, flush } from "solid-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { link, RouterProvider } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-describe("use:link on a page that hydrates (#3328)", () => {
+describe("link() on a page that hydrates (#3328)", () => {
   // Solid holds back the effects of a page that hydrates until the lazy parts of it have
-  // loaded. A page without an `onClick` has no listener of Solid's at `document`: here
-  // the click does not get there.
+  // loaded. The link has its turn on such a page as well, where the click stops on its
+  // way up.
   it("a link beside a lazy part that is yet to load opens its route", async () => {
     const router = createTestRouterWithADefaultRouter();
     const page = document.createElement("div");
@@ -28,7 +28,7 @@ describe("use:link on a page that hydrates (#3328)", () => {
         () => (
           <RouterProvider router={router}>
             {(() => {
-              link(button, () => ({ routeName: "about" }));
+              link({ routeName: "about" })(button);
 
               return <Late />;
             })()}
@@ -41,6 +41,7 @@ describe("use:link on a page that hydrates (#3328)", () => {
     const navigate = vi.spyOn(router, "navigate");
 
     button.click();
+    flush();
 
     expect(navigate).toHaveBeenCalledTimes(1);
   });

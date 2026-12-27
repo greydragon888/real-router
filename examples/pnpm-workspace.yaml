@@ -13,13 +13,13 @@ packages:
   - "console/*"
 peerDependencyRules:
   allowedVersions:
-    # vite-plugin-solid, up to 2.11.17, its latest, declares an optional peer on
+    # @solidjs/vite-plugin, up to 3.0.1, its latest, declares an optional peer on
     # @testing-library/jest-dom ^5 || ^6 || ^7, and strictPeerDependencies refuses
     # jest-dom 8 beside it. The plugin only resolves @testing-library/jest-dom/vitest
     # to add it to the test setup files, and 8 still exports that entry; its one
     # breaking change drops vitest below 5. Drop this when the plugin's range takes 8.
     # workaround: revisit:2027-06-14
-    'vite-plugin-solid>@testing-library/jest-dom': '8'
+    '@solidjs/vite-plugin>@testing-library/jest-dom': '8'
     # @angular/build pins @oxc-parser/binding-wasm32-wasi, an optional dependency
     # for WebContainer hosts, at an exact version. The binding depends on
     # @emnapi/core and @emnapi/runtime 2.0.0-alpha.6 exactly, and on an
@@ -37,9 +37,6 @@ overrides:
   # what their parents declare.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
-  # Fixed in parse5 8.1.1 alone; the root pnpm-workspace.yaml names the
-  # advisory and says why this reaches above what its parent declares.
-  parse5@7: '>=8.1.1 <9'
   # These three lift electron-builder's tree off glob 7 and minimatch 9.
   # @electron/asar 3 and temp's rimraf 2 depend on glob 7, which carries
   # GHSA-c6wh-w8c3-cv3g, fixed in glob 14.0.6 alone. @electron/universal 2

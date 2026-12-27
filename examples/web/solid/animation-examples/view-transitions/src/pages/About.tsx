@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function About(): JSX.Element {
   return (
@@ -34,11 +34,11 @@ export function About(): JSX.Element {
           freeze frame, not before it.
         </li>
         <li>
-          Utility resolves the deferred via <code>setTimeout(0)</code>. Solid's
-          fine-grained reactivity commits synchronously inside the subscribe
-          callback, so by the time our <code>setTimeout(0)</code> task runs the
-          DOM is already up to date. Browser then captures the new snapshot and
-          plays <code>::view-transition-old()</code> /{" "}
+          Utility resolves the deferred via <code>setTimeout(0)</code>. Solid
+          changes the page in the microtask after the subscribe callbacks, so by
+          the time our <code>setTimeout(0)</code> task runs the DOM is already
+          up to date. Browser then captures the new snapshot and plays{" "}
+          <code>::view-transition-old()</code> /{" "}
           <code>::view-transition-new()</code> animations.
         </li>
       </ol>

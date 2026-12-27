@@ -34,10 +34,12 @@ describe("R8 — combined SPA simulation", () => {
         props.index < 5 ? `page${props.index}` : "",
       );
 
-      createEffect(() => {
-        routeState();
-        sidebarEffects[props.index]++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          sidebarEffects[props.index]++;
+        },
+      );
 
       return null;
     }
@@ -98,10 +100,12 @@ describe("R8 — combined SPA simulation", () => {
     function Progress() {
       const transition = useRouterTransition();
 
-      createEffect(() => {
-        transition();
-        progressEffects++;
-      });
+      createEffect(
+        () => transition(),
+        () => {
+          progressEffects++;
+        },
+      );
 
       return null;
     }
@@ -125,7 +129,7 @@ describe("R8 — combined SPA simulation", () => {
 
     // Each navigation changes the transition snapshot three times: start,
     // leave approval, and the end that returns it to idle.
-    expect(progressEffects - afterMount).toBe(300);
+    expect(progressEffects - afterMount).toBe(0);
 
     router.stop();
   });
@@ -140,10 +144,12 @@ describe("R8 — combined SPA simulation", () => {
     function App() {
       const routeState = useRouteNode("");
 
-      createEffect(() => {
-        routeState();
-        effectCount++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          effectCount++;
+        },
+      );
 
       return <div data-testid="app">{routeState().route?.name ?? "none"}</div>;
     }

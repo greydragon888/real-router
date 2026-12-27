@@ -17,10 +17,12 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
     function Sub(props: { index: number }) {
       const routeState = useRouteNode(`route${props.index}`);
 
-      createEffect(() => {
-        routeState();
-        effectCounts[props.index]++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          effectCounts[props.index]++;
+        },
+      );
 
       return null;
     }
@@ -66,9 +68,12 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
     function Sub(props: { index: number }) {
       const routeState = useRouteNode("users");
 
-      createEffect(() => {
-        routeCaptures[props.index] = routeState().route?.name;
-      });
+      createEffect(
+        () => routeState().route?.name,
+        (value) => {
+          routeCaptures[props.index] = value;
+        },
+      );
 
       return null;
     }
@@ -81,10 +86,9 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
       </RouterProvider>
     ));
 
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and the ONE cached
-    // "users" node source all 100 components share.
-    expect(live()).toBe(4);
+    // The provider's route source and the ONE cached "users" node source all
+    // 100 components share.
+    expect(live()).toBe(2);
 
     await router.navigate("users.list");
 
@@ -133,10 +137,12 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
     function NewConsumer() {
       const routeState = useRouteNode("route0");
 
-      createEffect(() => {
-        routeState();
-        effectCount++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          effectCount++;
+        },
+      );
 
       return null;
     }
@@ -170,10 +176,12 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
     function R1Sub(props: { index: number }) {
       const routeState = useRouteNode(`route${props.index}`);
 
-      createEffect(() => {
-        routeState();
-        r1Effects++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          r1Effects++;
+        },
+      );
 
       return null;
     }
@@ -181,10 +189,12 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
     function R2Sub(props: { index: number }) {
       const routeState = useRouteNode(`route${props.index}`);
 
-      createEffect(() => {
-        routeState();
-        r2Effects++;
-      });
+      createEffect(
+        () => routeState(),
+        () => {
+          r2Effects++;
+        },
+      );
 
       return null;
     }

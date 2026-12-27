@@ -24,7 +24,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Packages that cannot be imported in plain Node.js (`types` used to head this
 # list; the package was folded into core as the /types subpath in wave-2):
-# - solid: solid-js runtime requires browser/DOM environment
+# - solid: its JSX is compiled for the DOM, and Node takes Solid's server build
 # - svelte: .svelte files require Svelte compiler
 # - angular: needs @angular/compiler + DI context at import time
 #            (e.g. PlatformLocation triggers JIT compilation of injectables)

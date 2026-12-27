@@ -5,7 +5,7 @@ import { Home } from "./pages/Home";
 import { ProductDetail } from "./pages/ProductDetail";
 import { Settings } from "./pages/Settings";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const links = [
   { routeName: "home", label: "Home" },
@@ -14,7 +14,7 @@ const links = [
 
 export function App(): JSX.Element {
   return (
-    <Layout title="Real-Router — use:link Directive" links={links}>
+    <Layout title="Real-Router — link Directive" links={links}>
       <RouteView nodeName="">
         <RouteView.Match segment="home">
           <Home />

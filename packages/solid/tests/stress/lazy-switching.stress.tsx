@@ -1,20 +1,20 @@
 import { render, screen, waitFor } from "@solidjs/testing-library";
-import { createSignal, lazy, onCleanup } from "solid-js";
+import { createSignal, lazy, onCleanup, flush } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { RouteView, RouterProvider } from "@real-router/solid";
 
 import { createStressRouter } from "./helpers";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * Audit section 7, scenario #10: RouteView switching between lazy() components
- * with Suspense fallback.
+ * with a fallback.
  *
  * Verifies:
  *   - Previous lazy component is disposed (onCleanup fires) on every switch.
- *   - Suspense fallback clears once the new chunk resolves.
+ *   - The fallback clears once the new chunk resolves.
  *   - Rapid A→B→A→B cycles do not leak onCleanup subscriptions.
  */
 describe("S8 — RouteView lazy switching (Solid)", () => {
@@ -91,7 +91,7 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
   });
 
   it("8.3 — 50 rapid switches with pending chunks — each chunk loads once, the active route mounts its chunk once resolved (audit-2026-05-17 §7 P1 #6)", async () => {
-    // Audit-7 P1 #6: a `<Suspense>` boundary that unmounts while a `lazy()`
+    // Audit-7 P1 #6: a `<Loading>` boundary that unmounts while a `lazy()`
     // chunk is still pending must not break the route that mounts it
     // later. Two lazy routes keep their chunk promises pending through a
     // 50-iteration switch storm, then resolve at the end: only the active
@@ -143,7 +143,7 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
     ));
 
     // 50 rapid switches WITHOUT resolving any chunk — fallback flips
-    // between load-users and load-admin. The Suspense boundary in
+    // between load-users and load-admin. The `<Loading>` boundary in
     // each `<RouteView.Match>` un/re-mounts on every nav.
     for (let i = 0; i < 50; i++) {
       const target = i % 2 === 0 ? "admin.dashboard" : "users.list";
@@ -176,7 +176,7 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
     router.stop();
   }, 60_000);
 
-  it("8.2: Suspense fallback clears after lazy chunk resolves", async () => {
+  it("8.2: the content stays while a lazy chunk loads beside it, with no fallback", async () => {
     const router = createStressRouter(0);
 
     await router.start("/users/list");
@@ -211,14 +211,17 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
     expect(screen.getByTestId("eager")).toBeInTheDocument();
 
     setShow(true);
+    flush();
 
-    // While the chunk is pending, Suspense shows its fallback.
-    await waitFor(() => {
-      expect(screen.getByText("users-fallback")).toBeInTheDocument();
-    });
+    // A `<Loading>` that has shown its content keeps it while the chunk loads.
+    expect(screen.getByTestId("eager")).toBeInTheDocument();
+    expect(screen.queryByText("users-fallback")).not.toBeInTheDocument();
 
     expect(screen.queryByTestId("slow")).not.toBeInTheDocument();
 
+    await waitFor(() => {
+      expect(resolveChunk).toBeDefined();
+    });
     resolveChunk({ default: SlowPage });
 
     await waitFor(() => {

@@ -61,7 +61,7 @@ const ADAPTERS = ["react", "preact", "solid", "vue", "svelte", "angular"];
 const FW_LIBS = {
   react: ["react", "react-dom/client", "react-dom/server"],
   preact: ["preact", "preact/hooks"],
-  solid: ["solid-js", "solid-js/web", "solid-js/store"],
+  solid: ["solid-js", "@solidjs/web"],
   vue: ["vue"],
   svelte: ["svelte", "svelte/store", "svelte/reactivity"],
   angular: ["@angular/core"],
@@ -72,6 +72,7 @@ const FRAMEWORK_OF = [
   /^(react)(?:-dom)?(?:\/|$)/,
   /^(preact)(?:\/|$)/,
   /^(solid)-js(?:\/|$)/,
+  /^@(solid)js\//,
   /^(vue)(?:\/|$)/,
   /^(svelte)(?:\/|$)/,
   /^@(angular)\//,
@@ -79,7 +80,7 @@ const FRAMEWORK_OF = [
 /** A framework a heading or a comment names, as it spells it. */
 const FRAMEWORK_NAMED = /\b(react|preact|solid|vue|svelte|angular)\b/gi;
 /** A non-React JSX fence names its runtime with a pragma on its first line. */
-const PRAGMA = { preact: "preact", solid: "solid-js", vue: "vue" };
+const PRAGMA = { preact: "preact", solid: "@solidjs/web", vue: "vue" };
 /** Diagnostics that say "this fence is not one program". */
 const NOT_A_PROGRAM = new Set([1108, 2300, 2323, 2391, 2393, 2451, 2484, 2693]);
 /** A name used and declared nowhere, in every wording TypeScript has for it. */

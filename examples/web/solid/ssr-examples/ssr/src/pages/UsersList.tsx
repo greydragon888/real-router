@@ -2,7 +2,7 @@ import { Link, useRoute } from "@real-router/solid";
 import { For, Show } from "solid-js";
 
 import type { UsersListData } from "../router/loaders";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const EMPTY_DATA: UsersListData = { users: [], sort: "asc" };
 

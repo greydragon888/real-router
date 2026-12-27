@@ -12,7 +12,7 @@ import {
 } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -425,11 +425,10 @@ describe("useRouteNode", () => {
       const subscribeSpy = vi.spyOn(router, "subscribe");
 
       // 3 distinct nodes × 2 consumers each → cache produces 3 sources,
-      // each backed by a router subscription. Strict equality: 3 (the
-      // provider's own — the shared active-name selector it holds from
-      // mount, its route source and its delivery listener) + 3 (one cached
-      // source per distinct node name) = 6 total. One subscribe per
-      // useRouteNode call would make it 9 (#P0.4 audit).
+      // each backed by a router subscription. Strict equality: 1 (the
+      // provider's route source) + 3 (one cached source per distinct node
+      // name) = 4 total. One subscribe per useRouteNode call would make it 7
+      // (#P0.4 audit).
       render(() => (
         <RouterProvider router={router}>
           <RouteNodeProbe name="users" />
@@ -441,7 +440,7 @@ describe("useRouteNode", () => {
         </RouterProvider>
       ));
 
-      expect(subscribeSpy).toHaveBeenCalledTimes(6);
+      expect(subscribeSpy).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -456,9 +455,12 @@ describe("useRouteNode", () => {
       const Child = () => {
         const node = useRouteNode("users");
 
-        createEffect(() => {
-          reads.push(node().route?.name);
-        });
+        createEffect(
+          () => node().route?.name,
+          (value) => {
+            reads.push(value);
+          },
+        );
 
         return null;
       };

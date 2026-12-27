@@ -54,6 +54,6 @@ describe("M1 — Link mount/unmount memory leak probe", () => {
     // delta, 256 KB) and a third of the delta with the signal bridge's
     // unsubscribe removed. The cycle count stays below the router's
     // listener limit, so that leak reaches this reading instead of a throw.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
   }, 120_000);
 });

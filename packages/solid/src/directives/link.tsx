@@ -1,5 +1,5 @@
 import { createActiveRouteSource } from "@real-router/sources";
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, onCleanup, onSettled } from "solid-js";
 
 import { EMPTY_PARAMS, EMPTY_OPTIONS } from "../constants";
 import { createSignalFromSource } from "../createSignalFromSource";
@@ -21,12 +21,12 @@ type DelegatedHandler = (
   ...args: [...unknown[], MouseEvent]
 ) => void;
 
-type Delegated = HTMLElement & { $$click?: DelegatedHandler | false | null };
+type Delegated = HTMLElement & { _$$click?: DelegatedHandler | false | null };
 
 /**
- * What opens the route of an element with `use:link`: the last one that the directive
- * was called with. An element that Solid has cleaned up has `null`, unless the browser
- * would load a page for a click on it.
+ * What opens the route of an element with `ref={link(…)}`: the last link that was put
+ * on it. An element that Solid has cleaned up has `null`, unless the browser would load
+ * a page for a click on it.
  */
 const links = new WeakMap<HTMLElement, (() => void) | null>();
 
@@ -45,39 +45,25 @@ export interface LinkDirectiveOptions<P extends Params = Params> {
   ignoreQueryParams?: boolean;
 }
 
-// `use:link` value type. Solid's compiler wraps the value into an accessor
-// (`use:link={X}` → `link(el, () => X)`), so the value IS the options object —
-// hence the OBJECT form `use:link={{ routeName }}` is canonical. The accessor
-// form `use:link={() => ({ routeName })}` double-wraps into `() => (() => opts)`,
-// so the directive receives a function and silently fails (no href, no nav).
-// The augmentation lives HERE (not in a standalone .d.ts) so tsc emits it and
-// rollup-plugin-dts bundles it into the published types — consumers get the same
-// strict `use:link` typing the package compiles against. See #976.
-declare module "solid-js" {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace JSX {
-    interface Directives {
-      link: LinkDirectiveOptions | undefined;
-    }
-  }
-}
-
 /**
  * Calls `navigate` for a click that opens the link: after the handlers of what is
  * inside it and its own, before those of what is around it.
  */
 function takeClicks(element: HTMLElement, navigate: () => void): void {
-  // An application can call the directive from an effect, on the same element again.
+  // An application can apply two links to one element.
   if (!links.has(element)) {
     listen(element);
   }
 
   links.set(element, navigate);
-  onCleanup(() => {
-    if (!leadsAway(element)) {
-      links.set(element, null);
-    }
-  });
+}
+
+/** What puts the last listener of a link last again. */
+const settlers = new WeakMap<HTMLElement, () => void>();
+
+/** Whether Solid has called the handlers it keeps on elements for this event. */
+function hasWalked(evt: Event): boolean {
+  return "_$SOLID_EVENT_OWNER" in evt;
 }
 
 function listen(element: HTMLElement): void {
@@ -98,11 +84,11 @@ function listen(element: HTMLElement): void {
     activation.navigate();
   }
 
-  // Solid keeps the `onClick` of an element in its `$$click`, and calls the handlers
-  // of a page from one listener at `document`, from the target up. The link takes
-  // that place, so its turn comes after the handlers inside it and its own.
+  // Solid keeps the `onClick` of an element in its `_$$click`, and calls the handlers
+  // of a page from one listener at the element it renders into, from the target up. The
+  // link takes that place, so its turn comes after the handlers inside it and its own.
   const delegated = element as Delegated;
-  let own = delegated.$$click;
+  let own = delegated._$$click;
 
   function handleClick(this: HTMLElement, ...args: [...unknown[], MouseEvent]) {
     try {
@@ -114,14 +100,14 @@ function listen(element: HTMLElement): void {
     }
   }
 
-  Object.defineProperty(delegated, "$$click", {
+  Object.defineProperty(delegated, "_$$click", {
     get: () => handleClick,
-    set: (handler: Delegated["$$click"]) => {
+    set: (handler: Delegated["_$$click"]) => {
       own = handler;
     },
   });
 
-  // An `on:click` inside the link that has closed it by now has taken its route away.
+  // A listener inside the link that has closed it by now has taken its route away.
   function arrive(evt: Event): void {
     const navigate = links.get(element);
 
@@ -130,16 +116,14 @@ function listen(element: HTMLElement): void {
     }
   }
 
-  // After Solid's listener at `document`, for an `onClick` inside the link that throws
-  // ends its walk before the link's turn; and where a listener around the link stops
-  // the click on its way there. An `onClick` inside that stops the click leaves the
-  // link closed, unless the browser would load the page of an `<a href>` instead.
-  //
-  // `this`, for Solid before 1.9.16 leaves a `currentTarget` of its own on the event.
-  function rescue(this: EventTarget, evt: Event): void {
+  // After Solid's listener, for an `onClick` inside the link that throws ends its walk
+  // before the link's turn; and where a listener around the link stops the click on its
+  // way there. An `onClick` inside that stops the click leaves the link closed, unless
+  // the browser would load the page of an `<a href>` instead.
+  function rescue(evt: Event): void {
     const isStopped = isPropagationStopped(evt);
 
-    if (this === document ? !isStopped || leadsAway(element) : isStopped) {
+    if (hasWalked(evt) ? !isStopped || leadsAway(element) : isStopped) {
       take(evt);
     }
   }
@@ -150,7 +134,9 @@ function listen(element: HTMLElement): void {
     const path = evt.composedPath();
     const index = path.indexOf(element);
     const inside = path.slice(0, index) as Delegated[];
-    const waits = [own, ...inside.map(({ $$click }) => $$click)].some(Boolean);
+    const waits = [own, ...inside.map(({ _$$click }) => _$$click)].some(
+      Boolean,
+    );
 
     if (isPropagationStopped(evt) || !waits) {
       take(evt);
@@ -172,96 +158,84 @@ function listen(element: HTMLElement): void {
 
   element.addEventListener("click", arrive);
   element.addEventListener("click", settle);
-  // An `on:click` written after `use:link` adds its listener after these.
-  onMount(() => {
+  // A ref written after the link can add a listener after these.
+  settlers.set(element, () => {
     element.removeEventListener("click", settle);
     element.addEventListener("click", settle);
   });
 }
 
+/**
+ * `ref={link({ routeName })}`: the options are read once, where the factory is
+ * called, and the callback it returns takes the element.
+ */
 export function link<P extends Params = Params>(
-  element: HTMLElement,
-  accessor: () => LinkDirectiveOptions<P>,
-): void {
+  options: LinkDirectiveOptions<P>,
+): (element: HTMLElement) => void {
   const router = useRouter();
-  const options = accessor();
-
-  // Single probe, single EMPTY_PARAMS default (audit-2026-05-17 §8a): the
-  // <a>-only branches asked three times and routeParams twice. The directive
-  // accessor is read once at init (documented "use:link Options Are Captured
-  // Once"), so both lookups are stable and worth hoisting.
-  //
-  // ⚠ `tagName`, never `instanceof HTMLAnchorElement` — same doctrine as
-  // `applyLinkA11y` and `anchorTargetsAnotherContext` (#1834). The constructor
-  // belongs to the realm this module loaded in, so a real anchor from an iframe
-  // `contentDocument` or a micro-frontend fails the check and the href is never
-  // written: measured, `getAttribute("href")` came back `null` where a
-  // same-realm anchor got `/about`.
-  const isAnchor = element.tagName === "A";
-  const resolvedRouteParams = (options.routeParams ?? EMPTY_PARAMS) as P;
+  const { routeName, routeParams, activeClassName } = options;
+  const resolvedRouteParams = (routeParams ?? EMPTY_PARAMS) as P;
   const resolvedRouteOptions = options.routeOptions ?? EMPTY_OPTIONS;
+  let element: HTMLElement | undefined;
 
-  // Set href on <a> elements. The cast restates what `tagName` just decided —
-  // `HTMLAnchorElement` names a constructor, and the check deliberately did not
-  // ask about one; the `href` accessor resolves through the element's OWN
-  // prototype, so it works whichever realm built it.
-  if (isAnchor) {
-    const anchor = element as HTMLAnchorElement;
-    const href = buildHref(router, options.routeName, resolvedRouteParams);
-
-    if (href === undefined) {
-      anchor.removeAttribute("href");
-    } else {
-      anchor.href = href;
-    }
-  }
-
-  applyLinkA11y(element);
-
-  // Active class tracking: only `isActive` is reactive (createEffect toggles
-  // the class on each emit). The `options` object itself is captured ONCE at
-  // init (see gotcha "use:link Options Are Captured Once") — changing
-  // `activeClassName` / `routeName` / `routeParams` later has no effect.
-  if (options.activeClassName) {
-    const activeClassName = options.activeClassName;
-    const activeSource = createActiveRouteSource(
-      router,
-      options.routeName,
-      // Pass RAW `options.routeParams` (NOT the EMPTY_PARAMS-defaulted
-      // `resolvedRouteParams`). When params are omitted the raw value is
-      // `undefined`, which `createActiveRouteSource` keys as the canonical ""
-      // (never "{}"), so a no-params `use:link` shares one cached source and one
-      // router subscription with every consumer asking the same question, a
-      // slow-path `<Link>` among them (`components/Link.tsx` passes raw
-      // `props.routeParams` for the same reason) — the #776 contract (#1438). A
-      // default-options `<Link>` answers from its `routeSelector` instead.
-      // `resolvedRouteParams` stays for buildHref (concrete object) + navigate.
-      options.routeParams,
-      // Query channel (RFC-4 M2, #1548) — `use:link` has no active search
-      // channel yet; the `<Link routeSearch>` prop wires it in a follow-up.
-      undefined,
-      {
-        strict: options.activeStrict ?? false,
-        ignoreQueryParams: options.ignoreQueryParams ?? true,
-      },
+  if (activeClassName) {
+    const isActive = createSignalFromSource(
+      createActiveRouteSource(
+        router,
+        routeName,
+        // RAW `routeParams`: `undefined` keys the source "" (#776, #1438).
+        routeParams,
+        undefined,
+        {
+          strict: options.activeStrict ?? false,
+          ignoreQueryParams: options.ignoreQueryParams ?? true,
+        },
+      ),
     );
-    const isActive = createSignalFromSource(activeSource);
 
-    createEffect(() => {
-      element.classList.toggle(activeClassName, isActive());
+    createEffect(isActive, (active) => {
+      element?.classList.toggle(activeClassName, active);
     });
   }
 
-  takeClicks(element, () => {
-    router
-      // Slot-shift (RFC-4 M2 / #1548): query channel at position 3 (unused),
-      // options at position 4.
-      .navigate(
-        options.routeName,
-        resolvedRouteParams,
-        undefined,
-        resolvedRouteOptions,
-      )
-      .catch(() => {});
+  onSettled(() => {
+    if (element) {
+      settlers.get(element)?.();
+    }
   });
+  onCleanup(() => {
+    if (element && !leadsAway(element)) {
+      links.set(element, null);
+    }
+  });
+
+  return (given) => {
+    element = given;
+
+    // ⚠ `tagName`, never `instanceof HTMLAnchorElement` — same doctrine as
+    // `applyLinkA11y` and `anchorTargetsAnotherContext` (#1834).
+    if (given.tagName === "A") {
+      const anchor = given as HTMLAnchorElement;
+      const href = buildHref(router, routeName, resolvedRouteParams);
+
+      if (href === undefined) {
+        anchor.removeAttribute("href");
+      } else {
+        anchor.href = href;
+      }
+    }
+
+    applyLinkA11y(given);
+
+    takeClicks(given, () => {
+      router
+        .navigate(
+          routeName,
+          resolvedRouteParams,
+          undefined,
+          resolvedRouteOptions,
+        )
+        .catch(() => {});
+    });
+  };
 }

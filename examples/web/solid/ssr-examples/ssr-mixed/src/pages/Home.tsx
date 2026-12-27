@@ -2,7 +2,7 @@ import { useRoute, useRouter } from "@real-router/solid";
 import { invalidate } from "@real-router/ssr-data-plugin";
 import { Show } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface HomeData {
   greeting: string;

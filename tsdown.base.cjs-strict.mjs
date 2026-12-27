@@ -11,8 +11,7 @@
 // sloppy body compiles it. Nothing is executed.
 //
 // `strictCommonJsPlugin` runs in the CJS build of every package
-// `tsdown.base.ts` configures and in the CJS output of
-// `packages/solid/rollup.config.mjs`; the smoke test
+// `tsdown.base.ts` configures; the smoke test
 // (`scripts/smoke-test-packages.sh`, Phase 6) runs `commonJsFailures` over
 // every installed package. The file name puts this module under turbo's
 // `tsdown.base.*` input, beside the config that loads it.
@@ -48,7 +47,7 @@ export const isStrictCommonJs = (code) => {
 };
 
 /**
- * A rollup or rolldown plugin that fails the build when a chunk of a CommonJS
+ * A rolldown plugin that fails the build when a chunk of a CommonJS
  * output is not strict code. Outputs of other formats pass untouched.
  */
 export const strictCommonJsPlugin = () => ({

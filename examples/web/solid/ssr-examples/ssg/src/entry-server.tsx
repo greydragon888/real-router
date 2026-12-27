@@ -6,7 +6,7 @@ import {
   getStaticPaths as getStaticPathsFromRouter,
   serializeRouterState,
 } from "@real-router/ssr-utils";
-import { generateHydrationScript, renderToString } from "solid-js/web";
+import { generateHydrationScript, renderToString } from "@solidjs/web";
 
 import { App } from "./App";
 import { createAppRouter } from "./router/createAppRouter";

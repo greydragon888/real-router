@@ -1,7 +1,7 @@
 import { createContext } from "solid-js";
 
 import type { HttpStatusSink } from "../utils/createHttpStatusSink";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export const HttpStatusContext = createContext<HttpStatusSink | null>(null);
 
@@ -14,8 +14,6 @@ export function HttpStatusProvider(
   props: HttpStatusProviderProps,
 ): JSX.Element {
   return (
-    <HttpStatusContext.Provider value={props.sink}>
-      {props.children}
-    </HttpStatusContext.Provider>
+    <HttpStatusContext value={props.sink}>{props.children}</HttpStatusContext>
   );
 }

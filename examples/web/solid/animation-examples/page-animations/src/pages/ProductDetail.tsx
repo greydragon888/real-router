@@ -3,7 +3,7 @@ import { Show, createMemo } from "solid-js";
 
 import { useRouteAnimation } from "../use-route-animation";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const COVERS: Partial<Record<string, { name: string; color: string }>> = {
   1: { name: "Crimson Flask", color: "#b91c1c" },

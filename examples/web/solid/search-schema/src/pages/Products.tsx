@@ -1,13 +1,7 @@
 import { Link, useNavigator, useRoute } from "@real-router/solid";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // Typing navigates once the user pauses for this long.
 const SEARCH_DEBOUNCE_MS = 300;
@@ -30,12 +24,10 @@ export function Products(): JSX.Element {
 
   // A new `q` — this input's own navigation, Back/Forward or a link — shows
   // in the input and drops a navigation still waiting on the debounce.
-  createEffect(
-    on(q, (value) => {
-      clearTimeout(timer);
-      setDraft(value);
-    }),
-  );
+  createEffect(q, (value) => {
+    clearTimeout(timer);
+    setDraft(value);
+  });
   onCleanup(() => {
     clearTimeout(timer);
   });

@@ -1,7 +1,7 @@
 // packages/solid/tests/property/helpers.ts
 
 import { fc } from "@fast-check/vitest";
-import { createStore } from "solid-js/store";
+import { createStore, flush } from "solid-js";
 import { vi } from "vitest";
 
 import type { RouterSource } from "@real-router/sources";
@@ -232,6 +232,8 @@ export function createMockSource<T>(initial: T): MockSource<T> {
       for (const cb of callbacks) {
         cb();
       }
+
+      flush();
     },
     setSnapshot: (value: T) => {
       current = value;
@@ -282,7 +284,7 @@ export interface StateLike {
 }
 
 // Plain data of a query or of a plugin's namespace: a scalar or none, a list, a
-// list of rows with an `id` — the key `reconcile` matches rows by — an object.
+// list of rows with an `id`, by which the store matches them, an object.
 const arbData: fc.Arbitrary<unknown> = fc.oneof(
   fc.option(arbPrimitive),
   fc.array(arbPrimitive, { maxLength: 3 }),
@@ -308,16 +310,22 @@ export type Published =
   | { kind: "data"; data: unknown }
   | { kind: "again"; index: number }
   | { kind: "edited"; index: number; row: number; rows: Published[] }
-  | { kind: "list" | "table"; rows: Published[] }
+  | { kind: RowsKind; rows: Published[] }
   | {
-      kind: "object" | "store" | "getter" | "cycle" | "instance";
+      kind: FieldsKind;
       id: number | undefined;
       fields: Record<string, Published>;
     };
 
+type RowsKind = "list" | "table";
+type FieldsKind = "object" | "store" | "getter" | "cycle" | "instance";
+
 // Two keys only: a place in one state often leads through an object of another.
-const { published: arbPublished } = fc.letrec<{ published: Published }>(
-  (tie) => ({
+const publishedOf = (
+  rowsKinds: readonly RowsKind[],
+  fieldsKinds: readonly FieldsKind[],
+): fc.Arbitrary<Published> =>
+  fc.letrec<{ published: Published }>((tie) => ({
     published: fc.oneof(
       { maxDepth: 3 },
       fc.record({ kind: fc.constant("data" as const), data: arbData }),
@@ -329,25 +337,18 @@ const { published: arbPublished } = fc.letrec<{ published: Published }>(
         rows: fc.array(tie("published"), { maxLength: 2 }),
       }),
       fc.record({
-        kind: fc.constantFrom("list" as const, "table" as const),
+        kind: fc.constantFrom(...rowsKinds),
         rows: fc.array(tie("published"), { maxLength: 4 }),
       }),
       fc.record({
-        kind: fc.constantFrom(
-          "object" as const,
-          "store" as const,
-          "getter" as const,
-          "cycle" as const,
-          "instance" as const,
-        ),
+        kind: fc.constantFrom(...fieldsKinds),
         id: fc.option(fc.nat(2), { nil: undefined }),
         fields: fc.dictionary(fc.constantFrom("at", "own"), tie("published"), {
           noNullPrototype: true,
         }),
       }),
     ),
-  }),
-);
+  })).published;
 
 /** A state as fast-check draws it. */
 export interface DrawnState {
@@ -360,17 +361,37 @@ export interface DrawnState {
  * What a router commits one state after another. The few keys repeat from state
  * to state, so an emission meets values it can write over.
  */
-export const arbStates: fc.Arbitrary<DrawnState[]> = fc.array(
-  fc.record({
-    name: fc.constantFrom("home", "users", "users.view"),
-    search: fc.dictionary(fc.constantFrom("tags", "q"), arbPublished, {
-      noNullPrototype: true,
+const statesOf = (
+  arbPublished: fc.Arbitrary<Published>,
+): fc.Arbitrary<DrawnState[]> =>
+  fc.array(
+    fc.record({
+      name: fc.constantFrom("home", "users", "users.view"),
+      search: fc.dictionary(fc.constantFrom("tags", "q"), arbPublished, {
+        noNullPrototype: true,
+      }),
+      context: fc.dictionary(fc.constantFrom("data", "visit"), arbPublished, {
+        noNullPrototype: true,
+      }),
     }),
-    context: fc.dictionary(fc.constantFrom("data", "visit"), arbPublished, {
-      noNullPrototype: true,
-    }),
-  }),
-  { minLength: 2, maxLength: 5 },
+    { minLength: 2, maxLength: 5 },
+  );
+
+/** States whose plugins publish Solid stores among other data. */
+export const arbStatesWithStores: fc.Arbitrary<DrawnState[]> = statesOf(
+  publishedOf(["list"], ["object", "store", "getter"]),
+);
+
+/**
+ * States with all the kinds. A store with a list that has a field, a cycle or an
+ * instance in it is not among them: a derived store of Solid shows these without
+ * the key of the field, the identity and the class.
+ */
+export const arbStates: fc.Arbitrary<DrawnState[]> = fc.oneof(
+  arbStatesWithStores,
+  statesOf(
+    publishedOf(["list", "table"], ["object", "getter", "cycle", "instance"]),
+  ),
 );
 
 class Instance {
@@ -402,10 +423,12 @@ export function commitStates(drawn: readonly DrawnState[]): {
   ): object => {
     switch (kind) {
       case "store": {
-        const [store, setStore] = createStore(fields);
+        const [store, setStore] = createStore<Record<string, unknown>>(fields);
 
         writes.push((value) => {
-          setStore("at", value);
+          setStore((state) => {
+            state.at = value;
+          });
         });
 
         return store;

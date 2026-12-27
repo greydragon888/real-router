@@ -401,12 +401,16 @@ const HOPS = new Map<string, string>([
     "packages/search-schema-plugin/src/plugin.ts › SearchSchemaPlugin.#removeForwardStateInterceptor",
     CORES,
   ],
+  [
+    "packages/solid/src/RouterProvider.tsx › RouterProvider().shown.subscribe.value.announce",
+    OWN,
+  ],
+  ["packages/solid/src/RouterProvider.tsx › createPageQueue()", OWN],
   ["packages/solid/src/RouterProvider.tsx › mountFeature()", OWN],
   ["packages/solid/src/context.ts", OWN],
   ["packages/solid/src/createRouteSelector.ts › Reader", OWN],
-  ["packages/solid/src/createStoreFromSource.ts › PlaceOf", OWN],
-  ["packages/solid/src/createStoreFromSource.ts › copyFields()", OWN],
   ["packages/solid/src/directives/link.tsx › activations.navigate", OWN],
+  ["packages/solid/src/directives/link.tsx › settlers", OWN],
   ["packages/sources/src", OWN],
   ["packages/ssr-data-plugin/src/server.ts › bootstrapForwarder()", OWN],
   ["packages/ssr-data-plugin/src/server.ts › buildSettlePromises()", OWN],
@@ -1062,11 +1066,11 @@ const RESULTS = new Map<string, string>([
   ],
   [
     "packages/solid/src/components/RouteView/components.tsx › children › call:createMarker().getChildren",
-    TYPED_VALUE,
+    RENDER_PROP,
   ],
   [
     "packages/solid/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
-    TYPED_VALUE,
+    RENDER_PROP,
   ],
   [
     "packages/solid/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.onError",
@@ -1075,10 +1079,6 @@ const RESULTS = new Map<string, string>([
   [
     "packages/solid/src/directives/link.tsx › handleClick › then:apply",
     PLATFORM_STANDARD,
-  ],
-  [
-    "packages/solid/src/directives/link.tsx › link › call:link().accessor",
-    TYPED_VALUE,
   ],
   [
     "packages/solid/src/hooks/useRouteEnter.tsx › useRouteEnter › call:RouteEnterHandler",
@@ -1297,7 +1297,7 @@ const RESULT_UNSUPPORTED = new Map<string, string>([
   ],
   [
     RENDER_PROP,
-    "react and preact render what a render prop returns, and a thenable there is the framework's to render",
+    "react, preact and solid render what a render prop or the children of a match give, and a thenable there is the framework's to render",
   ],
   [
     TYPED_VALUE,
@@ -1378,8 +1378,10 @@ function appliesOf(ink: ReadonlySet<string>): Applies {
     [
       RENDER_PROP,
       (key: string) =>
-        inPackages(key, ["preact", "react"]) &&
-        signOf(key) === "call:RouterErrorBoundaryProps.fallback",
+        (inPackages(key, ["preact", "react", "solid"]) &&
+          signOf(key) === "call:RouterErrorBoundaryProps.fallback") ||
+        (inPackages(key, ["solid"]) &&
+          signOf(key) === "call:createMarker().getChildren"),
     ],
     [
       CUSTOM_BROWSER,
@@ -1495,7 +1497,6 @@ const TOKEN_CELLS = new Map<string, string>([
 const TOKEN_NAMES = new Set([
   "#onError",
   "#subscribeFn",
-  "accessor",
   "children",
   "compare",
   "current",
@@ -1567,8 +1568,6 @@ const DIFFERENCE = {
   typeOnly: [] as string[],
   // A function of the package's own, under a name an application's shares.
   tokenOnly: [
-    "packages/solid/src/createRouteSelector.ts › subscribe › listener",
-    "packages/solid/src/RouterProvider.tsx › mountFeature › factory",
     "packages/vue/src/RouterProvider.ts › watchToggleableUtility › factory",
     "shared/browser-env/popstate-handler.ts › onHashchange › handler",
     "shared/browser-env/popstate-handler.ts › onPopstate › handler",
@@ -2654,15 +2653,24 @@ describe("the census reads what the packages outside core hand the application (
         RENDER_PROP,
         "packages/preact/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
       ),
-      solid: applies(
+      children: applies(
         RENDER_PROP,
-        "packages/solid/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
+        "packages/solid/src/components/RouteView/components.tsx › children › call:createMarker().getChildren",
+      ),
+      vue: applies(
+        RENDER_PROP,
+        "packages/vue/src/components/RouterErrorBoundary.ts › setup › call:RouterErrorBoundaryProps.fallback",
       ),
       onError: applies(
         RENDER_PROP,
         "packages/react/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.onError",
       ),
-    }).toStrictEqual({ fallback: true, solid: false, onError: false });
+    }).toStrictEqual({
+      fallback: true,
+      children: true,
+      vue: false,
+      onError: false,
+    });
     expect({
       member: applies(
         CUSTOM_BROWSER,

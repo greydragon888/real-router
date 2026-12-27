@@ -537,6 +537,7 @@ test("over this repository, the closure reaches what the suites run and stops at
     "vue",
     "svelte",
     "solid-js",
+    "@solidjs/web",
     "preact",
     "@angular/core",
     "vite",

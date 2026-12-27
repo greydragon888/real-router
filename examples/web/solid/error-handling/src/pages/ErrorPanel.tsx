@@ -1,20 +1,16 @@
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { errorStore } from "../error-store";
 
 import type { ErrorEntry } from "../error-store";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function ErrorPanel(): JSX.Element {
   const [errors, setErrors] = createSignal<readonly ErrorEntry[]>(
     errorStore.getAll(),
   );
 
-  createEffect(() => {
-    const unsub = errorStore.subscribe(() => setErrors(errorStore.getAll()));
-
-    onCleanup(unsub);
-  });
+  onCleanup(errorStore.subscribe(() => setErrors(errorStore.getAll())));
 
   return (
     <div class="card" style={{ "margin-top": "24px" }}>

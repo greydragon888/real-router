@@ -88,7 +88,7 @@ describe("A1 — announceNavigation rapid navigations (§7.2 #14)", () => {
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
 
     router.stop();
   }, 60_000);

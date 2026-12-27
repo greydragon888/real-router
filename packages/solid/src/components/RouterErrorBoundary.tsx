@@ -1,11 +1,11 @@
 import { createDismissableError } from "@real-router/sources";
-import { createEffect, Show } from "solid-js";
+import { createEffect, Show, untrack } from "solid-js";
 
 import { createSignalFromSource } from "../createSignalFromSource";
 import { useRouter } from "../hooks/useRouter";
 
 import type { RouterError, State } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export interface RouterErrorBoundaryProps {
   readonly children: JSX.Element;
@@ -26,19 +26,25 @@ export function RouterErrorBoundary(
   const router = useRouter();
   const snapshot = createSignalFromSource(createDismissableError(router));
 
-  createEffect(() => {
-    const snap = snapshot();
+  const { resetError } = untrack(snapshot);
 
+  createEffect(snapshot, (snap) => {
     if (snap.error) {
-      props.onError?.(snap.error, snap.toRoute, snap.fromRoute);
+      const onError = untrack(() => props.onError);
+
+      onError?.(snap.error, snap.toRoute, snap.fromRoute);
     }
   });
 
   return (
     <>
       {props.children}
-      <Show keyed when={snapshot().error}>
-        {(error) => props.fallback(error, snapshot().resetError)}
+      <Show when={snapshot().error} keyed>
+        {(error) => (
+          <Show when={props.fallback} keyed>
+            {(fallback) => fallback(error, resetError)}
+          </Show>
+        )}
       </Show>
     </>
   );

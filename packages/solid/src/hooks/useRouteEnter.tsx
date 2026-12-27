@@ -101,8 +101,7 @@ export function useRouteEnter(
   // sources rather than v8-ignored per adapter.
   const gate = createRouteEnterGate();
 
-  createEffect(() => {
-    const { route, previousRoute } = routeState();
+  createEffect(routeState, ({ route, previousRoute }) => {
     const context = gate(route, previousRoute, skipSameRoute);
 
     if (context) {

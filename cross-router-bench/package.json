@@ -21,7 +21,7 @@
     "@real-router/lifecycle-plugin": "*",
     "@real-router/react": "*",
     "@real-router/search-schema-plugin": "*",
-    "@real-router/solid": "*",
+    "@real-router/solid": "<0.30.0",
     "@real-router/svelte": "*",
     "@real-router/vue": "*",
     "@solidjs/router": "~1.0.3",

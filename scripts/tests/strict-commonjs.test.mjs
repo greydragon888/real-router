@@ -5,11 +5,10 @@
 // Run:  node --test scripts/tests/strict-commonjs.test.mjs
 //
 // The predicate's cells are module bodies. The plugin's are bundles handed to
-// its `generateBundle`, builds of a one-file package through the installed
+// its `generateBundle`, and builds of a one-file package through the installed
 // tsdown with the base config — its own path, and a package's own
-// `outputOptions` or `plugins` that drop the directive — and the outputs of
-// solid's rollup config. The smoke test's cells are package directories laid
-// out the way npm installs them.
+// `outputOptions` or `plugins` that drop the directive. The smoke test's cells
+// are package directories laid out the way npm installs them.
 
 import assert from "node:assert/strict";
 import {
@@ -32,10 +31,6 @@ import {
   isStrictCommonJs,
   strictCommonJsPlugin,
 } from "../../tsdown.base.cjs-strict.mjs";
-
-/** solid's builds: its declaration bundles write `file`, its JS ones `dir`. */
-const { default: solidBuilds } =
-  await import("../../packages/solid/rollup.config.mjs");
 
 const scratch = mkdtempSync(join(tmpdir(), "strict-commonjs-"));
 
@@ -247,26 +242,6 @@ describe("tsdown.base.ts builds strict CommonJS and fails without it", () => {
 
     assert.equal(stripped, 1);
     assert.match(String(error?.message), /not strict code: index\.js\./);
-  });
-});
-
-describe("packages/solid/rollup.config.mjs, which rollup builds", () => {
-  test("every CommonJS output of JS carries the check", () => {
-    const outputs = solidBuilds.flatMap((options) => [options.output].flat());
-    const commonJs = outputs.filter(
-      (output) => output.format === "cjs" && output.dir !== undefined,
-    );
-
-    assert.notEqual(commonJs.length, 0);
-
-    for (const output of commonJs) {
-      assert.ok(
-        (output.plugins ?? []).some(
-          (plugin) => plugin.name === "real-router:strict-commonjs",
-        ),
-        output.dir,
-      );
-    }
   });
 });
 

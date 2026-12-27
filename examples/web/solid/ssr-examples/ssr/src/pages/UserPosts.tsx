@@ -2,7 +2,7 @@ import { useRoute } from "@real-router/solid";
 import { For, Show } from "solid-js";
 
 import type { UserPostsData } from "../router/loaders";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function UserPosts(): JSX.Element {
   const routeState = useRoute();

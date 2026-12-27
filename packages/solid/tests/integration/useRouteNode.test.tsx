@@ -1,5 +1,6 @@
 import { renderHook, render, screen } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
+import { flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { useRouteNode, RouterProvider, useNavigator } from "@real-router/solid";
@@ -7,7 +8,7 @@ import { useRouteNode, RouterProvider, useNavigator } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("useRouteNode - Integration Tests", () => {
   let router: Router;
@@ -223,6 +224,7 @@ describe("useRouteNode - Integration Tests", () => {
       );
 
       fireEvent.click(screen.getByTestId("navigate-btn"));
+      flush();
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 

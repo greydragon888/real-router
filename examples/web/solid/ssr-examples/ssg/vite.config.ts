@@ -1,7 +1,7 @@
 import path from "node:path";
 
+import solid from "@solidjs/vite-plugin";
 import { defineConfig, type Plugin } from "vite";
-import solid from "vite-plugin-solid";
 
 function ssgServe(): Plugin {
   return {

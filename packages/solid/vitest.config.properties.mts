@@ -1,5 +1,5 @@
 import { mergeConfig, defineProject } from "vitest/config";
-import solidPlugin from "vite-plugin-solid";
+import solidPlugin from "@solidjs/vite-plugin";
 import propertiesConfig from "../../vitest.config.properties.mjs";
 
 export default mergeConfig(
@@ -9,12 +9,12 @@ export default mergeConfig(
     // (server.js stubs `reconcile` so identity-preservation invariants fail
     // under the SSR runtime). Mirror the functional config: solidPlugin +
     // browser conditions for true reactive-graph semantics.
-    plugins: [solidPlugin()],
+    plugins: [solidPlugin({ refresh: false })],
     resolve: {
       conditions: ["development", "browser"],
     },
     test: {
-      environment: "node",
+      environment: "jsdom",
       include: ["./tests/property/**/*.properties.ts"],
     },
   }),

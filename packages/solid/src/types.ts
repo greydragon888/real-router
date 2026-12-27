@@ -5,7 +5,7 @@ import type {
   SearchParams,
   State,
 } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export interface RouteState<P extends Params = Params> {
   route: State<P> | undefined;

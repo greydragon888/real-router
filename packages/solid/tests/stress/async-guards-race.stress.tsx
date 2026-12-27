@@ -62,9 +62,12 @@ describe("S10 — async-guards race stress (Solid)", () => {
     function Consumer() {
       const transition = useRouterTransition();
 
-      createEffect(() => {
-        snapshot = transition();
-      });
+      createEffect(
+        () => transition(),
+        (value) => {
+          snapshot = value;
+        },
+      );
 
       return null;
     }

@@ -62,9 +62,12 @@ describe("S11 — replaceHistoryState during active transition (Solid)", () => {
     function TransitionProbe() {
       const transition = useRouterTransition();
 
-      createEffect(() => {
-        snapshot = transition();
-      });
+      createEffect(
+        () => transition(),
+        (value) => {
+          snapshot = value;
+        },
+      );
 
       return null;
     }

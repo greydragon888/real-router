@@ -9,9 +9,9 @@ test.describe("Abort safety", () => {
 
     const sidebar = page.getByRole("complementary");
 
-    // Fire rapid clicks. mode="wait" queues exits; intermediate routes'
-    // entrances may be skipped if a newer navigation arrives before they
-    // mount. The essential invariant: final route is the last clicked.
+    // Fire rapid clicks. Each one calls off the navigation before it, so the
+    // pages in between never enter. The essential invariant: final route is
+    // the last clicked.
     await Promise.all([
       sidebar.getByRole("link", { name: "Products" }).click(),
       page

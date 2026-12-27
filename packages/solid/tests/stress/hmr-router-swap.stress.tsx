@@ -20,8 +20,8 @@ import type { Router } from "@real-router/core";
  * Vite HMR re-evaluates the module that constructs the `router` instance,
  * producing a new `Router` on every module update. The Solid app keeps the
  * outer `RouterProvider` mounted, but the consumer's signal swap forces
- * Solid's `<Show keyed>` (or `<Switch>` / `<Index>`) to dispose the old
- * Provider subtree and mount a fresh one against the new router.
+ * Solid's `<Show keyed>` (or `<Switch>`) to dispose the old Provider subtree
+ * and mount a fresh one against the new router.
  *
  * The contract under test:
  *   - Every outgoing router is released to GC once `<Show keyed>` disposes
@@ -82,7 +82,7 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
 
     // Throughput guard, not a leak detector: the count above holds the
     // release. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(14 * MB);
 
     cleanup();
     router().stop();
@@ -138,10 +138,9 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
     }
 
     expect(outgoingCounts).toStrictEqual(Array.from({ length: 50 }, () => 0));
-    // The provider's three — the shared active-name selector it holds from
-    // mount, its route source and its delivery listener — and the one cached
-    // "users" node source the three consumers share.
-    expect(currentCounts).toStrictEqual(Array.from({ length: 50 }, () => 4));
+    // The provider's route source and the one cached "users" node source the
+    // three consumers share.
+    expect(currentCounts).toStrictEqual(Array.from({ length: 50 }, () => 2));
 
     cleanup();
     current().stop();

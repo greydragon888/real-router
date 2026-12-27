@@ -3,7 +3,7 @@ import { createActiveRouteSource } from "@real-router/sources";
 import { render, screen } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -11,7 +11,8 @@ import { Link, RouterProvider } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router, State } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import type { ComponentProps } from "solid-js";
 
 describe("Link component", () => {
   let router: Router;
@@ -46,6 +47,51 @@ describe("Link component", () => {
     expect(link).toHaveAttribute("href", "/test");
   });
 
+  it.each<[form: string, target: ComponentProps<typeof Link>]>([
+    [
+      "routeName",
+      {
+        routeName: "items.item",
+        routeParams: { id: "123" },
+        routeSearch: { sort: "name" },
+        ignoreQueryParams: false,
+      },
+    ],
+    [
+      "to",
+      {
+        to: { name: "items.item", params: { id: "123" } },
+        ignoreQueryParams: true,
+      },
+    ],
+  ])(
+    "gives its element none of the props that are its own — %s",
+    (_, target) => {
+      render(
+        () => (
+          <Link
+            {...target}
+            routeOptions={{ replace: true }}
+            activeClassName="on"
+            activeStrict
+            hash="top"
+            onClick={() => {}}
+            target="_self"
+            class="nav"
+            data-testid="link"
+          >
+            Item
+          </Link>
+        ),
+        { wrapper },
+      );
+
+      expect(
+        new Set(screen.getByTestId("link").getAttributeNames()),
+      ).toStrictEqual(new Set(["class", "data-testid", "href", "target"]));
+    },
+  );
+
   it("should decompose a `to` descriptor into href + navigation (#1548)", async () => {
     const navigateSpy = vi.spyOn(router, "navigate");
 
@@ -68,6 +114,7 @@ describe("Link component", () => {
     expect(link).toHaveAttribute("href", "/test?tab=x");
 
     fireEvent.click(link);
+    flush();
 
     // navigate(name, params, search, opts) — the descriptor's search channel
     // lands at position 3.
@@ -195,6 +242,7 @@ describe("Link component", () => {
         expect(screen.getByTestId("unset-link")).not.toHaveClass("active");
 
         setName(unset);
+        flush();
 
         expect(screen.getByTestId("unset-link")).not.toHaveClass("active");
 
@@ -367,6 +415,7 @@ describe("Link component", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"), { button: 1 });
+      flush();
 
       // audit-2026-05-17 §1 MEDIUM #1 — strict call count + MouseEvent arg
       expect(onClickMock).toHaveBeenCalledTimes(1);
@@ -466,6 +515,7 @@ describe("Link component", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"));
+      flush();
 
       expect(router.navigate).not.toHaveBeenCalled();
       expect(router.getState()?.name).toStrictEqual(currentRouteName);
@@ -492,6 +542,7 @@ describe("Link component", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"), modifiers);
+      flush();
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -538,6 +589,7 @@ describe("Link component", () => {
         });
 
         fireEvent(link, evt);
+        flush();
 
         // In every cell, not just the render test above: these three components
         // gate on the PROP, so without this the whole table survives a revert
@@ -581,6 +633,7 @@ describe("Link component", () => {
         const link = screen.getByTestId("link");
 
         fireEvent(link, evt);
+        flush();
 
         expect(link.getAttribute("target")).toBe(attribute);
         expect(evt.defaultPrevented).toBe(true);
@@ -738,7 +791,9 @@ describe("Link component", () => {
 
     // Simulate pressing Enter on the link — browsers fire click on Enter for <a>
     fireEvent.keyDown(link, { key: "Enter" });
+    flush();
     fireEvent.click(link, { bubbles: true, cancelable: true });
+    flush();
 
     // audit-2026-05-17 §1 MEDIUM #4 — pin exact arg shape, not just any-Object
     expect(router.navigate).toHaveBeenCalledWith(
@@ -811,6 +866,7 @@ describe("Link component", () => {
     expect(screen.getByTestId("link")).toHaveAttribute("href", "/home");
 
     setName("about");
+    flush();
 
     // Destructured props are non-reactive — href stays at the initial value.
     expect(screen.getByTestId("link")).toHaveAttribute("href", "/home");
@@ -832,6 +888,7 @@ describe("Link component", () => {
     expect(screen.getByTestId("link")).toHaveAttribute("href", "/home");
 
     setName("about");
+    flush();
 
     // Reading via props.routeName keeps the reactive chain intact.
     expect(screen.getByTestId("link")).toHaveAttribute("href", "/about");
@@ -875,12 +932,15 @@ describe("Link component", () => {
     // because current route is "items.item" (not strictly equal). But because
     // props are captured at init, the class remains active.
     setStrict(true);
+    flush();
 
     expect(screen.getByTestId("link")).toHaveClass("active");
 
     // Workaround from gotcha: force remount by unmount+mount.
     setShowLink(false);
+    flush();
     setShowLink(true);
+    flush();
 
     // After remount, the new Link instance captures strict=true at init.
     // "items" is NOT strictly equal to "items.item" — no active class.
@@ -927,6 +987,7 @@ describe("Link component", () => {
     // fast path, ancestor stays active. (No tautological strict()===true
     // check — solid-js setSignal contract is not under test here.)
     setStrict(true);
+    flush();
 
     expect(screen.getByTestId("link")).toHaveClass("active");
   });
@@ -1130,6 +1191,7 @@ describe("Link component", () => {
         // swallows the rejection with .catch(() => {}). Use fireEvent
         // (sync) to avoid awaiting the rejection.
         fireEvent.click(screen.getByTestId("link"));
+        flush();
 
         expect(spy).toHaveBeenCalledTimes(1);
 

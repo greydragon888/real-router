@@ -11,7 +11,7 @@ import { UserProfile } from "./UserProfile";
 import { UsersList } from "./UsersList";
 
 import type { Params } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const routeLabels: Record<string, string> = {
   home: "Home",

@@ -3,7 +3,7 @@ import { createSignal, Show } from "solid-js";
 import { api } from "../../../../../shared/api";
 
 import type { User } from "../../../../../shared/api";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface LoginProps {
   readonly onLogin: (user: User) => Promise<void>;

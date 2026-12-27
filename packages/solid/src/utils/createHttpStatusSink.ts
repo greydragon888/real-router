@@ -18,9 +18,9 @@
  * - **Don't `Object.freeze` the sink.** The component writes to `.code`;
  *   freezing makes the assignment throw under ESM strict mode.
  * - **Hydration symmetry:** mount `<HttpStatusProvider>` on both server and
- *   client (with a throwaway client sink). Solid emits `data-hk` markers
- *   per component boundary; an extra provider on one side desyncs the
- *   counter and breaks the hydration walker.
+ *   client (with a throwaway client sink). Solid finds the server's elements by
+ *   ids that count the providers above them (`_hk`): with one on one side only
+ *   it finds none of them, and the server's page stays without its handlers.
  */
 export interface HttpStatusSink {
   code: number | undefined;

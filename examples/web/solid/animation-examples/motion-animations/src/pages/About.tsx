@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function About(): JSX.Element {
   return (
@@ -44,26 +44,24 @@ export function About(): JSX.Element {
 
       <h2>motion-animations/ (this example)</h2>
       <p>
-        Router-coordinated via{" "}
-        <a href="https://github.com/solidjs-community/solid-motionone">
-          <code>solid-motionone</code>
-        </a>{" "}
-        — Solid bindings around <a href="https://motion.dev">Motion One</a>.{" "}
-        <code>&lt;Presence exitBeforeEnter&gt;</code> wraps a single page-level{" "}
-        <code>&lt;Motion.div&gt;</code> keyed by an <code>exitToken</code>{" "}
-        counter bumped inside <code>useRouteExit</code>. The Promise the router
-        awaits resolves on the exiting element's <code>onMotionComplete</code> —
-        URL and UI stay in lock-step like the other three examples.
+        Router-coordinated via <code>animate()</code> from{" "}
+        <a href="https://motion.dev">
+          <code>motion/mini</code>
+        </a>
+        . One hook, called in <code>App</code>, moves the{" "}
+        <code>&lt;div&gt;</code> around the <code>RouteView</code>:{" "}
+        <code>useRouteExit</code> starts the exit and returns the Promise that
+        the router waits for, <code>useRouteEnter</code> starts the entry. URL
+        and UI stay in lock-step like the other three examples.
       </p>
       <p>
-        <strong>Difference from motion-react:</strong> the React equivalent (
-        <code>motion</code> v12+) ships <code>layoutId</code> for
-        cross-component hero morphs and <code>&lt;motion.li layout&gt;</code>{" "}
-        for automatic list reorder animations. Motion One — and therefore
-        solid-motionone — does not bundle these layout primitives. For those
-        scenarios in Solid, see <code>route-animations/</code> for the
-        hand-rolled WAAPI recipes (<code>useHeroMorph</code> ≈ 110 LOC,{" "}
-        <code>useListFlip</code> ≈ 230 LOC).
+        <strong>Difference from the React example:</strong> that one also uses{" "}
+        <code>layoutId</code> and <code>&lt;motion.li layout&gt;</code> of{" "}
+        <code>motion/react</code>, for the hero morph and the list reorder. This
+        one animates the page alone. For those scenarios in Solid, see{" "}
+        <code>route-animations/</code> for the hand-rolled WAAPI recipes (
+        <code>useHeroMorph</code> ≈ 110 LOC, <code>useListFlip</code> ≈ 230
+        LOC).
       </p>
 
       <h2>Decision tree</h2>
@@ -82,9 +80,9 @@ export function About(): JSX.Element {
           coordinated reorder, encapsulation? → <code>page-animations/</code>.
         </li>
         <li>
-          Cross-browser, declarative library-driven page transitions, willing to
-          add a small dependency, comfortable falling back to manual recipes for
-          hero morph / list FLIP? → <code>motion-animations/</code> (this).
+          Cross-browser, one library-driven transition for every page, willing
+          to add a small dependency, no hero morph, no list FLIP? →{" "}
+          <code>motion-animations/</code> (this).
         </li>
       </ul>
 
@@ -93,30 +91,22 @@ export function About(): JSX.Element {
         <strong>
           Library-driven entry/exit with router-coordinated semantics.
         </strong>{" "}
-        The router stays blocked on the page-level exit Promise (resolved by{" "}
-        <code>onMotionComplete</code>), so URL and UI stay in lock-step — same
-        semantics as <code>route-animations/</code> and{" "}
-        <code>page-animations/</code>, but the entry / exit choreography is
-        expressed through library primitives (declarative <code>animate</code> /{" "}
-        <code>exit</code> props on Motion components) instead of hand-rolled CSS
-        keyframes + <code>animationend</code> bookkeeping.
+        The router stays blocked on the page-level exit Promise, so URL and UI
+        stay in lock-step — same semantics as <code>route-animations/</code> and{" "}
+        <code>page-animations/</code>, but the entry and the exit are one
+        library call each instead of hand-rolled CSS keyframes +{" "}
+        <code>animationend</code> bookkeeping.
       </p>
 
       <h2>The wiring</h2>
       <p>
-        See <code>src/main.tsx</code>, <code>src/App.tsx</code>, and{" "}
-        <code>src/use-route-exit-coordination.ts</code>.{" "}
-        <code>useRouteExitCoordination()</code> bridges the leave-window with{" "}
-        <code>&lt;Presence&gt;</code>: it calls <code>useRouteExit</code> from{" "}
-        <code>@real-router/solid</code> with a handler that bumps an{" "}
-        <code>exitToken</code> (driving the keyed <code>&lt;Show&gt;</code>{" "}
-        remount, which Presence runs exit on) and returns a Promise resolved
-        when Motion fires <code>onMotionComplete</code>. The abort signal from{" "}
-        <code>useRouteExit</code> resolves the same Promise on rapid navigation,
-        so the router pipeline drains cleanly. Entry animations are declarative
-        — the <code>initial</code> / <code>animate</code> props on{" "}
-        <code>Motion.div</code> in <code>App.tsx</code>; no hook involvement
-        needed because Motion One handles mount-time animation natively.
+        See <code>src/App.tsx</code> and <code>src/use-page-transition.ts</code>
+        . The handler of <code>useRouteExit</code> from{" "}
+        <code>@real-router/solid</code> returns a Promise that resolves when the
+        exit has played. On rapid navigation the abort signal resolves it early,
+        so the router pipeline drains cleanly. The handler of{" "}
+        <code>useRouteEnter</code> plays the entry of each page that a
+        navigation opens.
       </p>
     </div>
   );

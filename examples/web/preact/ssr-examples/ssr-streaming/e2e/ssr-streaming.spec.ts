@@ -59,10 +59,13 @@ test.describe("Preact streaming SSR — smoke", () => {
 
   test("hydration completes without console errors", async ({ page }) => {
     const errors: string[] = [];
+    // An entry that throws leaves the page as the server sent it, and no
+    // console message says so.
+    const pageErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
     });
-    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("pageerror", (err) => pageErrors.push(err.message));
 
     await page.goto("/products/1");
     await page.waitForLoadState("networkidle");
@@ -71,6 +74,7 @@ test.describe("Preact streaming SSR — smoke", () => {
       /hydrat|mismatch/i.test(m),
     );
 
+    expect(pageErrors).toEqual([]);
     expect(hydrationErrors).toEqual([]);
   });
 

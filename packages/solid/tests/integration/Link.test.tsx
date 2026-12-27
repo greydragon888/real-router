@@ -2,6 +2,7 @@ import { getLifecycleApi } from "@real-router/core/api";
 import { render, screen } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
+import { flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -9,7 +10,7 @@ import { Link, RouterProvider } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("Link - Integration Tests", () => {
   let router: Router;
@@ -117,10 +118,12 @@ describe("Link - Integration Tests", () => {
       const link = screen.getByTestId("link");
 
       fireEvent.click(link, { shiftKey: true, ctrlKey: true });
+      flush();
 
       expect(router.getState()?.name).not.toBe("one-more-test");
 
       fireEvent.click(link, { altKey: true, metaKey: true });
+      flush();
 
       expect(router.getState()?.name).not.toBe("one-more-test");
     });
@@ -142,6 +145,7 @@ describe("Link - Integration Tests", () => {
       );
 
       fireEvent.click(screen.getByTestId("link"), { shiftKey: true });
+      flush();
 
       expect(onClickSpy).toHaveBeenCalled();
     });
@@ -236,7 +240,7 @@ describe("Link - Integration Tests", () => {
             routeName="one-more-test"
             aria-label="Test link"
             role="link"
-            tabIndex={0}
+            tabindex={0}
             data-testid="link"
           >
             Test

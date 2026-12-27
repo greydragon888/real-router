@@ -1,8 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 /**
  * Solid adapter-bench app — mirrors apps/react.tsx.
- * Commit mechanics: none needed — Solid's signal graph propagates
- * synchronously, so a plain navigate commits DOM updates inline.
+ * Commit mechanics: flush() — Solid batches writes into a microtask, and the
+ * call commits their DOM updates inline.
  * NB: useRoute()/useRouteNode() return Accessors (not objects).
  */
 import { createRouter } from "@real-router/core";
@@ -14,8 +14,8 @@ import {
   useRoute,
   useRouteNode,
 } from "@real-router/solid";
-import { For, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
+import { flush, For, Show } from "solid-js";
 
 import type { MountedApp } from "../shared/bench-utils.mjs";
 import type { Route } from "@real-router/core";
@@ -150,6 +150,7 @@ export async function mountTestApp(
   return {
     commitNavigate: (name, params, search) => {
       void router.navigate(name, params, search);
+      flush();
     },
     unmount: dispose,
   };

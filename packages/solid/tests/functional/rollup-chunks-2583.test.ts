@@ -39,14 +39,12 @@ const NOT_RUNTIME = new Set([MONOREPO_CONDITION, "types"]);
 /** The format each runtime condition's target is built in. */
 const FORMAT_OF: Record<string, string> = {
   solid: "es",
-  import: "es",
-  require: "cjs",
+  default: "es",
 };
 
 const FORMAT_ALIASES: Record<string, string> = {
   esm: "es",
   module: "es",
-  commonjs: "cjs",
 };
 
 const manifest = JSON.parse(
@@ -415,11 +413,11 @@ describe("rollup.config.mjs publishes one module graph (#2583)", async () => {
     });
 
     it("each subpath resolves `solid` before any other runtime condition, behind the monorepo's", () => {
-      // A bundler takes the first key its conditions match. `import`,
-      // `browser` or `node` ahead of `solid` would hand vite-plugin-solid the
-      // compiled DOM output again; `solid` ahead of the monorepo's condition
-      // would send the monorepo's own vite-plugin-solid builds (adapter-bench)
-      // to `dist`.
+      // A bundler takes the first key its conditions match. `default`,
+      // `browser` or `node` ahead of `solid` would hand `@solidjs/vite-plugin`
+      // the compiled DOM output; `solid` ahead of the monorepo's condition would
+      // send the monorepo's own builds with that plugin (adapter-bench) to
+      // `dist`.
       const subpaths = Object.entries(manifest.exports);
 
       expect(subpaths.length).toBeGreaterThan(0);

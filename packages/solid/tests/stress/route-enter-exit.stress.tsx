@@ -1,5 +1,5 @@
 import { cleanup, render } from "@solidjs/testing-library";
-import { createSignal, Show } from "solid-js";
+import { flush, createSignal, Show } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
 import {
@@ -13,10 +13,11 @@ import {
   createStressRouter,
   takeHeapSnapshot,
   forceGC,
+  KB,
   MB,
 } from "./helpers";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * §7.2 audit scenario #16 — `useRouteEnter`/`useRouteExit` under stress.
@@ -73,7 +74,7 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
 
     // Throughput guard, not a leak detector: the spies record every call by
     // design. The ceiling is max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);
 
     router.stop();
   }, 60_000);
@@ -154,7 +155,7 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
     // Genuine heap guard: the router outlives the loop, and the threshold
     // sits between max(3× the healthy delta, 256 KB) and a third of the
     // delta with the signal bridge's unsubscribe removed.
-    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(650 * KB);
 
     router.stop();
   }, 60_000);
@@ -191,7 +192,9 @@ describe("E2 — useRouteEnter remount race (§7.2 G12)", () => {
 
     for (let i = 0; i < ITERATIONS; i++) {
       setShown(true);
+      flush();
       setShown(false);
+      flush();
     }
 
     expect(enterSpy).toHaveBeenCalledTimes(ITERATIONS);

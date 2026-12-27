@@ -13,11 +13,12 @@
 
 import { render, renderHook } from "@solidjs/testing-library";
 import {
-  Suspense,
-  createResource,
+  Loading,
+  createMemo,
   createSignal,
   lazy,
-  onMount,
+  onSettled,
+  flush,
 } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,7 +32,7 @@ import type {
   RouteExitHandler,
   UseRouteExitOptions,
 } from "@real-router/solid";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -68,6 +69,39 @@ describe("useRouteExit", () => {
     expect(ctx.route.name).toBe("test");
     expect(ctx.nextRoute.name).toBe("about");
     expect(ctx.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  // Solid shows the two in one go, so the page of the first was never there.
+  it("the page on screen hears both of two navigations in one task", async () => {
+    const heard: string[] = [];
+
+    const Page = (props: { name: string }): JSX.Element => {
+      useRouteExit(({ nextRoute }) => {
+        heard.push(`${props.name} before ${nextRoute.name}`);
+      });
+
+      return <>{props.name}</>;
+    };
+
+    render(() => (
+      <RouterProvider router={router}>
+        <RouteView nodeName="">
+          <RouteView.Match segment="test">
+            <Page name="test" />
+          </RouteView.Match>
+          <RouteView.Match segment="about">
+            <Page name="about" />
+          </RouteView.Match>
+          <RouteView.Match segment="home">
+            <Page name="home" />
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>
+    ));
+
+    await Promise.all([router.navigate("about"), router.navigate("home")]);
+
+    expect(heard).toStrictEqual(["test before about", "test before home"]);
   });
 
   it("skips the handler on same-route navigation by default", async () => {
@@ -188,8 +222,9 @@ describe("useRouteExit", () => {
     // test inverted — React DOES swap via handlerRef; Solid does NOT.
     const initialHandler = vi.fn();
     const swappedHandler = vi.fn();
-    const [handler, setHandler] =
-      createSignal<typeof initialHandler>(initialHandler);
+    const [handler, setHandler] = createSignal<typeof initialHandler>(
+      () => initialHandler,
+    );
 
     render(() => (
       <RouterProvider router={router}>
@@ -201,6 +236,7 @@ describe("useRouteExit", () => {
     // `initialHandler` at component init, so this update is invisible to
     // the subscribed listener.
     setHandler(() => swappedHandler);
+    flush();
 
     await router.navigate("about");
 
@@ -360,7 +396,7 @@ describe("useRouteExit — explicit guard pins (Mini-sprint F.5 — audit-6 Stag
   });
 });
 
-describe("useRouteExit — a page its <Suspense> has not shown is never left (#3138)", () => {
+describe("useRouteExit — a page its <Loading> has not shown is never left (#3138)", () => {
   let router: Router;
   let log: string[];
   let created: number;
@@ -419,7 +455,7 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
     });
 
     function Data(): JSX.Element {
-      const [data] = createResource(async () => {
+      const data = createMemo(async () => {
         if (!released) {
           await pending;
         }
@@ -434,7 +470,7 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
   }
 
   it.each(["a lazy chunk", "a resource"] as const)(
-    "a page left while %s holds its <Suspense> back runs no exit handler",
+    "a page left while %s holds its <Loading> back runs no exit handler",
     async (kind) => {
       const { Sibling, release } = holdBack(kind);
 
@@ -473,16 +509,16 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
     },
   );
 
-  it("only the nearest <Suspense> holds the mount back: a page under one that is resolved is left while an outer one shows its fallback", async () => {
+  it("a page under a resolved <Loading> is not left while an outer one shows its fallback", async () => {
     const { Sibling } = holdBack("a lazy chunk");
 
     const { container } = render(() => (
       <RouterProvider router={router}>
         <RouteView nodeName="">
           <RouteView.Match segment="users" fallback={<p>loading</p>}>
-            <Suspense fallback={<p>inner</p>}>
+            <Loading fallback={<p>inner</p>}>
               <Users />
-            </Suspense>
+            </Loading>
             <Sibling />
           </RouteView.Match>
           <RouteView.Match segment="about">
@@ -492,7 +528,7 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
       </RouterProvider>
     ));
 
-    await router.navigate("users.list"); // the outer <Suspense> shows its fallback
+    await router.navigate("users.list"); // the outer <Loading> shows its fallback
     await settle();
 
     expect(container.textContent).toBe("loading");
@@ -500,14 +536,14 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
     await router.navigate("about");
     await settle();
 
-    expect(log).toStrictEqual(["users(users.list->about)"]);
+    expect(log).toStrictEqual([]);
   });
 
   it.each([
-    { from: "an ancestor's onMount", inBody: false },
+    { from: "an ancestor's onSettled", inBody: false },
     { from: "a descendant's body", inBody: true },
   ])(
-    "a page left from $from at the first render runs no exit handler, and is left once its own onMount has run",
+    "a page left from $from at the first render runs no exit handler, and is left once its own onSettled has run",
     async ({ inBody }) => {
       function Redirect(): JSX.Element {
         if (inBody) {
@@ -518,7 +554,7 @@ describe("useRouteExit — a page its <Suspense> has not shown is never left (#3
       }
 
       function Layout(props: Readonly<{ children: JSX.Element }>): JSX.Element {
-        onMount(() => {
+        onSettled(() => {
           if (!inBody) {
             void router.navigate("about");
           }

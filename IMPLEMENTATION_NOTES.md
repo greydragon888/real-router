@@ -2762,6 +2762,8 @@ Pipeline runs two turbo invocations in one VM:
 
 ### Package Smoke Test
 
+> **Updated (2026-12-27).** `@real-router/solid` is skipped for its build: its JSX is compiled for the DOM, and Node takes Solid's server build.
+
 CI job `smoke` (added after #413 and #418): packs all 24 public packages into tarballs, installs them into an isolated temp project via `npm install`, and verifies every export resolves with `import()`.
 
 **Script:** `scripts/smoke-test-packages.sh`
@@ -4342,6 +4344,8 @@ React package ignores `react`, `react-dom`, `@real-router/core`, `@real-router/r
 
 ### knip Configuration
 
+> **Updated (2026-12-27).** `packages/solid` ignores `@babel/preset-typescript` alone: `babel-preset-solid` left with Solid 1. See "The Solid adapter runs on Solid 2 and ships ES modules only".
+
 Uses knip v6+ (migrated from v5). Schema URL updated to `https://unpkg.com/knip@6/schema.json`.
 
 Global `ignoreDependencies`: `@stryker-mutator/api`, `jsdom` (test infrastructure).
@@ -5181,6 +5185,8 @@ Architecture and design: [`packages/react/ARCHITECTURE.md`](packages/react/ARCHI
 
 ### Build Tool Per Adapter
 
+> **Updated (2026-12-27).** Solid is built by rollup and `@solidjs/compiler`, as ES modules only. See "The Solid adapter runs on Solid 2 and ships ES modules only". Angular's row is in "`ngc` compiles the Angular adapter and tsdown bundles it".
+
 | Adapter | Build Tool                  | Reason                                          | Output               |
 | ------- | --------------------------- | ----------------------------------------------- | -------------------- |
 | React   | tsdown                      | Standard — pure `.tsx`                          | Dual ESM/CJS bundle  |
@@ -5200,6 +5206,8 @@ Architecture and design: [`packages/react/ARCHITECTURE.md`](packages/react/ARCHI
 - Type-checking via `svelte-check` (not `tsc`)
 
 ### Solid Package Specifics
+
+> **Updated (2026-12-27).** The JSX is compiled by `@solidjs/compiler`, and there is no CommonJS output. See "The Solid adapter runs on Solid 2 and ships ES modules only".
 
 `@real-router/solid` uses rollup + `babel-preset-solid`:
 
@@ -12139,6 +12147,8 @@ the config and comparing the task hash:
 
 ## Solid builds both entries from one input, and publishes its source under `solid` (#2583, 2026-09-26)
 
+> **Updated (2026-12-27).** One input for both entries, the `solid` condition and the guard stay. `dist/cjs` is gone, and `import` and `require` are one key, `default`. `dist/esm` is compiled by `@solidjs/compiler`, and the plugin that reads `solid` is `@solidjs/vite-plugin`. See "The Solid adapter runs on Solid 2 and ships ES modules only".
+
 ### Problem
 
 Two defects in what `@real-router/solid` published, both invisible inside the
@@ -13759,6 +13769,8 @@ The `@angular/build>vite` comments of all three workspaces stop naming the vite 
 
 > **2026-10-01.** The patch ignore of `babel-preset-solid` left with "Dependabot carries the float-set patches" and came back the same day: the first run tried its patch before solid-js's and failed. See "The patches group takes production dependencies only".
 
+> **Updated (2026-12-27).** The ignores of `babel-preset-solid` and of the majors of `solid-js` left with Solid 1, and `@solidjs/web` has one of its own. See "What the move to Solid 2 changed around the adapter".
+
 **Problem.** Every run of the Dependabot `/` entry ended in failure, and every run of `/examples` since 27.09 23:00: pnpm refused an update with `ERR_PNPM_PEER_DEP_ISSUES`, Dependabot recorded `dependency_file_not_resolvable` and marked the run failed, although it still opened the updates that resolved.
 
 **Solution.** The root entry ignores the majors of `vitest`, `@vitest/coverage-v8`, `@vitest/ui` and `@babel/*`, and the patches of `babel-preset-solid`; the examples entry ignores the majors of `vitest`.
@@ -14055,6 +14067,8 @@ It surfaced as `navigate/pre-commit-listener` going from 11.9 to 7.4 ms between 
 ## A task's cache key leaves out the root configs it does not read (2026-09-28)
 
 > **Updated (2026-12-17).** solid's `test` reads a `tsdown.base.*` file: its tests load `rollup.config.mjs`, which imports `tsdown.base.cjs-strict.mjs`, and `packages/solid/turbo.json` names that file among the inputs of `test` — "The CommonJS build carries "use strict", and the bundlers and the smoke test check it".
+
+> **Updated (2026-12-27).** solid's `test` reads no `tsdown.base.*` file any more: `rollup.config.mjs` builds no CommonJS and does not import the check.
 
 **Problem.** Under `futureFlags.globalConfiguration`, every file in `global.inputs` is prepended to the inputs of every task, so an edit to one root config re-keyed every task, whichever read it. The turbo telemetry holds the case: on 24.09 a push whose only root-config change was `eslint.config.mjs` missed 115 of 115 tasks in Post-Merge Build and ran 999 s, `bundle` included. Since 29.08, `eslint.config.mjs` changed in 14 commits on `master`, `vitest.config.*` in 5 and `tsdown.base.*` in 4, and each re-ran every package's tests, in CI and in the local hooks.
 
@@ -14516,6 +14530,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 > **Updated (2026-12-26).** Solid 2 gets no adapter package of its own: `@real-router/solid` itself moves to it — see "The peer range of the Solid adapter ends before Solid 2". The entries that ignore the majors of `solid-js` stay until the port.
 
+> **Updated (2026-12-27).** The port has come: the root and the `/examples` entries take `solid-js` 2 and `@solidjs/meta` 2, and the majors stay out of `/cross-router-bench` alone. See "What the move to Solid 2 changed around the adapter".
+
 **Problem.** The change of "Dependabot carries the float-set patches" (`62bad03b7`) started a run of every entry, and the root and `/examples` runs failed (Actions runs 36841032542 and 36841032694). The patches arrived as intended — #2635 and #2639, the `~` ones as lockfile changes alone — and three things did not:
 
 - A dev dependency matches `*` in `patches` and in `dev-dependencies` equally, and Dependabot gave the tie to the group listed first; the log reads `Skipping @types/node for group 'dev-dependencies' - belongs to more specific group 'patches'`. `patches` takes no minor, so the minors of the examples' dev dependencies arrived as PRs of their own (#2640–#2642) instead of one `dev-dependencies` PR.
@@ -14591,6 +14607,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 **Why an allowlist entry for node-forge.** No release fixes it: 1.4.0 is the latest and is affected. Its one dependent is `@sonar/scan` 5.0.1, the root devDependency that `pnpm sonar:local` runs on a developer's machine — no workflow runs it and no published package depends on it. The advisory concerns RSA PKCS#1 v1.5 signature verification, and @sonar/scan calls node-forge only to read a PKCS#12 truststore into PEM certificates, which verifies no signature. Control: the same scan with a copy of the config that lacks the entry reports the advisory and exits 1; with the entry it exits 0.
 
 ## babel-preset-solid trails solid-js by a patch (2026-10-02)
+
+> **Updated (2026-12-27).** The package left the root and the examples with Solid 1. `@solidjs/web` stands in the same relation to `solid-js` on Solid 2: see "What the move to Solid 2 changed around the adapter".
 
 > **Updated (2026-12-04).** The bump came by hand (`67a45236c`): all three lockfiles hold `babel-preset-solid` 1.9.19 and `babel-plugin-jsx-dom-expressions` 0.40.14. The patch ignore stays, so the lag opens again with the preset's next patch.
 
@@ -15116,6 +15134,8 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 **Decision.** Not done: the 100 % came from dropping two thirds of the code from the measurement. The floors stay; the package's `vitest.config.mts` comment, `CLAUDE.md` and `ARCHITECTURE.md` now say the aot copy cannot record those lines, rather than that it covers them. The aot tests still run those paths and assert what they produce: the fallback resolution of `RouteView` (S1, S2, M1, M2), its `matchEntries` (M3), and the directives' pure-href refresh, class change and same-snapshot early return.
 
 ## Solid: its phantom branches were the test transform's hot-reload code (2026-10-05)
+
+> **Updated (2026-12-27).** On Solid 2 the option is `refresh: false` of `@solidjs/vite-plugin`.
 
 > **Updated (2026-10-07).** Check 2 is gone; `scripts/sync-config.mjs` writes `sonar.coverage.exclusions` from the package walk: "Coverage leaves files out by role, and Sonar's coverage exclusions are generated".
 
@@ -18745,6 +18765,8 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 
 ## The CommonJS build carries "use strict", and the bundlers and the smoke test check it (#3281, 2026-12-17)
 
+> **Updated (2026-12-27).** solid ships no CommonJS, so the check is in the builds of tsdown alone, and `strict-commonjs.test.mjs` has no cell for solid's config. See "The Solid adapter runs on Solid 2 and ships ES modules only".
+
 ### Problem
 
 Node runs a CommonJS file as the body of a function, and the body is strict code only when its directive prologue holds `"use strict"`; an ES module is strict whatever it holds. The CJS build of the 20 packages tsdown builds carried no directive, so `require()` ran it as sloppy code, while `import` and the test suites, which load the sources as ES modules, ran the same code strict. Where the mode decides the outcome — a write to a frozen, sealed or read-only target, a `delete` of a non-configurable property — the ESM build throws a `TypeError` and the CJS build does nothing. `RouterError#setAdditionalFields` of `@real-router/core@0.186.0` was one such site, on an error the application froze; from core 0.187.0 it refuses that write by its own check in both builds (#3275).
@@ -19702,6 +19724,8 @@ And a correction could not reach the page: it waited for the next green weekly r
 
 ## A link takes its turn among the handlers of an event, and leaves one that they called off (#3328, 2026-12-24)
 
+> **Updated (2026-12-27).** What this record says of Solid is about Solid 1. The rule is the same on Solid 2, and the way to it is in "`link()` of Solid takes its turn in the walk of Solid 2".
+
 **Problem.** A `v-link` hears the same click as the handlers of the page and the browser, and it did not look at what they had done with it. It opened a route that a `@click.prevent` had called off. In a card that is a link, a click on a link inside opened both routes, the card's last. <kbd>Enter</kbd> on an `<a href>` navigated at the key press and again at the click that the browser makes of it. A link whose own handler closed its menu opened nothing, and one that is an `<a href>` loaded the page anew. Svelte's `use:link` had the same four, the second with a `<Link>` for the link inside. Solid's had the first two and, for an `<a href>` that an `on:click` took off the page, the page load. A `realLink` in a `realLink` had the second. A `<Link>` read `defaultPrevented` only when it had an `onClick` of its own, so a button inside it could not call the click off.
 
 **Solution.** A link opens its route in its turn: after the handlers of what is inside it and its own, but for Angular's. By then a prevented event is taken, by a handler that called it off or by a link inside that opened its own route. The event is the link's then: the browser does not follow the `href`, and a link around it opens nothing. `isLinkActivation` (`shared/dom-utils/link-utils.ts`) answers for the three directives, and each `<Link>` reads `defaultPrevented` itself. <kbd>Enter</kbd> counts when it is pressed on the element itself, and only where the browser makes no click of it.
@@ -20376,6 +20400,8 @@ A hook leaves the child behind, since even a healthy answer takes 0.9 s from the
 
 ## The Preact adapter drops the exit handler of a page as it unmounts (#2659, 2026-12-26)
 
+> **Updated (2026-12-27).** On Solid 2 a page that redirects as it mounts opens the page it asks for: Solid renders after the router's event, so nothing is reentrant there.
+
 ### Problem
 
 `useRouteExit` subscribed in `useEffect`. Preact 11 runs the cleanup of a `useEffect` after the next paint, so the handler of a page that has left stayed subscribed for about a frame, and a navigation that started in that frame called it again. Its refs are `null` by then: a handler that animates its own element threw, and the router refused the navigation.
@@ -20445,6 +20471,8 @@ Dependabot's #3258 carried the bump. Its lockfile also recorded 17 `@real-router
 - **What it does not hold.** No workflow runs the unit tests of the examples. The six Preact examples that have them pass on 11.3.0, 89 tests.
 
 ## The Solid stores hold copies of the router's states (#3170, 2026-12-26)
+
+> **Updated (2026-12-27).** This is the bridge of 0.29.2, for Solid 1. On Solid 2 the stores still hold copies, and Solid itself keeps out of what is not theirs: see "The Solid stores are derived from copies of the router's states".
 
 ### Problem
 
@@ -20516,6 +20544,8 @@ On a server the store gets the snapshot itself.
 
 ## The peer range of the Solid adapter ends before Solid 2 (#512, 2026-12-26)
 
+> **Updated (2026-12-27).** 0.30 is the port, and its range is `>=2.0.5 <3.0.0`: see "The Solid adapter runs on Solid 2 and ships ES modules only".
+
 ### Problem
 
 `solid-js >=1.7.0` admitted Solid 2, and the adapter cannot be built with it: Solid 2 has neither `solid-js/web` nor `solid-js/store`. npm installed the pair without a warning, and the application's build failed with `"./store" is not exported`.
@@ -20569,3 +20599,109 @@ Dependabot's refresh of the root's `dev-dependencies` group (run 52042803685) en
 - On 3.0.1, which caches the modules of either emit, the option takes the modules of an `aot` run that carry `__decorate` from 9 to none, and those that call `ɵɵdefineComponent` from 1 to 5. The suite passes either way, 276 tests, so no test tells one emit from the other.
 - Coverage of `src/**` stays above the floors: statements 97.59 → 96.93 %, branches 88.97 → 90.91 %, functions 98.96 → 99.05 %, lines 97.95 → 97.70 %. The aot copy still maps few lines, 21 of the 54 of `RouteView.ts` against 19, and the untaken lines of the three dual-tested files are the same, so "Angular keeps its coverage floors" holds.
 - With `jit: false` the plugin excludes the modules of the project from `fsModuleCache`: an `aot` run leaves 7 entries instead of 201. A warm run of the whole suite takes 0.3 to 0.6 s more.
+
+## The Solid adapter runs on Solid 2 and ships ES modules only (#512, 2026-12-27)
+
+### Problem
+
+Solid 2 is another API under the same name. `solid-js/web` is a package of its own, `@solidjs/web`, and `solid-js/store` is part of `solid-js`. `use:` directives, `createResource`, `<Suspense>`, `<ErrorBoundary>`, `splitProps`, `onMount` and `batch` are gone. A write reaches its readers in the next flush and not at once, a memo can wait for a promise, and an error that an effect throws stops every signal of the page when no `<Errored>` is above it. One build cannot serve both majors ("The peer range of the Solid adapter ends before Solid 2").
+
+### Solution
+
+- **The peers** are `solid-js` and `@solidjs/web`, each `>=2.0.5 <3.0.0`.
+- **The build** is rollup with `@solidjs/compiler` for the JSX and, after it, `@babel/preset-typescript` for the types. The outputs keep their places: `dist/esm` for the DOM, and `dist/source` with the JSX.
+- **No CommonJS.** `dist/cjs`, `main`, `module`, `types` and `typesVersions` are gone, and `exports` names the DOM output under `default`.
+
+### Why
+
+- **From 2.0.5.** Up to 2.0.4 a store hook can show a row of the new route in `previousRoute`: it takes a list whose row was a class instance, or another object that the store does not copy, and a plain row without an `id` in its place on the next page. Three pages in a row, each with one of 38 shapes of data, make 54,872 orders: 1,840 of them went wrong on 2.0.0 and on 2.0.4, and none on 2.0.5 and 2.0.6. All suites of the package pass on 2.0.5; 2.0.4 fails two properties of `createStoreFromSource.properties.ts`.
+- **ES modules only.** `solid-js` 2 and `@solidjs/web` ship nothing else, and neither do the Svelte and the Angular adapter. A `require` of the adapter still finds the file, for `default` matches it too. `attw` runs with `--ignore-rules no-resolution cjs-resolves-to-esm`: these are its two findings on a package of this shape.
+- **`"type": "commonjs"` stays**, as in the Angular adapter. With `"type": "module"` TypeScript asks for an extension in every relative import, those of `shared/dom-utils` included, which the other adapters compile too.
+- **`@solidjs/compiler`, not the Babel plugin.** `@solidjs/vite-plugin` compiles applications with it, so an application that takes the DOM output gets what its own build would have made of the source.
+
+## The Solid stores are derived from copies of the router's states (#512, 2026-12-27)
+
+### Problem
+
+The bridge of 0.29.2 keeps Solid from writing into the router's states and into what plugins publish there. It does so by getters that it puts into its copy in the pairs that Solid 1's `reconcile` makes ("The Solid stores hold copies of the router's states"). Solid 2 pairs and writes in its own way.
+
+### Solution
+
+`createProjection` over the signal of the source. Its function returns a copy of the snapshot, and its `key` option says what each object is matched by:
+
+- plain data is copied, new objects throughout, within the bounds of 0.29.2;
+- what is more than its keys goes in as it is. The bridge notes it in a `WeakSet`, and `key` answers for it with the object itself. So Solid takes another one in its place for another value, and merges nothing into either;
+- the snapshot, its states and their channels are matched by the field they stand in, and a row by its `id`, or by its index when it has none or one that a row before it has.
+
+On a server the store gets the snapshot itself, as before.
+
+### Why
+
+- **A derived store, not `createStore` with `reconcile`.** Written through its setter, a store writes into the Solid stores that a plugin has published in `state.context`. A derived one does not.
+- **Copies, though a derived store writes into nothing that it is given.** The router gives each state twice, as `route` and then as `previousRoute`. Without copies `previousRoute` shows the values of the new route up to Solid 2.0.4. From 2.0.5 on its values are right, and a reader of `params.tab` runs at every navigation, though the tab stays. With copies both are right.
+- **A key of its own for a channel.** Solid matches by `id` unless told otherwise, and the `params` of `/users/:id/:tab` have one. With the default, another user replaced them as a whole: what reads `params.tab` ran again, and a component that kept `params` stayed at the user before.
+- **An index for a repeated `id`.** Of an article 1 and a product 1 in one list Solid showed one row twice.
+- **What has no copy stands in the store itself, not in a store of its own.** A class instance that went in through a derived store of its own had lost its class there.
+
+### What it costs
+
+The bridge of 0.29.2 on solid-js 1.9.20 against this one on 2.0.6, run in turn on one machine, the better of two medians:
+
+| A navigation | 0.29.2 | now |
+| --- | --- | --- |
+| an ordinary state | 42 µs | 32 µs |
+| 1,000 new rows, every one read by an effect | 6.1 ms | 6.3 ms |
+| 1,000 rows with the same ids, every one read | 6.2 ms | 5.1 ms |
+| the same 1,000 rows again, every one read | 4.5 ms | 2.2 ms |
+| 10,000 new rows that nothing reads | 66 ms | 29 ms |
+
+## On Solid the helpers of the provider follow the page, not the router (#512, 2026-12-27)
+
+### Problem
+
+A page of Solid 2 can wait for data as it renders. Outside a `<Loading>` of its own it holds the whole update back: the page before it stays on screen until the data comes, while the router has committed. The helpers of `RouterProvider` act at the commit or a frame after it. So the announcer read the heading of the page before and moved the focus into it, the scroll restoration scrolled that page, and the spy wrote its anchors into the address of the new route.
+
+### Solution
+
+- **`createPageQueue`** in `RouterProvider.tsx`: a commit puts its work into a queue and raises a counter, and an effect on the counter runs what waits. Solid runs the effects of an update as it shows it.
+- **The announcer** gets a view of the router whose `subscribe` goes through the queue.
+- **`createScrollRestoration` and `createScrollSpy`** take a third argument, `onShown`. They hear the router itself and give `onShown` only the work for the new page. Without it that work is done when it was before, so nothing changes for the other five adapters.
+- **An unload before the new page is on screen** saves the position for the page that is there (`pageBefore`). This one is for all six: with any framework the frame after a commit is such a time, and the position of the page before went under the key of the new one.
+
+### Why
+
+- **Not a router that tells its listeners later, for all three.** The scroll restoration has to read the position at the commit. Told later, it lost the position on Back.
+- **A queue, not a follower of the route signal.** Of two commits that come while a page waits, a follower hears the last.
+- **In a frame of its own.** The helpers call functions of the application, and with a `scrollContainer` that throws the whole application stopped.
+- **View transitions stay at the commit.** The browser holds its picture of the page until the callback of the transition ends, so one that waited for data would freeze the page.
+
+### Measured in Chromium
+
+A page that waits 700 ms, a link followed before it comes, Back before it comes, a push and a replace in one task, a `scrollContainer` that throws: each ends on the right page at the right position. From a long page to a short one and Back, 0.29.2 lost the position, for Solid 1 changed the page before the helper read it. The port keeps it. The spy writes the same addresses as in 0.29.2, on pages with a scroll container of their own.
+
+## `link()` of Solid takes its turn in the walk of Solid 2 (#512, 2026-12-27)
+
+### Problem
+
+Solid 2 has no `use:` directives: an element takes functions in `ref`. And the way in which the directive took its turn among the handlers of a click ("A link takes its turn among the handlers of an event") was that of Solid 1.
+
+### Solution
+
+- **`ref={link({ routeName })}`.** `link()` is called as the component renders, where the context is, and reads its options once. What it returns takes the element.
+- **The turn is still a step of Solid's own walk.** Solid 2 keeps the `onClick` of an element in `_$$click` and calls the handlers of a page from one listener at the element that it renders into. The link puts an accessor on `_$$click`: Solid reads the link's handler there, which calls the consumer's first, and what Solid writes there becomes the consumer's.
+- **A listener of the element** takes the turn when no `onClick` is on the way or somebody stops the click at the element. `onSettled` puts it last, for a `ref` written after the link can add a listener.
+- **For one click, listeners around the link** take the turn when Solid's walk has ended early or has not begun.
+
+### Why
+
+- **Private names of Solid.** `_$$click`, and `_$SOLID_EVENT_OWNER`, by which the link knows that Solid has walked an event, are no API. Nothing public says when the handlers inside a link have run. A release that renames either turns cells of the `#3328` describe in `link-directive.test.tsx` red.
+- **Options read once.** So did the directive, and `createActiveRouteSource` takes values. `<Link>` is the one that follows signals.
+
+## What the move to Solid 2 changed around the adapter (#512, 2026-12-27)
+
+- **Dependabot does not propose minors and patches of `@solidjs/web`**, in the root and in `/examples`. Each release of it peers `solid-js` at its own version, `^2.0.6` for 2.0.6. Dependabot moves the dependencies of a run one at a time, in the order in which it reads them, and `@solidjs/web` comes before `solid-js`: the update is refused and fails the run, as `babel-preset-solid` did on 2026-10-01. A group of their own does not help, as Stryker has shown ("Dependabot leaves Stryker and the major of rollup to a bump by hand"). It moves by hand once `solid-js` has, and a security update still comes.
+- **`cross-router-bench` stays on Solid 1, with `@real-router/solid` below 0.30.0.** Of the three Solid routers on the board, `@tanstack/solid-router` has only a release candidate for Solid 2, and a cohort on two majors compares the majors. Without the cap the weekly update of `@real-router/*` would bring 0.30.0 into a workspace with Solid 1.
+- **A provider holds one router subscription, of its route source.** It held three. One kept the active-name selector ahead of the route source, and one delivered the changed names when the route source passed an emission over: Solid 1 ran the readers of a write at once, so an effect over `useRoute()` could run before the classes of the links were written. Solid 2 shows the writes of one emission in one flush.
+- **Every heap guard of `packages/solid/tests/stress` was measured anew**, by the rule in `CLAUDE.md` and with `.claude/prompts/heap-probe/`: what a mounted component and a store weigh is another number on Solid 2.
+- **The examples run on Solid 2.** `solid-motionone` has no release for it, so the motion example animates with `motion/mini`, and the parts that need layout animations left it. The streaming example hands over the web stream of `renderToStream`.
+- **The client entry of the streaming example threw on every page**, in the Solid example and in the Preact one. It wrapped the loader entry `{ ssr: false }` as if it were a function, `ssr-data-plugin` called it as it was installed, and the page stayed as the server had sent it, without its handlers. The e2e passed, for it asked for what the server had sent, and three scenarios of Solid that asked for more were switched off as a defect of the compiler. The entry passes such an entry through now, and an uncaught error fails the hydration scenario.

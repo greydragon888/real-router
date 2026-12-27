@@ -2,13 +2,13 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { editorState } from "../editor-state";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Editor(): JSX.Element {
   const [text, setText] = createSignal("");
 
-  createEffect(() => {
-    editorState.hasUnsaved = text().length > 0;
+  createEffect(text, (value) => {
+    editorState.hasUnsaved = value.length > 0;
   });
 
   onCleanup(() => {

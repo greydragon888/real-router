@@ -24,16 +24,15 @@ Two subpath exports — the main client-only entry plus a dedicated `/ssr` subpa
 
 **Why split `/ssr`?** Type isolation — server-only prop types stay out of the client TS context for apps that don't render on the server. DX clarity — `from "@real-router/solid/ssr"` self-documents SSR intent. Bundle cost is ≈ 0 (`"sideEffects": false` + tree-shaking).
 
-**Build output** (rollup + babel; both entries in one input, so they share one copy of every module):
+**Build output** (rollup + `@solidjs/compiler`; both entries in one input, so they share one copy of every module):
 
 ```
 dist/
-├── esm/      index.mjs · ssr.mjs · <shared>-[hash].mjs · index.d.mts · ssr.d.mts   ← import (DOM)
-├── cjs/      index.js  · ssr.js  · <shared>-[hash].js  · index.d.ts  · ssr.d.ts    ← require (DOM)
+├── esm/      index.mjs · ssr.mjs · <shared>-[hash].mjs · index.d.mts · ssr.d.mts   ← default (DOM)
 └── source/   index.jsx · ssr.jsx · <shared>-[hash].jsx                              ← solid (JSX kept)
 ```
 
-The `solid` condition carries source for bundlers that compile Solid themselves (vite-plugin-solid): they compile it for their own target — DOM, hydratable or SSR. The precompiled output serves only the plain DOM target.
+The `solid` condition carries source for bundlers that compile Solid themselves (`@solidjs/vite-plugin`): they compile it for their own target — DOM, hydratable or SSR. The precompiled output serves only the plain DOM target. There is no CommonJS output: Solid itself is ES modules only.
 
 ## Source Structure
 
@@ -49,35 +48,38 @@ src/
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer (a11y aria-live region)
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
+│   ├── scroll-spy.ts           # createScrollSpy (opt-in: the hash follows the section on screen)
 │   ├── view-transitions.ts     # createViewTransitions (opt-in View Transitions API integration)
 │   ├── direction-tracker.ts    # createDirectionTracker (back/forward annotation)
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration (the end of hydration is no navigation)
 │   └── index.ts                # barrel
 ├── utils/
 │   ├── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
-│   └── createMountedSignal.ts  # createSignal(false) + onMount(true) — drives ClientOnly/ServerOnly
+│   └── createMountedSignal.ts  # false on a server and in the first render, then true (onSettled) — drives ClientOnly/ServerOnly
 ├── createSignalFromSource.ts   # Signal bridge — converts RouterSource to Solid Accessor
-├── createStoreFromSource.ts    # Store bridge — converts RouterSource to Solid store (reconcile)
+├── createStoreFromSource.ts    # Store bridge — converts RouterSource to a derived Solid store (createProjection)
+├── createRouteSelector.ts      # The route signal and the active-name test of one RouterProvider
 ├── directives/
-│   └── link.tsx                # use:link directive + JSX.Directives augmentation (shipped to consumers)
+│   └── link.tsx                # ref={link({ routeName })} — makes an element of the app a link
 ├── hooks/
 │   ├── useRouter.tsx           # Router + Navigator from context (never reactive)
 │   ├── useNavigator.tsx        # Navigator from context (never reactive)
 │   ├── useRoute.tsx            # Full route state Accessor from context (every navigation)
 │   ├── useRouteNode.tsx        # Node-scoped subscription (cached createRouteNodeSource from sources)
 │   ├── useRouteNodeStore.tsx   # Same cached node source, store-based
-│   ├── useRouteStore.tsx       # Full route state as store (reconcile)
+│   ├── useRouteStore.tsx       # Full route state as store
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
 │   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route guards (handler captured at hook call)
 │   ├── useRouteEnter.tsx       # Fire at mount and on later navigations via useRoute() accessor + route.transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 └── components/
-    ├── Link.tsx                # Reactive link with classList-based active state
+    ├── Link.tsx                # Reactive link with its active state in `class`
     ├── RouterErrorBoundary.tsx # Declarative navigation error handling
-    ├── ClientOnly.tsx          # /ssr — createSignal(false) + onMount + <Show>; server emits fallback, client swaps to children after mount
+    ├── ClientOnly.tsx          # /ssr — createMountedSignal + <Show>; server emits fallback, client swaps to children after mount
     ├── ServerOnly.tsx          # /ssr — symmetric inverse of ClientOnly
-    ├── Streamed.tsx            # /ssr — cross-adapter <Suspense> alias
-    ├── Await.tsx               # /ssr — createResource over a deferred promise (pairs with defer() from ssr-data-plugin)
+    ├── Streamed.tsx            # /ssr — <Loading> under the cross-adapter name
+    ├── Await.tsx               # /ssr — createMemo over a deferred promise (pairs with defer() from ssr-data-plugin)
     ├── HttpStatusCode.tsx      # /ssr — writes code into the nearest sink during render
     ├── HttpStatusProvider.tsx  # /ssr — provides HttpStatusSink via Solid context
     └── RouteView/              # Declarative route matching (no keepAlive)
@@ -85,7 +87,7 @@ src/
         ├── RouteView.tsx       # RouteViewRoot + compound export (RouteView.Match, RouteView.Self, RouteView.NotFound)
         ├── types.ts            # RouteViewProps, MatchProps, SelfProps, NotFoundProps
         ├── components.tsx      # Match, Self, NotFound marker objects with Symbol-based type system
-        └── helpers.tsx         # collectElements, buildRenderList (Match first-wins, Self/NotFound appended), isSegmentMatch
+        └── helpers.tsx         # collectElements, pickWinner (Match, then Self, then NotFound), materializeWinner
 ```
 
 ## Key Differences from React and Preact Adapters
@@ -99,11 +101,11 @@ src/
 | `memo()`                    | Required for optimization                       | Required for optimization                  | Not needed — components run once                        |
 | `useCallback`               | Required for stable refs                        | Required for stable refs                   | Not needed — no re-renders                              |
 | Params stabilization        | `canonicalJson` in sources                      | `canonicalJson` in sources                 | `canonicalJson` in sources                              |
-| Active class on Link        | `className` string concat                       | `className` string concat                  | `classList` object                                      |
+| Active class on Link        | `className` string concat                       | `className` string concat                  | `class` array                                           |
 | `keepAlive` / Activity      | React 19.2+                                     | Not available                              | Not available                                           |
 | Entry points                | Main + Legacy + /ssr + /legacy/ssr + /ink + RSC | Main + /ssr                                | Main + /ssr                                             |
-| Build tool                  | tsdown                                          | tsdown                                     | rollup + babel-preset-solid                             |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js` >= 1.7.0 < 2.0.0                             |
+| Build tool                  | tsdown                                          | tsdown                                     | rollup + `@solidjs/compiler`                            |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0          |
 | RouteView child detection   | React element type checking                     | `toChildArray` + element type checking     | Symbol-based marker objects (`$$type`)                  |
 
 ### createSignalFromSource
@@ -114,9 +116,9 @@ Solid has no `useSyncExternalStore`. The bridge in `src/createSignalFromSource.t
 2. `source.subscribe(callback)` — calls `setValue(() => source.getSnapshot())` on store change
 3. `onCleanup(unsubscribe)` — cleans up when the reactive owner disposes
 
-No read follows the subscribe: a source of `@real-router/sources` notifies its listener of a snapshot its first subscribe changes. A throw from `getSnapshot()` or `subscribe()` reaches the reactive owner.
+No read follows the subscribe: a source of `@real-router/sources` notifies its listener of a snapshot its first subscribe changes. A throw from `getSnapshot()` or `subscribe()` reaches the reactive owner. The signal is an `ownedWrite` one, for a navigation that a component starts as it renders commits in the middle of that render.
 
-This is the idiomatic Solid pattern for bridging external subscriptions into the reactive graph. No tearing concerns — Solid has no concurrent rendering.
+This is the idiomatic Solid pattern for bridging external subscriptions into the reactive graph. There is no tearing: every source of a router writes during one emission, and Solid runs the readers of them all in the flush after it.
 
 ## Context Architecture
 
@@ -124,8 +126,8 @@ Two contexts serve different purposes:
 
 ```
 RouterProvider
-├── RouterContext.Provider     value={{ router, navigator, routeSelector }}  # Stable — never changes
-│   └── RouteContext.Provider  value={routeSignal}                           # Reactive Accessor — updates on navigation
+├── RouterContext     value={{ router, navigator, routeSelector }}  # Stable — never changes
+│   └── RouteContext  value={routeSignal}                           # Reactive Accessor — updates on navigation
 │       └── {children}
 ```
 
@@ -137,6 +139,14 @@ Solid's fine-grained reactivity makes a separate `NavigatorContext` unnecessary.
 | --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `RouterContext` | `{ router: Router, navigator: Navigator, routeSelector: (name: string) => boolean }` | No — stable object reference; a `routeSelector` read inside a tracking scope tracks that name's answer | `useRouter`, `useNavigator`, `useRouteUtils`, `useRouterTransition`, `Link` (fast path) |
 | `RouteContext`  | `Accessor<RouteState>`                                                               | Yes — signal updates on navigation                                                              | `useRoute`                                                                              |
+
+## What Follows the Page on Screen
+
+A page that waits for data or for its chunk outside a `<Loading>` of its own keeps the page before it on screen, while the router has moved on. The DOM helpers of `RouterProvider` act on the page that is there, so a commit goes to them through a queue (`createPageQueue`): an effect on a counter, which Solid runs once it shows the page of the commit. The announcer hears the router through it, and scroll restoration and the scroll spy take it as the `onShown` of the shared helpers.
+
+What the helpers do then, they do in a frame of its own rather than in the effect: they call functions of the application, and an error inside an effect halts every signal of the page.
+
+View transitions hear the router itself. The browser holds its picture of the page until the callback of the transition ends, so a transition that waited for data would freeze the page.
 
 ## Subscription Patterns
 
@@ -183,34 +193,33 @@ Link (no memo — Solid components run once)
 ├── useRouter() — router + navigator from context
 ├── createSignalFromSource(createActiveRouteSource(...)) — reactive active state
 ├── createMemo(() => buildHref(…)) — reactive href: router.buildUrl() with a URL plugin, else forwardState + buildPathResolved
-├── createMemo(() => ...) — reactive class via classList pattern
+├── class={isActive() ? [props.class, activeClassName] : props.class}
 └── onClick → router.navigate(...).catch(() => {})
 
 RouterErrorBoundary
 ├── createSignalFromSource(createDismissableError(router)) — shared per-router source
 │     (integrated dismissedVersion + resetError — no local state)
-├── createEffect(() => ...) — onError, once per error
-└── Renders: children + fallback(error, resetError) in a keyed <Show>, built anew for each new error object
+├── createEffect(snapshot, …) — onError, for each error that the page shows
+└── Renders: children + fallback(error, resetError) in a keyed <Show>, built anew for each new error object and for another `fallback`
 ```
 
-**No `memo()` needed:** Solid components are functions that run exactly once. The reactive graph tracks signal dependencies automatically. `createMemo` is used for derived values (href, class), not for preventing re-renders.
+**No `memo()` needed:** Solid components are functions that run exactly once. The reactive graph tracks signal dependencies automatically. `createMemo` is used for derived values (href), not for preventing re-renders.
 
-**`classList` for active state:** Solid's `classList` prop accepts `{ [className]: boolean }` and updates the DOM attribute directly without string concatenation.
+**`class` array for active state:** the `class` of a Solid element takes a string, an object or an array of them, and so does the one of `Link`. An active link gives Solid both its own and the active one, and Solid joins them.
 
-**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary (from `solid-js`) with that fallback. Use this with `lazy()` from `solid-js` to code-split route components. `RouteView.Self` accepts the same optional `fallback` prop with identical Suspense semantics.
+**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Loading>` boundary (from `solid-js`) with that fallback. Use this with `lazy()` from `solid-js` to code-split route components. `RouteView.Self` accepts the same optional `fallback` prop with identical semantics.
 
 **RouteView marker objects:** `Match`, `Self`, and `NotFound` are not real JSX elements — they return plain objects with a `$$type` Symbol property. `RouteView` uses `children()` from `solid-js` to resolve the child accessor, then `collectElements` walks the result and checks `$$type` to identify markers. This avoids React-style element type checking (`element.type === Match`) which doesn't work in Solid.
 
-**Precedence inside `buildRenderList`:** `<Match>` first-wins (duplicate segments short-circuit via `processMatch.alreadyActive`). `<Self>` fires only when the active route name equals the parent's `nodeName` **exactly** and no `<Match>` activated; only the first `<Self>` contributes. `<NotFound>` fires only when the active route is `UNKNOWN_ROUTE` and no `<Match>` activated; `<Self>` wins over `<NotFound>` in the narrow edge case where both would fire (`nodeName === UNKNOWN_ROUTE`).
+**Precedence inside `pickWinner`:** `<Match>` first-wins. `<Self>` fires only when the active route name equals the parent's `nodeName` **exactly** and no `<Match>` activated; only the first `<Self>` contributes. `<NotFound>` fires only when the active route is `UNKNOWN_ROUTE` and no `<Match>` activated; `<Self>` wins over `<NotFound>` in the narrow edge case where both would fire (`nodeName === UNKNOWN_ROUTE`).
 
 ```
 RouteView
 ├── useRouteNode(nodeName) — Accessor<RouteState>
 ├── resolveChildren(() => props.children) — Solid children helper
-├── createMemo(() => ...) — reactive render list
-│   ├── collectElements(resolved(), elements) — walks children, collects markers by $$type
-│   └── buildRenderList(elements, routeName, nodeName) — finds first matching segment
-└── result() — returns reactive JSX
+├── elements — a memo: collectElements(resolved(), …) walks children, collects markers by $$type
+├── winner — a memo: pickWinner(elements(), routeName, nodeName), equal while the same marker wins
+└── rendered — a memo: materializeWinner(winner()) reads the children once per winner, so a page stays through the navigations inside it
 ```
 
 ## Performance
@@ -230,24 +239,31 @@ The main performance primitive is `createSignalFromSource`: it creates a signal 
 
 ### Active Route Detection
 
-`RouterProvider` builds `routeSelector` with `createRouteSelector` over the shared `createActiveNameSelector`. A `Link` on the fast path reads `routeSelector(name)`, which answers `router.isActiveRoute(name)` — a link to a route that declares `forwardTo` is lit on the page the forward lands on — and `false` for `""`. On each navigation the selector asks core once per name a link holds and notifies only the names whose answer flipped. How long a name is held, and in which Solid batch the answers reach their readers, is the `createRouteSelector` docblock. The provider holds three router subscriptions: the selector, its route source and a listener that delivers answers on an emission the route source does not pass on.
+`RouterProvider` builds `routeSelector` with `createRouteSelector` over the shared `createActiveNameSelector`. A `Link` on the fast path reads `routeSelector(name)`, which answers `router.isActiveRoute(name)` — a link to a route that declares `forwardTo` is lit on the page the forward lands on — and `false` for `""`. On each navigation the selector asks core once per name a link holds and notifies only the names whose answer flipped. The route signal and the answers that changed are written during one emission, and Solid runs their readers in the flush after it. How long a name is held is the `createRouteSelector` docblock. The provider holds one router subscription, of its route source, and the selector has one of its own while a link reads it.
 
 Links with `activeStrict: true`, custom `routeParams`, a `routeSearch` value, a `to` descriptor, a `hash`, or `ignoreQueryParams: false` fall back to per-link `createActiveRouteSource` subscriptions, since the selector asks core with the name alone (non-strict, no params, query or hash).
 
 ### Store-Based Granular Route State
 
-`useRouteStore()` and `useRouteNodeStore()` use `createStore` + `reconcile` from `solid-js/store` instead of `createSignal`. This enables property-level reactivity — a component reading `state.route?.params.id` won't re-run when `state.route?.search.page` changes (granularity holds across the path/query channels, not just within one).
+`useRouteStore()` and `useRouteNodeStore()` use a derived store, `createProjection` from `solid-js`, over the signal of their source. This enables property-level reactivity — a component reading `state.route?.params.id` won't re-run when `state.route?.search.page` changes (granularity holds across the path/query channels, not just within one).
 
 ```tsx
 const state = useRouteStore();
 
-createEffect(() => {
+createEffect(
   // Only re-runs when params.id changes, ignores search.page/route.name/etc.
-  console.log(state.route?.params.id);
-});
+  () => state.route?.params.id,
+  (id) => {
+    console.log(id);
+  },
+);
 ```
 
-`reconcile` performs a deep diff on each snapshot update, only patching changed properties. It writes into the objects the store holds, so `createStoreFromSource` gives the store copies of plain data: a snapshot carries the router's own arrays and the objects plugins publish in `state.context`. A class instance, what a Solid store holds, an object with a getter, a list with a class or a field of its own and an object inside itself have no copy: they go in as they are, and an update that brings another value to their place puts it there whole. So `reconcile` writes into nothing but the store's own copies. The existing signal-based hooks (`useRoute`, `useRouteNode`) remain available for simpler use cases.
+Solid merges each snapshot into the store and patches the properties that changed. It matches the rows of a list by the store's `key` option: here that is their `id`, or the index for a row that has none or shares it with another row.
+
+A router sends each state twice: as `route`, then as `previousRoute`. A derived store that is given the state itself re-runs the readers of fields that did not change. So `createStoreFromSource` gives the store a copy of the plain data of each snapshot, new objects throughout. What is more than its keys — a class instance, an object with a getter, a list with a class or a field of its own, what a Solid store holds — and an object inside itself have no copy. They go in as they are, keep their getters live and are replaced whole, never merged into. A server's store merges nothing and gets the snapshot itself.
+
+The signal-based hooks (`useRoute`, `useRouteNode`) remain available for simpler use cases.
 
 ## Data Flow
 
@@ -261,16 +277,20 @@ router.navigate("users.profile", { id: "123" })
 router emits TRANSITION_SUCCESS
     │
     ├──► createRouteSource.subscribe callback → new snapshot { route, previousRoute }
-    │       └──► setValue() updates RouteContext signal
-    │               └──► useRoute() Accessor consumers re-evaluate (fine-grained)
+    │       └──► setValue() writes the RouteContext signal
     │
     ├──► createRouteNodeSource.subscribe callback → shouldUpdateNode() filter
-    │       └──► if node relevant: setValue() updates signal
-    │               └──► useRouteNode("users") Accessor consumers re-evaluate
+    │       └──► if node relevant: setValue() writes the signal of useRouteNode("users")
     │
     └──► createActiveRouteSource.subscribe callback → boolean snapshot
-            └──► if changed: setValue() updates signal
-                    └──► Link classList updates (via internal createSignalFromSource)
+            └──► if changed: setValue() writes the signal of the Link
+
+Solid's flush, in the next microtask
+    │
+    ├──► the readers of what was written re-evaluate: components, memos, Link's class
+    │       └──► one of them waits for data outside a <Loading>: the page before stays, and the rest waits with it
+    │
+    └──► effects: useRouteEnter, onError, the page queue of RouterProvider
 ```
 
 ## Testing Strategy
@@ -287,53 +307,21 @@ tests/
 
 ## Stress Test Coverage
 
-The stress tests in `tests/stress/` (`helpers.tsx` aside) validate behavior under extreme conditions; `ls packages/solid/tests/stress/` lists them. The list names files and the scenarios they run, and the table groups the cases by category:
+The stress tests in `tests/stress/` (`helpers.tsx` aside) validate behavior under extreme conditions. `ls packages/solid/tests/stress/` lists them, and the title of each test names its scenario and its scale. What they hold, by category:
 
-- `link-hash-rapid` — 200 hash-only clicks + 150 setSignal-driven flips + 100 `<Show keyed>` flips
-- `link-modifier-keys` — 100 links × 6 modifier types × 100 clicks
-- `link-slow-path` — 150 navs with reactive parent routeName on slow path + 200 links × 1000 navs
-- `link-force-clicks` — 300 same-route force clicks + 200 cross-route force clicks
-- `lazy-switching` — N switches between lazy() components; **8.3** 50 rapid switches with pending chunks
-- `lazy-source-reconnect` — 150 mount→unmount→remount on cached lazy source
-- `route-enter-exit` — 150 cross-route enter/exit + 100 same-route skip + 100 mount/unmount
-- `view-transitions-stop` — 100 mount + nav + stop cycles with stubbed VT; **V1.2** 100 rapid VT burst (subscribeLeave count stable)
-- `should-update-cache` — 200 unique useRouteNode + 100 same nodeName + 2 routers isolation
-- `remove-route-mid-session` — 200 traverse-style navs to removed route
-- `replace-history-during-transition` — 11.1/11.2 + **11.3** 100 replaceHistoryState burst during pending transition
-- `error-boundary-auto-reset` — 100 error→success cycles + 50 zombie-effect protection
-- `create-root-ownership` — 1000 createRoot/dispose cycles with signal+store bridge
-- `announcer-double-raf` — 1000 navs + 500 sync-rAF navs (a11y under rAF backlog)
-- `announcer-rapid` — 200 navs inside Safari-ready 100ms window (queue overwrite)
-- `async-guards-race` — fast vs slow guard + 20 concurrent; **10.3** real wall-clock timers (1ms/100ms/500ms)
-- `multiple-providers` — 2 sibling providers on 1 router
-- `use-route-throws` — 100 cycles render-after-stop
-- `use-deferred-race` — navigate ↔ Await resolve race (50 cycles + stale resolves)
-- `memory-mount-unmount` — useRouterTransition × 1000 + useRouteNode × 100 × 10 × 50 navs
-- `mount-unmount-lifecycle` — R10 (50 start/stop cycles) + **R10b** 200 start/stop cycles with per-half drift baseline
-- `subscription-fanout` — 30/50 useRouteNode + 100 navs
-- `transition-hook-stress` — 50 navs with async guard + 50 concurrent
-- `scroll-restoration-rapid` — 200 rapid navs + S2 documented leak; **S3** 50 rapid alternating popstate-like navs
-- `navigate-during-teardown` — T1 + **T1.2** 100 mount + nav + unmount cycles
-- `navigate-long-lived-subscription` — 10000 navs on stable subscribers (L1)
-- `navigate-memory-leak` — 10000 Link mount/unmount cycles (M1, slow path)
-- `factory-reuse` — 100 router instances + 1000 cache-only cycles (F1)
-- `hmr-router-swap` — 200 router prop swaps via `<Show keyed>` + 50 swaps with active navigation
-
-| Category                 | What they verify                                                                                                                                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mount/unmount lifecycle  | useRouteNode/useRoute/Link/useRouterTransition × 200 mount/unmount cycles — bounded heap; 50 components remount + re-subscribe; conditional toggle × 100 with onCleanup tracking; router stop/restart; **R10 — 50 start/stop cycles without navigations — subscriptions released** |
-| Subscription fanout      | 30 useRouteNode on different nodes — signals track correctly; 20 useRoute + 30 useRouteNode('') — all update; 50 useRouteNode('users') — granular scoping; concurrent mount/unmount; cleanup on unmount (50 onCleanup calls)                                                       |
-| Link mass rendering      | 200 Links mount — no render loops; active class toggle; 50 round-robin navigations; deep routeParams; 50 rapid clicks; dynamic routeName × 100                                                                                                                                     |
-| Link directive           | 100 use:link elements — a11y attributes (role, tabindex); mount/unmount × 50 cycles — bounded heap + onCleanup fires; activeClassName toggle; click navigation; 50 rapid clicks; `<a>` href + no a11y override; a click on each of 100 elements — none stays after an unmount                                                                     |
-| Store granularity        | useRouteStore — route.name effect fires only on name changes; route.params.id — only on id changes; useRouteNodeStore — scoped + granular; 20 consumers tracking different properties; 10 nodes × 50 navs — isolated                                                               |
-| Deep tree context        | 30-deep useRouteNode — only relevant nodes re-render; useRouter — 0 re-renders; wide tree 25 leaves — all re-render; nested RouterProviders — isolated                                                                                                                             |
-| Transition hook          | 50 async guard cycles — isTransitioning true→false; 50 concurrent — last wins; 20 consumers — consistent; navigate + cancel × 50 — never stuck                                                                                                                                     |
-| Combined SPA             | Full app with RouteView + Links + useRouteNode + 200 navs; transition progress; remount after unmount; RouteView match correctness × 100                                                                                                                                           |
-| Cache growth             | 200 unique `useRouteNode(name)` — all fire effects, no crash; same nodeName × 100 components — cache hit, consistent signal state; router stop + GC → new router works; 2 routers × 50 nodeNames — isolated caches, no cross-talk                                                  |
-| Navigate during teardown | **T1** — navigate fires during component unmount — no zombie setState warnings                                                                                                                                                                                                     |
-| Navigate memory leak     | **M1** — 10000 mount/unmount Link cycles (slow path) — bounded heap (< 100 MB growth)                                                                                                                                                                                              |
-| Factory reuse            | **F1** — 100 router instances × mount → unmount → stop — heap stable (< 50 MB growth, WeakMap cache entries GC-collected)                                                                                                                                                          |
-| Long-lived subscription  | **L1** — 10000 `router.navigate()` on a single mounted `useRoute`/`useRouteNode` pair — every root effect fires, `users` node stays silent, bounded heap (< 50 MB) — probes that router-internal listener arrays don't grow per-navigation                                         |
+| Category | What they verify |
+| --- | --- |
+| Lifecycle | Hooks, `Link`, providers and bridges release every subscription on unmount and work after a remount; a consumer goes on through a stop and a start of its router |
+| Subscription fanout | Among many consumers of many nodes, each re-runs on the navigations of its own node and on no others |
+| Links | Mass rendering, active classes, modifier keys, forced clicks, hash links, links to a removed route, the slow path that takes its props once |
+| `link()` | A11y attributes, active class and clicks of many elements; none of them opens a route after an unmount |
+| Store granularity | An effect re-runs when the field it reads changes, in long bursts and among many consumers |
+| Trees and providers | Only the relevant nodes of a deep tree update; providers of one router agree, those of two routers stay apart |
+| Transitions | `useRouterTransition` is never stuck under async guards, concurrent and cancelled navigations; the last navigation wins |
+| Pages | Lazy chunks, deferred data and a whole application keep up with rapid navigations: no stale value, no page of another route |
+| DOM helpers | Announcer, scroll restoration and view transitions through rapid navigations, a stop in the middle and an unmount |
+| Errors | `RouterErrorBoundary` through failures and successes in turn; `useRoute` on a stopped router |
+| Memory | Heap growth after a forced GC: a guard stands between the healthy growth and that of the leak it names, and the comment at each says which |
 
 ## See Also
 

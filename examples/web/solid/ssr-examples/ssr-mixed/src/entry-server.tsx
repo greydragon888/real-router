@@ -9,7 +9,7 @@ import {
   serializeRouterState,
   type RequestLike,
 } from "@real-router/ssr-utils";
-import { generateHydrationScript, renderToStringAsync } from "solid-js/web";
+import { generateHydrationScript, renderToStream } from "@solidjs/web";
 
 import { App } from "./App";
 import { createAppRouter } from "./router/createAppRouter";
@@ -59,7 +59,7 @@ export async function render(
     const mode = getSsrDataMode(state);
     const html =
       mode === "full"
-        ? await renderToStringAsync(() => (
+        ? await renderToStream(() => (
             <RouterProvider router={scope.router}>
               <App />
             </RouterProvider>

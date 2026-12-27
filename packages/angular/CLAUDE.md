@@ -298,7 +298,8 @@ injectRouteExit(({ nextRoute }) => {
 });
 ```
 
-The same ban applies to `injectRouteEnter` handlers.
+An `injectRouteEnter` handler runs in an effect, after the router has announced the
+navigation: `router.navigate()` works there.
 
 ### injectRoute throws when route is undefined
 

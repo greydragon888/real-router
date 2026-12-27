@@ -1,17 +1,13 @@
 /*
  * Page styles for motion-animations example.
  *
- * No @keyframes here — page-level entry/exit animations are driven by
- * `solid-motionone` (Solid bindings around Motion One) via WAAPI under
- * the hood. This file holds only layout / typography / cosmetic styling
- * for the example's page elements. See `App.tsx` for the top-level
- * <Presence>/<Motion.div> wrapper.
+ * No @keyframes here — `use-page-transition.ts` animates the page with
+ * `animate()` from `motion/mini`, which runs on WAAPI. This file holds only
+ * layout / typography / cosmetic styling for the example's page elements.
  *
- * Note: Motion One does not ship layoutId / layout primitives, so the
- * Solid version uses plain <li>/<div> for cards and covers — no inner
- * motion components for hero morph or list reorder. For those scenarios
- * see `route-animations/` (`useHeroMorph`, `useListFlip` — manual WAAPI
- * inverse-FLIP).
+ * The cards and the cover are plain <li>/<div>: nothing inside the page is
+ * animated. For a hero morph and a list reorder see `route-animations/`
+ * (`useHeroMorph`, `useListFlip` — manual WAAPI inverse-FLIP).
  */
 
 .products-toolbar {

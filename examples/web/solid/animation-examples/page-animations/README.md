@@ -3,20 +3,20 @@
 Distributed per-page route-animation recipe: each page mounts the
 `useRouteAnimation(() => ref, { entryClass, exitClass })` hook in its own component, which subscribes to `router.subscribeLeave` / `router.subscribe` (via `useRouteExit` / `useRouteEnter` from `@real-router/solid`) for as long as the page is mounted. The hook is route-agnostic — pages declare their own class names.
 
-This is the third first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised hooks), and `motion-animations/` (library-driven via `solid-motionone`).
+This is the third first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised hooks), and `motion-animations/` (library-driven via `motion/mini`).
 
 ## Four approaches at a glance
 
 |                                        | `view-transitions/`        | `route-animations/`              | `page-animations/` (this)           | `motion-animations/`               |
 | -------------------------------------- | -------------------------- | -------------------------------- | ----------------------------------- | ---------------------------------- |
-| Mechanism                              | `document.startViewTransition` | Centralised hooks + DOM markers | Per-page `useRouteAnimation` hook   | `<Presence>` from `solid-motionone` |
-| Router coordination                    | Promise blocks pipeline    | Promise blocks pipeline          | Promise blocks pipeline             | Promise blocks pipeline (via `onMotionComplete`) |
-| Where animation logic lives            | One CSS file               | Three thin hooks in `App`        | Each page component                 | App.tsx                            |
+| Mechanism                              | `document.startViewTransition` | Centralised hooks + DOM markers | Per-page `useRouteAnimation` hook   | `animate()` from `motion/mini`     |
+| Router coordination                    | Promise blocks pipeline    | Promise blocks pipeline          | Promise blocks pipeline             | Promise blocks pipeline            |
+| Where animation logic lives            | One CSS file               | Three thin hooks in `App`        | Each page component                 | One hook, called in `App`          |
 | Boilerplate per new route              | None (CSS only)            | Add `data-route-root` attribute  | Add `let ref` + `useRouteAnimation` call | None (single page-level transition) |
-| Cross-route hero morph                 | Free (matching VT names)   | Manual WAAPI (`useHeroMorph`)    | Out of scope (cross-page state)     | Not built in (Motion One)          |
-| List FLIP with ghost exits             | Free                       | Implemented (`useListFlip`)      | Local FLIP via view-local hook      | Not built in (Motion One)          |
+| Cross-route hero morph                 | Free (matching VT names)   | Manual WAAPI (`useHeroMorph`)    | Out of scope (cross-page state)     | Out of scope                       |
+| List FLIP with ghost exits             | Free                       | Implemented (`useListFlip`)      | Local FLIP via view-local hook      | Out of scope                       |
 | Persistent-shell crossfade             | Free                       | Achievable via marker placement  | Out of scope (no nested shell)      | Out of scope                       |
-| External dependency                    | None                       | None                             | None                                | `solid-motionone` (~6 KB min+gzip) |
+| External dependency                    | None                       | None                             | None                                | `motion/mini` (~4 KB min+gzip)     |
 | Browser support                        | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations + WAAPI | Every browser with WAAPI    |
 
 Pick `page-animations/` if your animations are entry / exit per page with no cross-route coordination, and you prefer animation logic next to the page that owns it.
@@ -79,7 +79,7 @@ click /about
       2. animationend (filtered to event.target === wrapper) → remove class
 ```
 
-**Entry plays on `useRouteEnter`, not on `router.subscribe`.** The subscribe path has a fundamental race in the distributed model: `router.subscribe` fires synchronously when the router commits the new state, but the new page's `onMount` runs after Solid commits the new DOM — strictly later. The subscribe event arrives before any subscriber on the new page exists, so an entry animation wired through `router.subscribe` would never play. `useRouteEnter` from `@real-router/solid` resolves this via the `useSyncExternalStore`-equivalent `createSignalFromSource` bridge: it reads the post-commit snapshot and dispatches the handler with mount-time `route` / `previousRoute`. Skip-initial is built in.
+**Entry plays on `useRouteEnter`, not on `router.subscribe`.** The subscribe path has a fundamental race in the distributed model: `router.subscribe` fires synchronously when the router commits the new state, but the new page's `onSettled` runs after Solid commits the new DOM — strictly later. The subscribe event arrives before any subscriber on the new page exists, so an entry animation wired through `router.subscribe` would never play. `useRouteEnter` from `@real-router/solid` resolves this via the `useSyncExternalStore`-equivalent `createSignalFromSource` bridge: it reads the post-commit snapshot and dispatches the handler with mount-time `route` / `previousRoute`. Skip-initial is built in.
 
 **`element.getBoundingClientRect()` after `classList.add`.** Browsers lazily compute style. A class added then quickly observed (or removed by something else) without an intervening style read can have its animation skipped entirely — `getAnimations()` returns `[]` and our Promise resolves at once, the router commits without waiting. Reading `getBoundingClientRect()` is the canonical no-op trigger that forces style recalc, guaranteeing the animation is actually registered before we await it.
 

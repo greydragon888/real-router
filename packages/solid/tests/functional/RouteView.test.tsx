@@ -2,7 +2,7 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { render, screen, waitFor } from "@solidjs/testing-library";
-import { lazy, onCleanup } from "solid-js";
+import { createMemo, flush, lazy, onCleanup } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { RouteView, RouterProvider } from "@real-router/solid";
@@ -10,7 +10,7 @@ import { RouteView, RouterProvider } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 describe("RouteView", () => {
   let router: Router;
@@ -307,7 +307,7 @@ describe("RouteView", () => {
 
     it("Self with fallback + synchronous children renders children, fallback never visible", async () => {
       // Companion to the lazy-suspends test below — Self's fallback wraps
-      // children in <Suspense>, but with synchronous children Solid never
+      // children in <Loading>, but with synchronous children Solid never
       // shows the fallback. Pins the contract that adding `fallback` is
       // backward-compatible for sync children.
       await router.start("/users");
@@ -351,7 +351,7 @@ describe("RouteView", () => {
         </RouterProvider>
       ));
 
-      // Suspense boundary is active — fallback visible, content not yet.
+      // The fallback is on the page, the content not yet.
       expect(screen.getByTestId("self-fallback")).toBeInTheDocument();
       expect(screen.queryByTestId("lazy-content")).not.toBeInTheDocument();
 
@@ -564,9 +564,7 @@ describe("RouteView", () => {
 
       const { container } = render(() => (
         <RouterProvider router={router}>
-          <RouteView nodeName="">
-            {spoofedMatch as unknown as JSX.Element}
-          </RouteView>
+          <RouteView nodeName="">{spoofedMatch}</RouteView>
         </RouterProvider>
       ));
 
@@ -584,9 +582,7 @@ describe("RouteView", () => {
 
       const { container } = render(() => (
         <RouterProvider router={router}>
-          <RouteView nodeName="">
-            {spoofedNotFound as unknown as JSX.Element}
-          </RouteView>
+          <RouteView nodeName="">{spoofedNotFound}</RouteView>
         </RouterProvider>
       ));
 
@@ -886,7 +882,7 @@ describe("RouteView", () => {
     });
   });
 
-  describe("Suspense fallback", () => {
+  describe("fallback", () => {
     it("should render fallback when provided (synchronous — content visible immediately)", async () => {
       await router.start("/users/list");
 
@@ -930,7 +926,7 @@ describe("RouteView", () => {
         </RouterProvider>
       ));
 
-      // Suspense boundary active — fallback shows, content not yet.
+      // The fallback is on the page, the content not yet.
       expect(screen.getByTestId("match-fallback")).toBeInTheDocument();
       expect(screen.queryByTestId("lazy-users")).not.toBeInTheDocument();
 
@@ -943,6 +939,84 @@ describe("RouteView", () => {
       });
 
       expect(screen.queryByTestId("match-fallback")).not.toBeInTheDocument();
+    });
+
+    describe.each<
+      [
+        name: string,
+        before: string,
+        View: (props: {
+          fallback?: JSX.Element;
+          children: JSX.Element;
+        }) => JSX.Element,
+      ]
+    >([
+      [
+        "Match",
+        "/about",
+        (props) => (
+          <RouteView nodeName="">
+            <RouteView.Match segment="about">before</RouteView.Match>
+            <RouteView.Match segment="users" fallback={props.fallback}>
+              {props.children}
+            </RouteView.Match>
+          </RouteView>
+        ),
+      ],
+      [
+        "Self",
+        "/users/list",
+        (props) => (
+          <RouteView nodeName="users">
+            <RouteView.Match segment="list">before</RouteView.Match>
+            <RouteView.Self fallback={props.fallback}>
+              {props.children}
+            </RouteView.Self>
+          </RouteView>
+        ),
+      ],
+    ])("%s and a page that waits for its data", (_, before, View) => {
+      it.each([
+        ["with a fallback shows it until then", "loading", "loading"],
+        [
+          "without one keeps the page before it until then",
+          undefined,
+          "before",
+        ],
+      ])("%s", async (_name, fallback, meanwhile) => {
+        let finish: (text: string) => void = () => {};
+        const data = new Promise<string>((resolve) => {
+          finish = resolve;
+        });
+        const Page = (): JSX.Element => {
+          const text = createMemo(() => data);
+
+          return <p>{text()}</p>;
+        };
+
+        await router.start(before);
+
+        const { container } = render(() => (
+          <RouterProvider router={router}>
+            <View fallback={fallback}>
+              <Page />
+            </View>
+          </RouterProvider>
+        ));
+
+        expect(container.textContent).toBe("before");
+
+        await router.navigate("users");
+        flush();
+
+        expect(container.textContent).toBe(meanwhile);
+
+        finish("the data");
+        await data;
+        flush();
+
+        expect(container.textContent).toBe("the data");
+      });
     });
 
     it("should not render fallback when no fallback prop", async () => {

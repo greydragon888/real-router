@@ -17,7 +17,7 @@
  */
 
 import { fc, test } from "@fast-check/vitest";
-import { createRenderEffect, createRoot } from "solid-js";
+import { createRenderEffect, createRoot, flush } from "solid-js";
 import { describe, expect, vi } from "vitest";
 
 import { createSignalFromSource } from "../../src/createSignalFromSource";
@@ -156,10 +156,13 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
 
           let runs = 0;
 
-          createRenderEffect(() => {
-            accessor();
-            runs += 1;
-          });
+          createRenderEffect(
+            () => {
+              accessor();
+              runs += 1;
+            },
+            () => {},
+          );
 
           // Baseline: createRenderEffect runs once synchronously on creation.
           expect(runs).toBe(1);
@@ -313,6 +316,8 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
 
       createRoot((dispose) => {
         const accessor = createSignalFromSource(source);
+
+        flush();
 
         // Initial getSnapshot saw `1`; subscribe-time reconcile
         // bumped to `99` AND notified the listener (which called

@@ -1,5 +1,5 @@
 import { createActiveRouteSource } from "@real-router/sources";
-import { createMemo, mergeProps, splitProps } from "solid-js";
+import { createMemo, omit, untrack } from "solid-js";
 
 import { EMPTY_PARAMS, EMPTY_OPTIONS } from "../constants";
 import { useRequiredRouterContext } from "../context";
@@ -8,30 +8,19 @@ import {
   shouldNavigate,
   targetsAnotherContext,
   buildHref,
-  buildActiveClassName,
   navigateWithHash,
   resolveLinkTarget,
 } from "../dom-utils";
 
 import type { LinkProps } from "../types";
 import type { Params } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Link<P extends Params = Params>(
   props: Readonly<LinkProps<P>>,
 ): JSX.Element {
-  const merged = mergeProps(
-    {
-      routeParams: EMPTY_PARAMS as P,
-      routeOptions: EMPTY_OPTIONS,
-      activeClassName: "active",
-      activeStrict: false,
-      ignoreQueryParams: true,
-    },
+  const rest = omit(
     props,
-  );
-
-  const [local, rest] = splitProps(merged, [
     "routeName",
     "routeParams",
     "routeSearch",
@@ -45,7 +34,16 @@ export function Link<P extends Params = Params>(
     "target",
     "class",
     "children",
-  ]);
+  );
+
+  // Read one by one: `merge` gives an explicit `undefined` over a default.
+  const target = () =>
+    resolveLinkTarget(
+      props.to,
+      props.routeName ?? "",
+      props.routeParams,
+      props.routeSearch,
+    );
 
   const ctx = useRequiredRouterContext("Link");
   const router = ctx.router;
@@ -55,46 +53,31 @@ export function Link<P extends Params = Params>(
   // comparison kicks in. Tab-style UI is opt-in via the prop, so the fast path
   // stays open for the typical Link case.
   //
-  // `props.routeParams === undefined` is read directly: `local.routeParams` is
-  // the `mergeProps` `EMPTY_PARAMS` default, so the fast path opens only when
-  // the consumer did not supply `routeParams`.
-  const useFastPath =
-    local.to === undefined &&
-    local.hash === undefined &&
-    !local.activeStrict &&
-    local.ignoreQueryParams &&
-    props.routeParams === undefined &&
-    // A `routeSearch` (or a `to` descriptor) link forces the slow path (RFC-4 M2,
-    // #1548) — the routeSelector asks core with no search, exactly like `hash`.
-    props.routeSearch === undefined;
-
-  const buildActiveOptions = () => {
-    const base = {
-      strict: local.activeStrict,
-      ignoreQueryParams: local.ignoreQueryParams,
-    };
-
-    if (local.hash === undefined) {
-      return base;
-    }
-
-    return { ...base, hash: local.hash };
-  };
-
-  // Resolve the slow-path active source's channels once at init (RFC-4 M2 B2,
-  // #1548) — solid captures slow-path Link props at init (CLAUDE "Link Props Are
-  // Captured at Init"). A `to` descriptor supersedes the channel props. Uses the
-  // RAW `props.routeParams`/`props.routeSearch` (NOT the mergeProps EMPTY_PARAMS
-  // default) so an omitted-params Link keys the active source "" — sharing ONE
-  // cached source with a manual `createActiveRouteSource(router, name, undefined,
-  // …)` rather than splitting on "{}" (#776). `local.routeParams` (concrete
-  // EMPTY_PARAMS) stays for nav/href below.
-  const activeTarget = resolveLinkTarget(
-    local.to,
-    local.routeName ?? "",
-    props.routeParams,
-    props.routeSearch,
+  // Any `routeParams` of the app, an empty object included, closes it.
+  const useFastPath = untrack(
+    () =>
+      props.to === undefined &&
+      props.hash === undefined &&
+      !props.activeStrict &&
+      (props.ignoreQueryParams ?? true) &&
+      props.routeParams === undefined &&
+      // A `routeSearch` (or a `to` descriptor) link forces the slow path (RFC-4 M2,
+      // #1548) — the routeSelector asks core with no search, exactly like `hash`.
+      props.routeSearch === undefined,
   );
+
+  // The slow path takes its props once, at init, and the RAW params: an
+  // omitted-params Link keys the active source "", as a manual
+  // `createActiveRouteSource(router, name, undefined, …)` does (#776).
+  const createSlowPathSource = () => {
+    const { name, params, search } = target();
+
+    return createActiveRouteSource(router, name, params, search, {
+      strict: props.activeStrict ?? false,
+      ignoreQueryParams: props.ignoreQueryParams ?? true,
+      ...(props.hash !== undefined && { hash: props.hash }),
+    });
+  };
 
   const isActive = useFastPath
     ? () => {
@@ -102,7 +85,7 @@ export function Link<P extends Params = Params>(
         // `router.isActiveRoute("")` answers in every router state. It is
         // answered here, where the name is read on every change, so an absent
         // name from a JS caller never reaches the routeSelector.
-        const name = local.routeName;
+        const name = props.routeName;
 
         if (!name) {
           return false;
@@ -110,45 +93,23 @@ export function Link<P extends Params = Params>(
 
         return ctx.routeSelector(name);
       }
-    : createSignalFromSource(
-        createActiveRouteSource(
-          router,
-          activeTarget.name,
-          activeTarget.params,
-          activeTarget.search,
-          buildActiveOptions(),
-        ),
-      );
+    : createSignalFromSource(untrack(createSlowPathSource));
 
   const href = createMemo(() => {
-    // Reactive channel resolution for href (RFC-4 M2 B2, #1548): `to` supersedes
-    // the channel props. `local.routeParams` is the mergeProps EMPTY_PARAMS
-    // default (concrete) for the channel form; a `to` descriptor may omit params.
-    const resolved = resolveLinkTarget(
-      local.to,
-      local.routeName ?? "",
-      local.routeParams,
-      local.routeSearch,
-    );
+    const { name, params, search } = target();
 
-    return buildHref(
-      router,
-      resolved.name,
-      resolved.params ?? EMPTY_PARAMS,
-      resolved.search,
-      local.hash,
-    );
+    return buildHref(router, name, params ?? EMPTY_PARAMS, search, props.hash);
   });
 
   const handleClick = (evt: MouseEvent) => {
-    if (local.onClick) {
+    if (props.onClick) {
       // Isolate a throwing user handler (#1436): native <a> logs a throwing
       // click listener and still performs the default action. Without this the
       // throw escapes before navigateWithHash, silently aborting navigation.
       // The user's own preventDefault() runs before any throw, so the
       // defaultPrevented contract below is unchanged. Mirrors vue's #1352.
       try {
-        local.onClick(evt);
+        props.onClick(evt);
       } catch (error) {
         console.error(
           "[real-router] A <Link> onClick handler threw; navigation is unaffected.",
@@ -160,43 +121,38 @@ export function Link<P extends Params = Params>(
     if (
       evt.defaultPrevented ||
       !shouldNavigate(evt) ||
-      targetsAnotherContext(local.target)
+      targetsAnotherContext(props.target)
     ) {
       return;
     }
 
     evt.preventDefault();
 
-    const resolved = resolveLinkTarget(
-      local.to,
-      local.routeName ?? "",
-      local.routeParams,
-      local.routeSearch,
-    );
+    const { name, params, search } = target();
 
     navigateWithHash(
       router,
-      resolved.name,
-      resolved.params ?? EMPTY_PARAMS,
-      resolved.search,
-      local.hash,
-      local.routeOptions,
+      name,
+      params ?? EMPTY_PARAMS,
+      search,
+      props.hash,
+      props.routeOptions ?? EMPTY_OPTIONS,
     ).catch(() => {});
   };
 
-  const finalClassName = createMemo(() =>
-    buildActiveClassName(isActive(), local.activeClassName, local.class),
-  );
-
   return (
     <a
-      {...(rest as JSX.HTMLAttributes<HTMLAnchorElement>)}
-      target={local.target}
+      {...rest}
+      target={props.target}
       href={href()}
-      class={finalClassName()}
+      class={
+        isActive()
+          ? [props.class, props.activeClassName ?? "active"]
+          : props.class
+      }
       onClick={handleClick}
     >
-      {local.children}
+      {props.children}
     </a>
   );
 }

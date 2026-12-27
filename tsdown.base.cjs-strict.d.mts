@@ -10,7 +10,7 @@ import type { Rolldown } from "tsdown";
 export function isStrictCommonJs(code: string): boolean;
 
 /**
- * A rollup or rolldown plugin that fails the build when a chunk of a CommonJS
+ * A rolldown plugin that fails the build when a chunk of a CommonJS
  * output is not strict code.
  */
 export function strictCommonJsPlugin(): Rolldown.Plugin;

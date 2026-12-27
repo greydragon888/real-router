@@ -34,7 +34,7 @@ import {
 import { NUM_RUNS, arbAlphaSegmentName, arbDottedName } from "./helpers";
 
 import type { RouteViewMarker } from "../../src/components/RouteView/components";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /**
  * The reference matcher `pickWinner`'s candidate cache is held to: equality
@@ -1157,8 +1157,8 @@ describe("buildRenderList — Sprint G behavior equivalence (audit-8 §8b HIGH #
       exact,
       // Embed sentinel into children so we can compare result by
       // value when render-list elements come back. The renderMatch
-      // helper passes children through unchanged for non-Suspense
-      // markers.
+      // helper passes children through unchanged for markers without
+      // a fallback.
       children: `M:${sentinel}` as never,
       fallback: undefined,
     }));
@@ -1202,9 +1202,9 @@ describe("buildRenderList — Sprint G behavior equivalence (audit-8 §8b HIGH #
       const reference = referenceBuildRenderList(markers, routeName, nodeName);
 
       // toStrictEqual compares the JSX-element placeholders (sentinel
-      // strings embedded in `children`) — for non-Suspense markers,
-      // renderMatch/renderSelf return `children` verbatim, so the two
-      // results must match by-value.
+      // strings embedded in `children`) — for markers without a
+      // fallback, renderMatch/renderSelf return `children` verbatim, so
+      // the two results must match by-value.
       expect(optimized).toStrictEqual(reference);
     },
   );

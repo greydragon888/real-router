@@ -1,5 +1,5 @@
 import { render, screen } from "@solidjs/testing-library";
-import { useContext } from "solid-js";
+import { useContext, flush } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import {
@@ -214,6 +214,7 @@ describe("RouterProvider - Integration Tests", () => {
       expect(screen.getByTestId("route")).toHaveTextContent("users.list");
 
       screen.getByTestId("navigate-btn").click();
+      flush();
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 

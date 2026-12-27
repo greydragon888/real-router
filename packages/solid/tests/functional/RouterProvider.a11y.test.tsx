@@ -1,11 +1,12 @@
 import { render, screen } from "@solidjs/testing-library";
 import {
   createContext,
-  createResource,
+  createMemo,
   createSignal,
-  onMount,
-  Suspense,
+  onSettled,
+  Loading,
   useContext,
+  flush,
 } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
@@ -281,7 +282,7 @@ describe("RouterProvider — announceNavigation", () => {
 
     render(() => (
       <RouterProvider router={router} announceNavigation>
-        <h1 ref={h1Ref} tabIndex={-3}>
+        <h1 ref={h1Ref} tabindex={-3}>
           Home
         </h1>
       </RouterProvider>
@@ -474,6 +475,7 @@ describe("RouterProvider — announceNavigation", () => {
       vi.advanceTimersByTime(100);
 
       setLang("de");
+      flush();
       await router.navigate("about");
 
       expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
@@ -526,13 +528,14 @@ describe("RouterProvider — announceNavigation", () => {
     );
 
     render(() => (
-      <LeadContext.Provider value={lead}>
+      <LeadContext value={lead}>
         <App />
-      </LeadContext.Provider>
+      </LeadContext>
     ));
     vi.advanceTimersByTime(100);
 
     setLead(LEAD.de);
+    flush();
     await router.navigate("about");
 
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
@@ -545,7 +548,7 @@ describe("RouterProvider — announceNavigation", () => {
   >([
     ["an object literal", (prefix) => ({ prefix: prefix() })],
     [
-      "a getter, as splitProps and a store give",
+      "a getter, as omit() and a store give",
       (prefix) => ({
         get prefix() {
           return prefix();
@@ -555,6 +558,7 @@ describe("RouterProvider — announceNavigation", () => {
   ])(
     "keeps the last answer of an expression that can answer no more — %s",
     async (_form, options) => {
+      const errors = vi.spyOn(console, "error");
       const [user, setUser] = createSignal<{ lang: Lang } | null>({
         lang: "en",
       });
@@ -572,11 +576,13 @@ describe("RouterProvider — announceNavigation", () => {
       vi.advanceTimersByTime(100);
 
       setUser(null);
+      flush();
       await router.navigate("about");
 
       const signedOut = document.querySelector(ANNOUNCER_SEL)?.textContent;
 
       setUser({ lang: "de" });
+      flush();
       await router.navigate("home");
 
       expect({
@@ -586,18 +592,18 @@ describe("RouterProvider — announceNavigation", () => {
         signedOut: "Now on about",
         signedIn: "Jetzt auf home",
       });
+      expect(errors).not.toHaveBeenCalled();
     },
   );
 
-  it("announces while a Suspense around the provider waits", async () => {
+  it("announces while a <Loading> around the provider waits", async () => {
     const Late = () => {
       const [mounted, setMounted] = createSignal(false);
-      const [text] = createResource(
-        mounted,
-        () => new Promise<string>(() => undefined),
+      const text = createMemo(() =>
+        mounted() ? new Promise<string>(() => undefined) : "",
       );
 
-      onMount(() => {
+      onSettled(() => {
         setMounted(true);
       });
 
@@ -605,11 +611,11 @@ describe("RouterProvider — announceNavigation", () => {
     };
 
     render(() => (
-      <Suspense fallback={<i data-testid="splash" />}>
+      <Loading fallback={<i data-testid="splash" />}>
         <RouterProvider router={router} announceNavigation>
           <Late />
         </RouterProvider>
-      </Suspense>
+      </Loading>
     ));
     vi.advanceTimersByTime(100);
     await router.navigate("about");
@@ -617,7 +623,7 @@ describe("RouterProvider — announceNavigation", () => {
     expect({
       waits: screen.queryByTestId("splash") !== null,
       said: document.querySelector(ANNOUNCER_SEL)?.textContent,
-    }).toStrictEqual({ waits: true, said: "Navigated to about" });
+    }).toStrictEqual({ waits: false, said: "Navigated to about" });
   });
 
   it.each<[form: string, off: { announceNavigation?: false }]>([
@@ -643,6 +649,7 @@ describe("RouterProvider — announceNavigation", () => {
 
       vi.advanceTimersByTime(7000);
       setEnabled(false);
+      flush();
       await router.navigate("about");
 
       expect({

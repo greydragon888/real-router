@@ -7,7 +7,7 @@ import { ProductDetail } from "./pages/ProductDetail";
 import { ProductsList } from "./pages/ProductsList";
 import { QueryDemo } from "./pages/QueryDemo";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const links = [
   { routeName: "home", label: "Home" },

@@ -1,9 +1,9 @@
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { store } from "../../../../../shared/store";
 
 import type { User } from "../../../../../shared/api";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface DashboardProps {
   readonly onLogout: () => Promise<void>;
@@ -14,13 +14,7 @@ export function Dashboard(props: DashboardProps): JSX.Element {
     store.get("user") as User | null,
   );
 
-  createEffect(() => {
-    const unsub = store.subscribe(() =>
-      setUser(store.get("user") as User | null),
-    );
-
-    onCleanup(unsub);
-  });
+  onCleanup(store.subscribe(() => setUser(store.get("user") as User | null)));
 
   return (
     <div>

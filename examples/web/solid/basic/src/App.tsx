@@ -5,7 +5,7 @@ import { About } from "./pages/About";
 import { Contacts } from "./pages/Contacts";
 import { Home } from "./pages/Home";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const links = [
   { routeName: "home", label: "Home" },

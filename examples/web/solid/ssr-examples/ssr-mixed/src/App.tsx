@@ -8,7 +8,7 @@ import { Home } from "./pages/Home";
 import { NotFound } from "./pages/NotFound";
 import { UserProfile } from "./pages/UserProfile";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function App(): JSX.Element {
   const routeState = useRoute();

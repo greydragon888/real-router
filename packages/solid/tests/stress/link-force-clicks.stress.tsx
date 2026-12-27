@@ -78,7 +78,7 @@ describe("L1 — concurrent Link clicks with force:true (§7.2 #13)", () => {
 
     // Throughput guard, not a leak detector: the ceiling is
     // max(8–10× the healthy delta, 256 KB).
-    expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);
 
     router.stop();
   }, 60_000);

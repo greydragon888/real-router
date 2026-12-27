@@ -15,7 +15,7 @@ import {
 } from "../helpers";
 
 import type { Router } from "@real-router/core";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
@@ -273,9 +273,12 @@ describe("useRouteNodeStore hook", () => {
     const Child = () => {
       const state = useRouteNodeStore("users");
 
-      createEffect(() => {
-        reads.push(state.route?.name);
-      });
+      createEffect(
+        () => state.route?.name,
+        (value) => {
+          reads.push(value);
+        },
+      );
 
       return null;
     };

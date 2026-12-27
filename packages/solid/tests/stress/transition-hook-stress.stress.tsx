@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { render } from "@solidjs/testing-library";
-import { createEffect } from "solid-js";
+import { flush, createEffect } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRouterTransition } from "@real-router/solid";
@@ -16,9 +16,12 @@ function makeTransitionConsumer(
   return function TransitionConsumer() {
     const transition = useRouterTransition();
 
-    createEffect(() => {
-      onTransition(transition());
-    });
+    createEffect(
+      () => transition(),
+      (value) => {
+        onTransition(value);
+      },
+    );
 
     return null;
   };
@@ -159,9 +162,12 @@ describe("S7 — useRouterTransition stress (Solid)", () => {
     function Sub(props: { index: number }) {
       const transition = useRouterTransition();
 
-      createEffect(() => {
-        snapshots[props.index] = transition();
-      });
+      createEffect(
+        () => transition(),
+        (value) => {
+          snapshots[props.index] = value;
+        },
+      );
 
       return null;
     }
@@ -237,6 +243,7 @@ describe("S7 — useRouterTransition stress (Solid)", () => {
       } else {
         // A stop cancels it, and nothing succeeds after it.
         router.stop();
+        flush();
         afterCancel.push(snapshot.isTransitioning);
         await router.start("/");
       }

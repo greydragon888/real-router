@@ -4,7 +4,7 @@ import { Layout } from "../../shared/Layout";
 import { Home } from "./pages/Home";
 import { UsersLayout } from "./pages/UsersLayout";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const links = [
   { routeName: "home", label: "Home" },

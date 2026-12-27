@@ -1504,20 +1504,21 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "state$ › sign:addEventListener(TRANSITION_SUCCESS)": NO,
     "state$ › slot:sawEvent": NO,
   },
+  "packages/solid/src/RouterProvider.tsx": {
+    "RouterProvider › slot:announcerOptions": NO,
+    "createPageQueue › slot:ran": NO,
+    "value › sign:subscribe": NO,
+  },
   "packages/solid/src/components/Link.tsx": {
     "handleClick › reject:navigateWithHash (swallowed)": NO,
-  },
-  "packages/solid/src/createRouteSelector.ts": {
-    "createRouteSelector › sign:subscribe": NO,
-    "createRouteSelector › slot:marked": NO,
-    "createRouteSelector › slot:readersByName": NO,
-    "routeSelector › slot:entry": NO,
   },
   "packages/solid/src/directives/link.tsx": {
     "<module> › slot:activations": NO,
     "<module> › slot:links": NO,
+    "<module> › slot:settlers": NO,
     "link › reject:navigate (swallowed)": NO,
     "link › sign:navigate": NO,
+    "link › slot:element": NO,
     "listen › slot:own": NO,
   },
   "packages/solid/src/hooks/useRouteExit.tsx": {
@@ -1760,6 +1761,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createScrollRestoration › slot:destroyed": NO,
     "createScrollRestoration › slot:hold": NO,
     "createScrollRestoration › slot:landedOnNewEntry": NO,
+    "createScrollRestoration › slot:pageBefore": NO,
     "createScrollRestoration › slot:restoreToken": NO,
     "createScrollRestoration › slot:scrollSettled": NO,
     "createScrollRestoration › slot:store": NO,
@@ -1783,6 +1785,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createScrollSpy › reject:navigate (swallowed)": NO,
     "createScrollSpy › sign:navigate": NO,
     "createScrollSpy › sign:subscribe": UNSUPPORTED_Z12,
+    "createScrollSpy › slot:commitsAhead": NO,
     "createScrollSpy › slot:destroyed": NO,
     "createScrollSpy › slot:flush": NO,
     "createScrollSpy › slot:selfEmitting": UNSUPPORTED_Z12,
@@ -2151,12 +2154,14 @@ const BATCH = [
 
 /** Where the two halves part, and why. */
 const DIFFERENCE = {
-  // A function that returns a navigation's promise is known only by its type.
+  // A function that returns a navigation's promise is known only by its type,
+  // and so is a view of a router under a name of its own.
   typedOnly: [
     "packages/angular/src/directives/RealLink.ts › onClick › reject:navigateWithHash (swallowed)",
     "packages/preact/src/components/Link.tsx › handleClick › reject:navigateWithHash (swallowed)",
     "packages/react/src/components/Link.tsx › handleClick › reject:navigateWithHash (swallowed)",
     "packages/solid/src/components/Link.tsx › handleClick › reject:navigateWithHash (swallowed)",
+    "packages/solid/src/RouterProvider.tsx › value › sign:subscribe",
     "packages/vue/src/components/Link.ts › handleClick › reject:navigateWithHash (swallowed)",
     "shared/browser-env/popstate-handler.ts › onPopState › reject:enter (try)",
   ],

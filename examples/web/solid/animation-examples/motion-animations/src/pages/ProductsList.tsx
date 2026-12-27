@@ -1,7 +1,7 @@
 import { Link, useRoute } from "@real-router/solid";
 import { For, createMemo } from "solid-js";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 interface Product {
   id: string;
@@ -22,11 +22,10 @@ type SortDirection = "asc" | "desc";
 
 // ProductsList is the leaf for the `products` route name — `products` IS
 // the list, `products.detail` is its nested child. Solid <For> handles
-// the DOM reorder on sort changes. Note: Motion One does not ship a
-// layout / layoutId primitive, so list reorder is not animated by the
-// library — only the page-level Motion.div in App.tsx animates entry
-// and exit. For animated list reorder in Solid see `route-animations/`
-// (`useListFlip` — manual WAAPI inverse-FLIP).
+// the DOM reorder on sort changes. The reorder is not animated: this
+// example moves the page as a whole (`use-page-transition.ts`). For an
+// animated list reorder in Solid see `route-animations/` (`useListFlip` —
+// manual WAAPI inverse-FLIP).
 export function ProductsList(): JSX.Element {
   const routeState = useRoute();
 
@@ -47,9 +46,8 @@ export function ProductsList(): JSX.Element {
       <h1>Products</h1>
       <p>
         Click a product card to see the page-level transition: the list slides
-        out, the detail page slides in. There is no library layoutId hero morph
-        in this Solid example — Motion One's layout-animation primitives (
-        <code>layoutId</code>, <code>layout</code>) are React-only. For
+        out, the detail page slides in. The card does not morph into the cover:
+        this example animates the page and nothing inside it. For
         cross-component hero morphs in Solid, see <code>route-animations/</code>{" "}
         → <code>useHeroMorph</code>.
       </p>

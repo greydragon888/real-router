@@ -12,10 +12,15 @@
 // All other tests mirror the React suite 1:1.
 
 import { render, renderHook } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { createSignal, Errored, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider, useRouteEnter } from "@real-router/solid";
+import {
+  RouterProvider,
+  RouteView,
+  useRoute,
+  useRouteEnter,
+} from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -25,7 +30,7 @@ import type {
   RouteEnterHandler,
   UseRouteEnterOptions,
 } from "@real-router/solid";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 function ProbeEnter(
   props: Readonly<{
@@ -36,6 +41,12 @@ function ProbeEnter(
   useRouteEnter(props.handler, props.options);
 
   return <div data-testid="probe" />;
+}
+
+function CurrentRoute(): JSX.Element {
+  const state = useRoute();
+
+  return <>{state().route.name}</>;
 }
 
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
@@ -105,6 +116,53 @@ describe("useRouteEnter", () => {
 
     expect(ctx.route.name).toBe("about");
     expect(ctx.previousRoute.name).toBe("test");
+  });
+
+  // Solid shows the two in one go, so the page of the first was never there.
+  it("of two navigations in one task fires for the page that is shown", async () => {
+    const handler = vi.fn();
+
+    renderHook(
+      () => {
+        useRouteEnter(handler);
+      },
+      { wrapper: wrapper(router) },
+    );
+
+    await Promise.all([router.navigate("about"), router.navigate("home")]);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0].route.name).toBe("home");
+  });
+
+  it("tells the page that comes, not the one whose place it takes", async () => {
+    const told: string[] = [];
+
+    const Page = (props: { name: string }): JSX.Element => {
+      useRouteEnter(({ route }) => {
+        told.push(`${props.name} of ${route.name}`);
+      });
+
+      return <>{props.name}</>;
+    };
+
+    render(() => (
+      <RouterProvider router={router}>
+        <RouteView nodeName="">
+          <RouteView.Match segment="about">
+            <Page name="about" />
+          </RouteView.Match>
+          <RouteView.Match segment="home">
+            <Page name="home" />
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+    await router.navigate("home");
+
+    expect(told).toStrictEqual(["about of about", "home of home"]);
   });
 
   it("fires again on each subsequent navigation", async () => {
@@ -200,8 +258,9 @@ describe("useRouteEnter", () => {
     // test inverted — React DOES swap via handlerRef; Solid does NOT.
     const initialHandler = vi.fn();
     const swappedHandler = vi.fn();
-    const [handler, setHandler] =
-      createSignal<typeof initialHandler>(initialHandler);
+    const [handler, setHandler] = createSignal<typeof initialHandler>(
+      () => initialHandler,
+    );
 
     render(() => (
       <RouterProvider router={router}>
@@ -212,11 +271,56 @@ describe("useRouteEnter", () => {
     // Swap the signal BEFORE navigating — useRouteEnter already captured
     // `initialHandler` at component init, so this update is invisible.
     setHandler(() => swappedHandler);
+    flush();
 
     await router.navigate("about");
 
     expect(initialHandler).toHaveBeenCalledTimes(1);
     expect(swappedHandler).not.toHaveBeenCalled();
+  });
+
+  it("an error thrown by the handler is the nearest <Errored>'s, and the next page comes", async () => {
+    const { container } = render(() => (
+      <RouterProvider router={router}>
+        <Errored fallback={(error) => (error() as Error).message}>
+          <ProbeEnter
+            handler={({ route }) => {
+              if (route.name === "about") {
+                throw new Error("handler failed");
+              }
+            }}
+          />
+          the page
+        </Errored>
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+
+    expect(container.textContent).toBe("handler failed");
+
+    await router.navigate("home");
+
+    expect(container.textContent).toBe("the page");
+  });
+
+  it("a navigation that the handler starts opens its page", async () => {
+    const { container } = render(() => (
+      <RouterProvider router={router}>
+        <ProbeEnter
+          handler={({ route }) => {
+            if (route.name === "about") {
+              void router.navigate("home");
+            }
+          }}
+        />
+        <CurrentRoute />
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+
+    expect(container.textContent).toBe("home");
   });
 
   it("does not fire on unmount", async () => {

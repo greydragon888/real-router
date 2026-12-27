@@ -12,8 +12,7 @@ test.describe("Skip same-route navigation", () => {
     // Wait for any entry animation to settle.
     await page.waitForTimeout(1100);
 
-    // SAME_STATES rejection short-circuits before render — route.name
-    // does not change, AnimatePresence is not triggered.
+    // The router rejects with SAME_STATES, and neither hook fires.
     await page.getByRole("link", { name: "About" }).first().click();
     await page.waitForTimeout(200);
 

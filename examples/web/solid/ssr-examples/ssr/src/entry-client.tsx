@@ -6,7 +6,7 @@ import {
 } from "@real-router/solid/ssr";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import { hydrateRouter } from "@real-router/ssr-utils";
-import { hydrate } from "solid-js/web";
+import { hydrate } from "@solidjs/web";
 
 import { lookupUserFromCookies, parseCookieHeader } from "./_known-users";
 import { App } from "./App";
@@ -76,12 +76,11 @@ await (ssrState ? hydrateRouter(router, ssrState) : router.start());
 
 const rootElement = document.querySelector("#root");
 
-// Mount <HttpStatusProvider> on the client too so the hydrated component
-// tree structurally matches the server-rendered DOM. Solid emits hydration
-// markers (`data-hk`) for every component boundary; if the client tree has
-// one fewer boundary than the SSR HTML, every subsequent marker drifts and
-// hydration walker fails. The client sink is never read, so a throwaway is
-// fine.
+// Mount <HttpStatusProvider> on the client too, so that the component tree
+// matches the server's. The hydration keys (`_hk`) in the HTML count the
+// components above an element: with one provider fewer here, no key matches,
+// and nothing on the page becomes interactive. The client sink is never read,
+// so a throwaway is fine.
 const httpStatusSink = createHttpStatusSink();
 
 if (rootElement) {

@@ -1,6 +1,6 @@
 import { getNavigator } from "@real-router/core";
 import { primeErrorSource } from "@real-router/sources";
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onSettled, untrack } from "solid-js";
 
 import { RouterContext, RouteContext } from "./context";
 import { createRouteSelector } from "./createRouteSelector";
@@ -19,7 +19,9 @@ import type {
   ScrollSpyOptions,
 } from "./dom-utils";
 import type { Router } from "@real-router/core";
-import type { ParentProps, JSX } from "solid-js";
+import type { SubscribeState } from "@real-router/core/types";
+import type { JSX } from "@solidjs/web";
+import type { ParentProps } from "solid-js";
 
 export interface RouteProviderProps {
   router: Router;
@@ -29,31 +31,53 @@ export interface RouteProviderProps {
   viewTransitions?: boolean;
 }
 
-// §8.1 audit fix (LOW) — collapse three identical onMount lifecycle blocks
-// into a single helper. Each opt-in feature has the same shape:
-//   `if (!enabled) return; const handle = create(...); onCleanup(handle.destroy)`.
-// Routing setup through this helper keeps the props.<feature> check + mount
-// side-effect + cleanup wiring in one place.
-function mountFeature(
-  enabled: unknown,
-  factory: () => { destroy: () => void },
+/** Makes the helper of an option once the page is there, for as long as the provider. */
+function mountFeature<Given>(
+  given: Given | false | undefined,
+  create: (given: Given) => { destroy: () => void },
 ): void {
-  onMount(() => {
-    if (!enabled) {
-      return;
-    }
+  if (!given) {
+    return;
+  }
 
-    const handle = factory();
+  onSettled(() => {
+    const handle = create(given);
 
-    onCleanup(() => {
+    return () => {
       handle.destroy();
-    });
+    };
   });
 }
 
-// A copy, for the fields of the app's object can be reactive, as `splitProps`
-// and a store make them. By name: the object can hold more, such as the
-// `children` of a component that hands over its own props.
+/**
+ * Runs what a commit of the router asks for once Solid has shown its page: data
+ * that a page reads outside a `<Loading>` keeps the page before it on screen
+ * until it comes, while the router has moved on.
+ */
+function createPageQueue(): (run: () => void) => void {
+  const waiting: (() => void)[] = [];
+  let ran = 0;
+  const [asked, setAsked] = createSignal(0, { ownedWrite: true });
+
+  createEffect(asked, (count) => {
+    const shown = waiting.splice(0, count - ran);
+
+    ran = count;
+
+    for (const run of shown) {
+      run();
+    }
+  });
+
+  return (run) => {
+    waiting.push(run);
+    setAsked(ran + waiting.length);
+  };
+}
+
+// A copy, for the fields of the app's object can be reactive, as `omit` and a
+// store make them. By name: the object can hold more, such as the `children`
+// of a component that hands over its own props.
 function copyAnnouncerOptions({
   prefix,
   getAnnouncementText,
@@ -67,91 +91,106 @@ function copyAnnouncerOptions({
 export function RouterProvider(
   props: ParentProps<RouteProviderProps>,
 ): JSX.Element {
-  // Setup vars FIRST (§8.1 audit fix LOW #2 — semantic ordering): the router
-  // subscription wiring is the core of the provider, the opt-in features
-  // below ride on top of it.
-  const navigator = getNavigator(props.router);
+  const router = untrack(() => props.router);
+  const navigator = getNavigator(router);
 
-  // #778 P2: eagerly create the per-router error source so a navigation error
-  // that fires BEFORE a RouterErrorBoundary mounts (a lazy app shell, a failed
-  // boot navigation) is still captured. The boundary's createDismissableError
-  // reuses this cached source and catches up (#765); without it the error source
-  // is created lazily on boundary mount — after the error — and never sees it.
-  primeErrorSource(props.router);
+  // Before a RouterErrorBoundary mounts, so an error that comes first is kept
+  // (#778).
+  primeErrorSource(router);
 
-  const { routeSignal, routeSelector } = createRouteSelector(props.router);
+  const { routeSignal, routeSelector } = createRouteSelector(router);
+  const whenShown = createPageQueue();
+  // In a frame of its own: the helpers call functions of the app, and an error of
+  // one inside an effect would stop every signal on the page.
+  const inShownFrame = (run: () => void): void => {
+    whenShown(() => {
+      requestAnimationFrame(run);
+    });
+  };
 
-  // Opt-in features wired through the shared mountFeature helper.
-  mountFeature(props.announceNavigation, () => {
-    // What the app gives now: the announcer asks for it in a later frame
-    // (#3335).
-    const read = (): RouteProviderProps["announceNavigation"] => {
-      const given = props.announceNavigation;
+  // What the app gives now: the announcer asks for it in a later frame
+  // (#3335). The effect is made here, for nothing reactive can be created in
+  // `onSettled`.
+  const readAnnouncer = (): RouteProviderProps["announceNavigation"] => {
+    const given = props.announceNavigation;
 
-      return !given || given === true ? given : copyAnnouncerOptions(given);
-    };
+    return !given || given === true ? given : copyAnnouncerOptions(given);
+  };
 
-    let latest = read();
+  let announcerOptions = untrack(readAnnouncer);
 
-    createEffect(() => {
-      try {
-        latest = read();
-      } catch {
+  if (announcerOptions) {
+    createEffect(readAnnouncer, {
+      effect: (given) => {
+        announcerOptions = given;
+      },
+      error: () => {
         // Options that can answer no more, as ones over a user who has signed
         // out, leave their last answer.
-      }
+      },
     });
+  }
 
-    return createRouteAnnouncer(
-      skipPageLoadCommits(props.router),
-      () => latest,
-    );
+  mountFeature(announcerOptions, () => {
+    const announced = skipPageLoadCommits(router);
+    const shown = Object.create(announced, {
+      subscribe: {
+        value: (announce: (commit: SubscribeState) => void) =>
+          announced.subscribe((commit) => {
+            whenShown(() => {
+              announce(commit);
+            });
+          }),
+      },
+    }) as Router;
+
+    return createRouteAnnouncer(shown, () => announcerOptions);
   });
-  // A copy: the options stay the ones of the mount. The signals of the app are
-  // ahead of the listener that saves a position, so a `scrollContainer` read
-  // there would be the one of the next page.
-  mountFeature(props.scrollRestoration, () => {
+
+  // A copy: the options stay the ones of the mount, and the fields of the app's
+  // object can be reactive here as well.
+  const scrollRestoration = untrack(() => {
     const given = props.scrollRestoration;
 
-    return createScrollRestoration(props.router, {
-      mode: given?.mode,
-      anchorScrolling: given?.anchorScrolling,
-      behavior: given?.behavior,
-      storageKey: given?.storageKey,
-      scrollContainer: given?.scrollContainer,
-    });
+    return (
+      given && {
+        mode: given.mode,
+        anchorScrolling: given.anchorScrolling,
+        behavior: given.behavior,
+        storageKey: given.storageKey,
+        scrollContainer: given.scrollContainer,
+      }
+    );
   });
-  onMount(() => {
-    const spyOpts = props.scrollSpy;
 
-    if (spyOpts === undefined || spyOpts.selector === "") {
-      return;
-    }
+  mountFeature(scrollRestoration, (options) =>
+    createScrollRestoration(router, options, inShownFrame),
+  );
 
-    const spy = createScrollSpy(props.router, spyOpts);
+  const scrollSpy = untrack(() => {
+    const given = props.scrollSpy;
 
-    onCleanup(() => {
-      spy.destroy();
-    });
+    return given?.selector === "" ? undefined : given;
   });
-  mountFeature(props.viewTransitions, () =>
-    createViewTransitions(skipPageLoadCommits(props.router)),
+
+  mountFeature(scrollSpy, (options) =>
+    createScrollSpy(router, options, inShownFrame),
+  );
+  mountFeature(
+    untrack(() => props.viewTransitions),
+    () => createViewTransitions(skipPageLoadCommits(router)),
   );
 
   // After the first render, and after the features above, which hear the
   // commit it makes: the router moves from the server's state to the one the
   // address shows (#3234).
-  onMount(() => {
-    completeHydration(props.router);
+  onSettled(() => {
+    completeHydration(router);
   });
 
   return (
-    <RouterContext.Provider
-      value={{ router: props.router, navigator, routeSelector }}
-    >
-      <RouteContext.Provider value={routeSignal}>
-        {props.children}
-      </RouteContext.Provider>
-    </RouterContext.Provider>
+    <RouterContext value={{ router, navigator, routeSelector }}>
+      <RouteContext value={routeSignal}>{props.children}</RouteContext>
+    </RouterContext>
   );
 }

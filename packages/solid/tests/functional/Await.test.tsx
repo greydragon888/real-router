@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@solidjs/testing-library";
-import { ErrorBoundary } from "solid-js";
+import { Errored } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
@@ -115,21 +115,21 @@ describe("<Await>", () => {
     },
   );
 
-  it("rejection bubbles to the surrounding <ErrorBoundary>", async () => {
+  it("rejection bubbles to the surrounding <Errored>", async () => {
     const failing = Promise.reject(new Error("boom"));
 
     // Defensive: suppress unhandled rejection while the consumer attaches.
     failing.catch(() => {
-      /* tracked downstream by createResource */
+      /* <Await> reads it later */
     });
 
     injectDeferred(router, { reviews: failing });
 
     render(() => (
       <RouterProvider router={router}>
-        <ErrorBoundary
-          fallback={(err: Error) => (
-            <span data-testid="error">caught: {err.message}</span>
+        <Errored
+          fallback={(err) => (
+            <span data-testid="error">caught: {(err() as Error).message}</span>
           )}
         >
           <Streamed fallback={<span data-testid="fallback">loading</span>}>
@@ -137,7 +137,7 @@ describe("<Await>", () => {
               {(reviews) => <span data-testid="list">{reviews.join(",")}</span>}
             </Await>
           </Streamed>
-        </ErrorBoundary>
+        </Errored>
       </RouterProvider>
     ));
 

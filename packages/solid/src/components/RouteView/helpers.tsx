@@ -1,5 +1,5 @@
 import { UNKNOWN_ROUTE } from "@real-router/core";
-import { Suspense } from "solid-js";
+import { Loading } from "solid-js";
 
 import { MATCH_MARKER, NOT_FOUND_MARKER, SELF_MARKER } from "./components";
 
@@ -9,7 +9,7 @@ import type {
   RouteViewMarker,
   SelfMarker,
 } from "./components";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // §8.1 audit fix (LOW #9) — three isXxxMarker functions had identical
 // structure differing only by the Symbol checked. `isMarker` parameterizes
@@ -64,15 +64,14 @@ export function collectElements(
   }
 }
 
-// child.children is a getter — read it INSIDE the JSX expression so Solid
-// creates a reactive dependency. Pulling it into a variable freezes the
-// value at template-build time and breaks Suspense fallback transitions
-// (lazy() resolution).
+// child.children is a getter — read it INSIDE the JSX expression: read before
+// it, a page that waits for its data would wait outside the `<Loading>`, and its
+// fallback would never show.
 function renderMatch(child: MatchMarker): JSX.Element {
   return child.fallback === undefined ? (
     child.children
   ) : (
-    <Suspense fallback={child.fallback}>{child.children}</Suspense>
+    <Loading fallback={child.fallback}>{child.children}</Loading>
   );
 }
 
@@ -80,7 +79,7 @@ function renderSelf(self: SelfMarker): JSX.Element {
   return self.fallback === undefined ? (
     self.children
   ) : (
-    <Suspense fallback={self.fallback}>{self.children}</Suspense>
+    <Loading fallback={self.fallback}>{self.children}</Loading>
   );
 }
 

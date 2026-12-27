@@ -24,10 +24,11 @@
     "@real-router/solid": "workspace:^",
     "@real-router/svelte": "workspace:^",
     "@real-router/vue": "workspace:^",
+    "@solidjs/web": "~2.0.6",
     "preact": "~11.3.0",
     "react": "~19.3.0",
     "react-dom": "~19.3.0",
-    "solid-js": "~1.9.14",
+    "solid-js": "~2.0.6",
     "svelte": "~5.60.0",
     "vue": "~3.5.39",
     "zod": "4.6.7"
@@ -39,13 +40,13 @@
     "@angular/compiler-cli": "~22.3.0",
     "@codspeed/tinybench-plugin": "6.1.1",
     "@real-router/persistent-params-plugin": "workspace:^",
+    "@solidjs/vite-plugin": "3.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "jsdom": "31.2.0",
     "tinybench": "6.2.5",
-    "vite": "8.4.1",
-    "vite-plugin-solid": "2.11.17"
+    "vite": "8.4.1"
   }
 }

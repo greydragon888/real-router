@@ -16,13 +16,14 @@
     "@real-router/core": "*",
     "@real-router/search-schema-plugin": "*",
     "@real-router/solid": "*",
-    "solid-js": "~1.9.14",
+    "@solidjs/web": "~2.0.6",
+    "solid-js": "~2.0.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@solidjs/vite-plugin": "3.0.1",
     "typescript": "6.0.3",
-    "vite": "8.4.2",
-    "vite-plugin-solid": "2.11.17"
+    "vite": "8.4.2"
   }
 }

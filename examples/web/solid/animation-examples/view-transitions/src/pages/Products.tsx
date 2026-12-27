@@ -3,7 +3,7 @@ import { RouteView } from "@real-router/solid";
 import { ProductDetail } from "./ProductDetail";
 import { ProductsList } from "./ProductsList";
 
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export function Products(): JSX.Element {
   // Persistent shell — h1 and intro stay mounted across
