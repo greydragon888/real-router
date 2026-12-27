@@ -68,7 +68,7 @@
     "@real-router/core": "workspace:^",
     "@real-router/ssr-data-plugin": "workspace:^",
     "@real-router/validation-plugin": "workspace:^",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "react": "~19.3.0"
   },
   "peerDependencies": {
