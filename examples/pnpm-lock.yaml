@@ -49,8 +49,8 @@ importers:
         specifier: 4.20.4
         version: 4.20.4(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)
       eslint-plugin-jsdoc:
-        specifier: 65.8.8
-        version: 65.8.8(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3)
+        specifier: 65.9.0
+        version: 65.9.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3)
       eslint-plugin-no-only-tests:
         specifier: 3.4.0
         version: 3.4.0
@@ -95,7 +95,7 @@ importers:
         version: 0.7.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ink:
         specifier: 8.0.0
         version: 8.0.0(@types/react@19.3.4)(react@19.3.1)
@@ -117,13 +117,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -172,10 +172,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -224,10 +224,10 @@ importers:
         version: 0.192.0
       '@real-router/navigation-plugin':
         specifier: '*'
-        version: 0.23.1(@real-router/core@0.192.0)
+        version: 0.22.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -273,13 +273,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -316,10 +316,10 @@ importers:
         version: 0.192.0
       '@real-router/navigation-plugin':
         specifier: '*'
-        version: 0.23.1(@real-router/core@0.192.0)
+        version: 0.22.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -361,7 +361,7 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -382,10 +382,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -437,10 +437,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -492,10 +492,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -547,10 +547,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -602,10 +602,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -651,10 +651,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -663,19 +663,19 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -745,10 +745,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -815,13 +815,13 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -864,10 +864,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -910,10 +910,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -980,10 +980,10 @@ importers:
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -1038,19 +1038,19 @@ importers:
         version: 22.3.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-server@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/router@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -1114,16 +1114,16 @@ importers:
         version: 22.3.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-server@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/router@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -1181,19 +1181,19 @@ importers:
         version: 22.3.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-server@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/router@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -1251,16 +1251,16 @@ importers:
         version: 22.3.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-server@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/router@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))
       '@real-router/angular':
         specifier: '*'
-        version: 0.28.1(ac2d28580a7eee92f0a3db6869aedee9)
+        version: 0.26.0(ac2d28580a7eee92f0a3db6869aedee9)
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -1300,7 +1300,7 @@ importers:
     dependencies:
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1309,13 +1309,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       motion:
         specifier: 15.0.3
         version: 15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1340,13 +1340,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1368,13 +1368,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1396,13 +1396,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1424,13 +1424,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1467,13 +1467,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1510,13 +1510,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1535,7 +1535,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -1544,22 +1544,22 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1602,7 +1602,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -1611,10 +1611,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1636,13 +1636,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1679,13 +1679,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1725,10 +1725,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1750,13 +1750,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1775,13 +1775,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1818,7 +1818,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -1827,7 +1827,7 @@ importers:
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1846,13 +1846,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
@@ -1880,19 +1880,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       preact:
         specifier: ~11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -1923,19 +1923,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -1972,19 +1972,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -2024,13 +2024,13 @@ importers:
         version: 0.192.0
       '@real-router/preact':
         specifier: '*'
-        version: 0.26.3(@real-router/core@0.192.0)(preact@11.3.0)
+        version: 0.25.4(@real-router/core@0.192.0)(preact@11.3.0)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -2067,7 +2067,7 @@ importers:
     dependencies:
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2080,13 +2080,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       motion:
         specifier: 15.0.3
         version: 15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2120,13 +2120,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2157,13 +2157,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2194,13 +2194,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2240,13 +2240,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2292,13 +2292,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2344,13 +2344,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2378,7 +2378,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -2387,22 +2387,22 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2454,7 +2454,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -2463,10 +2463,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2497,13 +2497,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2549,13 +2549,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2601,16 +2601,16 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2644,10 +2644,10 @@ importers:
         version: 0.192.0
       '@real-router/navigation-plugin':
         specifier: '*'
-        version: 0.23.1(@real-router/core@0.192.0)
+        version: 0.22.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2678,16 +2678,16 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/navigation-plugin':
         specifier: '*'
-        version: 0.23.1(@real-router/core@0.192.0)
+        version: 0.22.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2721,10 +2721,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2755,13 +2755,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2789,13 +2789,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2826,13 +2826,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2860,13 +2860,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2900,13 +2900,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2934,7 +2934,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -2943,7 +2943,7 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2983,10 +2983,10 @@ importers:
         version: 0.192.0
       '@real-router/navigation-plugin':
         specifier: '*'
-        version: 0.23.1(@real-router/core@0.192.0)
+        version: 0.22.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3017,13 +3017,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3060,13 +3060,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3112,7 +3112,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -3121,7 +3121,7 @@ importers:
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3149,13 +3149,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3189,16 +3189,16 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/rx':
         specifier: '*'
-        version: 0.6.0(@real-router/core@0.192.0)
+        version: 0.5.0(@real-router/core@0.192.0)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3235,7 +3235,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -3244,7 +3244,7 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
@@ -3287,13 +3287,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
@@ -3330,7 +3330,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -3339,7 +3339,7 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3376,19 +3376,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3425,19 +3425,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -3480,19 +3480,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -3535,19 +3535,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/rsc-server-plugin':
         specifier: '*'
-        version: 0.8.4(@real-router/core@0.192.0)(react@19.3.1)
+        version: 0.8.1(@real-router/core@0.192.0)(react@19.3.1)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -3593,7 +3593,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -3602,10 +3602,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -3651,13 +3651,13 @@ importers:
         version: 0.192.0
       '@real-router/react':
         specifier: '*'
-        version: 0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -3700,7 +3700,7 @@ importers:
     dependencies:
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3712,13 +3712,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3746,13 +3746,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3777,13 +3777,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3808,13 +3808,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3839,13 +3839,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3885,13 +3885,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3931,13 +3931,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -3959,7 +3959,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -3968,22 +3968,22 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4029,7 +4029,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -4038,10 +4038,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4066,13 +4066,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4112,13 +4112,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4161,10 +4161,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4189,13 +4189,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4217,13 +4217,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4263,7 +4263,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -4272,7 +4272,7 @@ importers:
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4294,7 +4294,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -4303,7 +4303,7 @@ importers:
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4331,19 +4331,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4374,19 +4374,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@solidjs/meta':
         specifier: ~2.0.0
         version: 2.0.0(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
@@ -4426,19 +4426,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4478,13 +4478,13 @@ importers:
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4521,13 +4521,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4549,13 +4549,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/solid':
         specifier: '*'
-        version: 0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)
+        version: 0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)
       '@solidjs/web':
         specifier: ~2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -4577,7 +4577,7 @@ importers:
     dependencies:
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4586,13 +4586,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4614,13 +4614,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4642,13 +4642,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4670,13 +4670,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4698,13 +4698,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4741,13 +4741,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4784,13 +4784,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4809,7 +4809,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -4818,22 +4818,22 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4876,7 +4876,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -4885,10 +4885,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4910,13 +4910,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4953,13 +4953,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -4999,10 +4999,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5024,13 +5024,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5049,13 +5049,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5074,13 +5074,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5099,13 +5099,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5142,7 +5142,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -5151,7 +5151,7 @@ importers:
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5170,7 +5170,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -5179,7 +5179,7 @@ importers:
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5204,13 +5204,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5229,19 +5229,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       svelte:
         specifier: ~5.62.0
         version: 5.62.0(@typescript-eslint/types@8.76.0)
@@ -5272,19 +5272,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -5321,19 +5321,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -5373,13 +5373,13 @@ importers:
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/svelte':
         specifier: '*'
-        version: 0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
+        version: 0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -5416,7 +5416,7 @@ importers:
     dependencies:
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5425,13 +5425,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5456,13 +5456,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5487,13 +5487,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5518,13 +5518,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5549,13 +5549,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5595,13 +5595,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5641,13 +5641,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5669,7 +5669,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -5678,22 +5678,22 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/logger-plugin':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.8.0(@real-router/core@0.192.0)
       '@real-router/persistent-params-plugin':
         specifier: '*'
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/validation-plugin':
         specifier: '*'
-        version: 0.48.1(@real-router/core@0.192.0)
+        version: 0.46.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5739,7 +5739,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -5748,10 +5748,10 @@ importers:
         version: 0.11.1(@real-router/core@0.192.0)
       '@real-router/preload-plugin':
         specifier: '*'
-        version: 0.10.0(@real-router/core@0.192.0)
+        version: 0.9.1(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5776,13 +5776,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5822,13 +5822,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5871,10 +5871,10 @@ importers:
         version: 0.192.0
       '@real-router/hash-plugin':
         specifier: '*'
-        version: 0.21.0(@real-router/core@0.192.0)
+        version: 0.20.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5899,13 +5899,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5930,13 +5930,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -5958,13 +5958,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -6004,7 +6004,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -6013,7 +6013,7 @@ importers:
         version: 0.11.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -6035,13 +6035,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -6063,7 +6063,7 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
@@ -6072,7 +6072,7 @@ importers:
         version: 0.14.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -6100,19 +6100,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -6143,19 +6143,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -6192,19 +6192,19 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -6244,13 +6244,13 @@ importers:
         version: 0.192.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.10.4(@real-router/core@0.192.0)
+        version: 0.10.1(@real-router/core@0.192.0)
       '@real-router/ssr-utils':
         specifier: '*'
-        version: 0.11.0(@real-router/core@0.192.0)
+        version: 0.9.0(@real-router/core@0.192.0)
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@11.0.0)
@@ -6287,13 +6287,13 @@ importers:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
-        version: 0.31.0(@real-router/core@0.192.0)
+        version: 0.30.0(@real-router/core@0.192.0)
       '@real-router/core':
         specifier: '*'
         version: 0.192.0
       '@real-router/vue':
         specifier: '*'
-        version: 0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
+        version: 0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.48(typescript@6.0.3)
@@ -7934,73 +7934,73 @@ packages:
       preact: ^10.4.0 || ^11.0.0-0
       vite: '>=2.0.0'
 
-  '@real-router/angular@0.28.1':
-    resolution: {integrity: sha512-qC9cnwr3ZTaSUz1AjOxownrz0EydaoRntCTqCOFeWz0ICwL9vZijead68VGADZMwCerx1HHKdKGc9OB/CIB7rA==}
+  '@real-router/angular@0.26.0':
+    resolution: {integrity: sha512-TXSlFhg0wim+wYQUWfGCv2IglmhBWg0StB/ptkX6FKq8v8g+HKxgsvyMOa/OKW+b5IUqYWpUtfuqN82+3mZxqw==}
     peerDependencies:
       '@angular/common': '>=22.0.0'
       '@angular/core': '>=22.0.0'
       '@angular/ssr': '>=22.2.6'
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.188.0'
     peerDependenciesMeta:
       '@angular/ssr':
         optional: true
 
-  '@real-router/browser-plugin@0.31.0':
-    resolution: {integrity: sha512-Oszw57Qe907ICJ654JAf/+HQmkrmETzJxNxHE088RUIRN+L+nFNiHWvzeuoxn/3P9h6pyiMeVcnLwShYhp9KcA==}
+  '@real-router/browser-plugin@0.30.0':
+    resolution: {integrity: sha512-aQRI1pmnjvc7MzgolrXgIVAT2znLRpVT2kvq6q1ntmJhUu2/XEKK4kib9zl/BiVQFyjc1P2h/8qOHoLhQQamTw==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.186.0'
 
   '@real-router/core@0.192.0':
     resolution: {integrity: sha512-81WdfGHqCTHQ/W2n+w1tnN+nmMFRHaisY2kNxorjd+1aOmRCqix2K7qr5ollhEpnCL+bljOU4YZm91hGdgBkfA==}
 
-  '@real-router/hash-plugin@0.21.0':
-    resolution: {integrity: sha512-eqMjGUKHtgSu+oNCDKLg6bJhzxfqjJjtrFzTbSbYU1dzNWY6svc7Z9exXlROdfzkLvlgXkYpoTd6noefP2Rlng==}
+  '@real-router/hash-plugin@0.20.0':
+    resolution: {integrity: sha512-d9K9I4w1nQwMoArnKVr1BC6fm8UjT1W68GkaHJ9ZE5pMsaPkE9TYgKzJp2o6CFh5p9zjztduvm4sx6dNLVUEQA==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.186.0'
 
   '@real-router/lifecycle-plugin@0.11.1':
     resolution: {integrity: sha512-bz5NTpBVrTZQfVODk45EfW1NTbH92d5MkvF4Z2UYyfRmD8ung62w1ewwglKIePUL2zt2Jxsov8KsFdnnOLCAvA==}
     peerDependencies:
       '@real-router/core': '>=0.177.0'
 
-  '@real-router/logger-plugin@0.11.0':
-    resolution: {integrity: sha512-fk6eJQQ56xqmY1ctW5OhuDP6CEHTWmVSklbOOmlFtJzdfZ7NNQ5kcY3Q5gb9xZINfvR+gh7VfjgcRIQIGDh1JQ==}
+  '@real-router/logger-plugin@0.8.0':
+    resolution: {integrity: sha512-27fdXaj4+dJ4h/++Dh2QgnzeYpV0wxvqgCBP5KXIVcmfigQLA+3uyva2PRce5buWV7z1Z7NoTxdEkRzwQhNWLQ==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.170.1'
 
   '@real-router/memory-plugin@0.7.1':
     resolution: {integrity: sha512-6c7NlwRFDG2Z1toyAnQtFHuHdIphkmqVYutrmX0qQTBjlnDST9Wy181wGxI/dD0TchNisX/Mbe8kJCzqeJDZPQ==}
     peerDependencies:
       '@real-router/core': '>=0.170.1'
 
-  '@real-router/navigation-plugin@0.23.1':
-    resolution: {integrity: sha512-aBuw4X2EvBMJfdr0D5dyAjj5KU6nxjmOLDPqPjsM8PlcSUSjFD6jmr53qw1tLELEkasWs0UV9F4Mo2fD/M6Djg==}
+  '@real-router/navigation-plugin@0.22.0':
+    resolution: {integrity: sha512-4O9pdnDiroPARvjtVFRkH7UWZ8JDe1I8f0i5SIxBfiFip00hZbJU4/H3nbyWhrd5eADG8WXW/MqdiWs8z2D/Vw==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.186.0'
 
   '@real-router/persistent-params-plugin@0.11.0':
     resolution: {integrity: sha512-z48Uq10dKX2gFQswhcroBdYX4Eyt1ONSicfToAq6okxSar4DmI8kZgTMg2W9x//f1hB9AC7mGJndEQgo61zVDQ==}
     peerDependencies:
       '@real-router/core': '>=0.179.0'
 
-  '@real-router/preact@0.26.3':
-    resolution: {integrity: sha512-ecp8uGe6rOB8kPZerfAFDqDSLMGgl2s/3ZoEbEi1ADDpJcQBgHtwXWz9pbSwdtR2gVF9yfqHW5htzsFgcT7rgA==}
+  '@real-router/preact@0.25.4':
+    resolution: {integrity: sha512-ZgdCsgExFXdy19YMvIh7sWw/u3zs8+I4au95V1zWFijIGTBzlA62X7ZbuB+cGr0RI18bWBLurcbQ/uh+N2e+Bw==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.185.0'
       preact: '>=10.28.0 || ^11.0.0-0'
 
-  '@real-router/preload-plugin@0.10.0':
-    resolution: {integrity: sha512-YCdDfy1oF6HbYwYGDinJaSchUWzvW0uEaClYB1dlgadeqEDoFeCBCgq640VrpOLDvCb+c1Z9PX4/hdwG3/mQjA==}
+  '@real-router/preload-plugin@0.9.1':
+    resolution: {integrity: sha512-zs1sLtCQXZ82DyQ9GDL9mhfMX/wGsRLl7eanMvoz9ElQzQggEL+H/sS4wD9M3PtuSxQkPCcqPAy1DN0lvMnk6Q==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.177.0'
 
-  '@real-router/react@0.41.1':
-    resolution: {integrity: sha512-lZ5baqpV2KPg40j/h1FSjLUrxHh6KJRzuIFVKKBLjoBA6PPMtw/13qW5vghVVz/uDQAhq0Kvk5dtpK9cT7tIUQ==}
+  '@real-router/react@0.39.3':
+    resolution: {integrity: sha512-klQTwC5wiqZJcVqayGA1Be3A0dX5HTOUmzTMT2DDMJ2kgYZY0XwC1IgwShZCBzwqqiaPsfdN4V7+FCrazY0Maw==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.185.1'
       '@types/react': '>=18.0.0'
       '@types/react-dom': '>=18.0.0'
-      ink: '>=8.0.0'
+      ink: '>=7.0.0'
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
     peerDependenciesMeta:
@@ -8012,59 +8012,58 @@ packages:
     peerDependencies:
       '@real-router/core': '>=0.130.0'
 
-  '@real-router/rsc-server-plugin@0.8.4':
-    resolution: {integrity: sha512-4f2TxFuY4ogyoN+iEbs9NjslH99gdKX9uQZifVSLagjSiNnks/j8EltmcmKRrEadwwvuEm793eqIUHevsCHpLA==}
+  '@real-router/rsc-server-plugin@0.8.1':
+    resolution: {integrity: sha512-NGV6dQ89KTKts0N8WTcu+AmZzkxI8zw5lTos8UihvhhCfO4Yu29tR0/E30hm79+1+LKsRAqn0u5pGDl9BzO0PA==}
     peerDependencies:
-      '@real-router/core': '>=0.191.0'
+      '@real-router/core': '>=0.188.0'
       react: '>=19.0.0'
 
-  '@real-router/rx@0.6.0':
-    resolution: {integrity: sha512-pW4PNks04M47sG8xxUZoSbU1TPYIchys5ZHpxXAm8Zzf/OYMmepyxR/2SH/8CL8XXNN6GSiPGhQIj5ulO477eA==}
+  '@real-router/rx@0.5.0':
+    resolution: {integrity: sha512-3quAnosWBd+f7pash0SnNPBy+M7WTzp5kHCumgdPg6TYArWV6NUAW3xiLaLiZ1DmDiWBdcXsk8pX521RF3Ds/g==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.135.0'
 
   '@real-router/search-schema-plugin@0.14.0':
     resolution: {integrity: sha512-u9kHBcvZkN5xykEafCqMqJxglRVoIZqrILCygSf1v+lHaboMKxI0FHMHiwf+xvGy+h1FBIgQxNJt0TsR53t/bQ==}
     peerDependencies:
       '@real-router/core': '>=0.179.0'
 
-  '@real-router/solid@0.30.0':
-    resolution: {integrity: sha512-Ffa9J6AKqtz+dL5rJGKXbJ049QOcHAPcSs/CjEZo1zqRuGsEqUYUSEXkOVOuH/O9znu/V+nbRAFGx+JYwWBC9w==}
+  '@real-router/solid@0.28.1':
+    resolution: {integrity: sha512-FB1Z4IMWa3PUhPbLz5fxrggTRkOG94/IdlQAMr69MR+ilg16LX0ieoMoszHsDlGyinyDcDkJMzwxZ2yTMoBxJw==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
-      '@solidjs/web': '>=2.0.5 <3.0.0'
-      solid-js: '>=2.0.5 <3.0.0'
+      '@real-router/core': '>=0.185.0'
+      solid-js: '>=1.7.0'
 
-  '@real-router/sources@0.20.0':
-    resolution: {integrity: sha512-Twbh6K3I/KLorEMo58lel0xp4HyH+wVOumVNM5T2Rm3dvVGb7+yybkLXi7cyZm5h1+17oyQVUimBa7mg9VJgJQ==}
+  '@real-router/sources@0.19.1':
+    resolution: {integrity: sha512-V+W4MsCFGFjEKQuSK+EJDhejykYVq/8F5QrFHJtKqjF5qLXjFUs8kOFTzODnV8rx2S69RTSnI73JDjV+lEohbg==}
     peerDependencies:
-      '@real-router/core': '>=0.190.0'
+      '@real-router/core': '>=0.188.0'
 
-  '@real-router/ssr-data-plugin@0.10.4':
-    resolution: {integrity: sha512-5xaqbF01SjI/kp5Skw1n7YuhOvODfb7UW0/26t/ATmDPlie6gUqXJNsnV1T1SRkat7msmrjuv7IwHJ5s/qa70g==}
+  '@real-router/ssr-data-plugin@0.10.1':
+    resolution: {integrity: sha512-RHoor2sniL4myOoA4udOw+A9gZ5yPd4RSu1s21/9UzN5ZHtW0aMh5kT1d33i/7pNeCTN3IAPHkAfwBUnqUAdjQ==}
     peerDependencies:
-      '@real-router/core': '>=0.191.0'
+      '@real-router/core': '>=0.188.0'
 
-  '@real-router/ssr-utils@0.11.0':
-    resolution: {integrity: sha512-3aWg2d6ZUqJ2dmAoqolvRw/TGS5Ff6XMw82Hz9wN9n91EC/fQ9e7x+cpJ7Q+Y2d6h5+9it/sWZlJZ9wpkY8jvg==}
+  '@real-router/ssr-utils@0.9.0':
+    resolution: {integrity: sha512-R5k9Eofa+x6tDBShAGRnhRTii3Z/Jpdpx0dn/ibScQ/tpNB5LPzUqfBhyUcbunQIYV5nUQpuQM6JG7HCq1tazA==}
     peerDependencies:
-      '@real-router/core': '>=0.191.0'
+      '@real-router/core': '>=0.188.0'
 
-  '@real-router/svelte@0.27.2':
-    resolution: {integrity: sha512-3X2QlcxUUvF8ukd297CnKPDVpHzYOxqb4hQ9NQaPGG9pyjosxdaEX9DcwkhBdw10JKSjEdHsxL6gab+MHuLipw==}
+  '@real-router/svelte@0.25.4':
+    resolution: {integrity: sha512-8CJk/EGZ9vxjwJX5/9US4A6rgUhOOG522q9k84pyaQp97ON/d8BIjkDV4yv4+ojC8wLsc3X2AqNDbM40PMR+tg==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.185.0'
       svelte: '>=5.7.0'
 
-  '@real-router/validation-plugin@0.48.1':
-    resolution: {integrity: sha512-K4K7nFGbT5u05Two9NUGSBucnerbGq53+M77iZX5tcKaX5e0qPe7VF4XqmE3JAwFOlAh5cNx1fwZPyEqdkntyA==}
+  '@real-router/validation-plugin@0.46.0':
+    resolution: {integrity: sha512-8W+sP7b9EHYrLlwVbLuf2P9SalSxTCEkq7kGb1c10u0DTYidcwAfsGO5vVYb4qNqL1KCv+ATi/wzY1vJ9kg15w==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.185.1'
 
-  '@real-router/vue@0.29.3':
-    resolution: {integrity: sha512-yW4eWU3hFPd4+Yty2c4gN8mqncZAyQLaUTeY5uppRY5iHfpqsZo5zxZ4up4Ax6y2Rrs6j5W3L5gKGZWTmpFjaw==}
+  '@real-router/vue@0.28.3':
+    resolution: {integrity: sha512-GbA8fCmJf38I1ozsPK9QaAZoSXU34S9W3SNWMtiYwr+Dxtk23mvxnLtLSCt0xGztuIvbCy9Q0xbeyGsqHfFIXg==}
     peerDependencies:
-      '@real-router/core': '>=0.192.0'
+      '@real-router/core': '>=0.185.0'
       vue: '>=3.3.0'
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
@@ -9847,8 +9846,8 @@ packages:
       eslint-import-resolver-node:
         optional: true
 
-  eslint-plugin-jsdoc@65.8.8:
-    resolution: {integrity: sha512-7IWXZf90AKijRn4xz4VMzi0hO8mXDgriXbtPet6sfcxz01NBYNUHEbTYd5DmY4dTHqHKH1DqR/OwxUEHTWW9aQ==}
+  eslint-plugin-jsdoc@65.9.0:
+    resolution: {integrity: sha512-L/9CUEHoGkYS8HA+nwFJ17YFxJ5bmsBHMN1gAn75rB8ZPRHHXkSzKz/I1Su0GomnU3a7NPI7QpZep7vGH8ODtg==}
     engines: {node: ^22.22.2 || >=24.15.0}
     peerDependencies:
       eslint: ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
@@ -13885,24 +13884,24 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@real-router/angular@0.28.1(ac2d28580a7eee92f0a3db6869aedee9)':
+  '@real-router/angular@0.26.0(ac2d28580a7eee92f0a3db6869aedee9)':
     dependencies:
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
-      '@real-router/ssr-utils': 0.11.0(@real-router/core@0.192.0)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
+      '@real-router/ssr-utils': 0.9.0(@real-router/core@0.192.0)
     optionalDependencies:
       '@angular/ssr': 22.3.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-server@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/router@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))
 
-  '@real-router/browser-plugin@0.31.0(@real-router/core@0.192.0)':
+  '@real-router/browser-plugin@0.30.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
   '@real-router/core@0.192.0': {}
 
-  '@real-router/hash-plugin@0.21.0(@real-router/core@0.192.0)':
+  '@real-router/hash-plugin@0.20.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
@@ -13910,7 +13909,7 @@ snapshots:
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/logger-plugin@0.11.0(@real-router/core@0.192.0)':
+  '@real-router/logger-plugin@0.8.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
@@ -13918,7 +13917,7 @@ snapshots:
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/navigation-plugin@0.23.1(@real-router/core@0.192.0)':
+  '@real-router/navigation-plugin@0.22.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
@@ -13926,22 +13925,22 @@ snapshots:
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/preact@0.26.3(@real-router/core@0.192.0)(preact@11.3.0)':
+  '@real-router/preact@0.25.4(@real-router/core@0.192.0)(preact@11.3.0)':
     dependencies:
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
       preact: 11.3.0(preact-render-to-string@6.8.4)
 
-  '@real-router/preload-plugin@0.10.0(@real-router/core@0.192.0)':
+  '@real-router/preload-plugin@0.9.1(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/react@0.41.1(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@real-router/react@0.39.3(@real-router/core@0.192.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
       react: 19.3.1
@@ -13953,13 +13952,13 @@ snapshots:
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/rsc-server-plugin@0.8.4(@real-router/core@0.192.0)(react@19.3.1)':
+  '@real-router/rsc-server-plugin@0.8.1(@real-router/core@0.192.0)(react@19.3.1)':
     dependencies:
       '@real-router/core': 0.192.0
-      '@real-router/ssr-utils': 0.11.0(@real-router/core@0.192.0)
+      '@real-router/ssr-utils': 0.9.0(@real-router/core@0.192.0)
       react: 19.3.1
 
-  '@real-router/rx@0.6.0(@real-router/core@0.192.0)':
+  '@real-router/rx@0.5.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
@@ -13967,43 +13966,42 @@ snapshots:
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/solid@0.30.0(@real-router/core@0.192.0)(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)':
+  '@real-router/solid@0.28.1(@real-router/core@0.192.0)(solid-js@2.0.6)':
     dependencies:
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
-      '@solidjs/web': 2.0.6(solid-js@2.0.6)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
       solid-js: 2.0.6
 
-  '@real-router/sources@0.20.0(@real-router/core@0.192.0)':
+  '@real-router/sources@0.19.1(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/ssr-data-plugin@0.10.4(@real-router/core@0.192.0)':
+  '@real-router/ssr-data-plugin@0.10.1(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
-      '@real-router/ssr-utils': 0.11.0(@real-router/core@0.192.0)
+      '@real-router/ssr-utils': 0.9.0(@real-router/core@0.192.0)
 
-  '@real-router/ssr-utils@0.11.0(@real-router/core@0.192.0)':
+  '@real-router/ssr-utils@0.9.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/svelte@0.27.2(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))':
+  '@real-router/svelte@0.25.4(@real-router/core@0.192.0)(svelte@5.62.0(@typescript-eslint/types@8.76.0))':
     dependencies:
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
       svelte: 5.62.0(@typescript-eslint/types@8.76.0)
 
-  '@real-router/validation-plugin@0.48.1(@real-router/core@0.192.0)':
+  '@real-router/validation-plugin@0.46.0(@real-router/core@0.192.0)':
     dependencies:
       '@real-router/core': 0.192.0
 
-  '@real-router/vue@0.29.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))':
+  '@real-router/vue@0.28.3(@real-router/core@0.192.0)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@real-router/core': 0.192.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.192.0)
-      '@real-router/sources': 0.20.0(@real-router/core@0.192.0)
+      '@real-router/sources': 0.19.1(@real-router/core@0.192.0)
       vue: 3.5.48(typescript@6.0.3)
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
@@ -15674,7 +15672,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-jsdoc@65.8.8(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3):
+  eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3):
     dependencies:
       '@es-joy/escodegen': 5.0.1
       '@es-joy/jsdoccomment': 1.2.13
