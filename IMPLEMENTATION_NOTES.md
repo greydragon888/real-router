@@ -20521,3 +20521,31 @@ On a server the store gets the snapshot itself.
 - **One package, not a second one for Solid 2.** One build cannot serve both majors, and the minor of the adapter says which one it is for.
 - **In a release of its own, before the port.** The range of a published version cannot change. An application on 0.29 that moves to Solid 2 hears about it from the version it has installed, and until this release nothing told it.
 - **The examples keep the release that their lockfile records until the port.** pnpm accepts the ported examples next to an adapter with the open range and refuses them next to one with the capped range.
+
+## Dependabot leaves Stryker and the major of rollup to a bump by hand (2026-12-27)
+
+### Problem
+
+Dependabot's refresh of the root's `dev-dependencies` group (run 52042803685) ended in failure on four packages the baseline of `dependabot-failures.mjs` does not hold. pnpm refused each with `ERR_PNPM_PEER_DEP_ISSUES`, and the pull request came without them.
+
+- `rollup` 4.69.3 → 5.1.0: `rollup-plugin-dts` 6.5.1, the latest release, peers `^3 || ^4`. The group tried the major alone and proposed nothing for 4.71.1, the latest 4.x.
+- `@stryker-mutator/core`, `typescript-checker` and `vitest-runner` 10.1.1 → 10.2.0: each plugin peers `core` at its own exact version, and Dependabot moves the members of a group one at a time.
+
+### Solution
+
+- The root entry of `.github/dependabot.yml` ignores the major of `rollup`, and `@stryker-mutator/*` by name.
+- The three Stryker packages move to 10.2.0 together, by hand.
+
+### Why
+
+- **The baseline takes no new entry**, and each run would repeat the four failures.
+- **A group of their own does not carry Stryker.** `dev-dependencies` held all three, and each was still tried alone.
+- **Stryker is ignored by name, not by update type.** 10.1.1 → 10.2.0 is a minor, and the exact peer refuses a patch as well. The price: nothing announces a release of Stryker, and a security update of it is not proposed either.
+- **`rollup` waits for a date, not for an upstream issue.** Swatinem/rollup-plugin-dts#435 asks for Rollup 5 and is closed, and its pull request #436 was closed unmerged on 2026-12-24. By that pull request the range alone is not enough: since Rollup 5.0.4 a default export in an import cycle comes out as a `var` with a value, which a declaration file does not allow.
+
+### Measured on the Stryker bump, 10.1.1 against 10.2.0 in two worktrees
+
+- `rx`, a full run with `--force`: 387 mutants and 171 tests in both, 95.44 % and 95.49 %. 27 mutants change status, each to or from `CompileError`, and none goes between Killed and Survived.
+- The dry runs of `core` (7444 tests) and `logger-plugin` (203) pass on 10.2.0. Their scores were not measured.
+- 10.2.0 adds the `BitwiseOperator` mutator and turns it on. The three mutated packages hold no bitwise expression, so it adds no mutant.
+- The lockfile moves only `@stryker-mutator/*`, and `core` now depends on `jsonc-parser`, with which it reads a `tsconfig`.

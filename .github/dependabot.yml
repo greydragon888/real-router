@@ -165,6 +165,14 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
+      # rollup builds packages/solid beside rollup-plugin-dts, which peers
+      # `rollup ^3 || ^4`: the major fails the re-resolve, and while it is the
+      # latest version the group proposes no 4.x either. Block the major only;
+      # patches and minors keep flowing, and the major moves by hand once the
+      # plugin takes it.
+      # workaround: revisit:2027-06-14
+      - dependency-name: "rollup"
+        update-types: ["version-update:semver-major"]
       # solid-js stays on 1.x until @real-router/solid is ported to Solid 2.
       # The `patches` group judges a dependency by the update to its latest
       # version, not by its latest patch: while that latest is a major, the
@@ -189,6 +197,11 @@ updates:
       # all @angular/* at once; the `~` ranges then absorb the patch.
       # Ignore the namespace entirely.
       - dependency-name: "@angular/*"
+      # @stryker-mutator/* — the two plugins peer `@stryker-mutator/core` at their
+      # own exact version, so any of the three bumped alone fails the re-resolve,
+      # on a patch as well. They move by hand, as one. The name alone ignores
+      # security updates as well.
+      - dependency-name: "@stryker-mutator/*"
 
   # The examples workspace — its own lockfile, so its own block: a single
   # `directory: "/"` sees only what the root pnpm-workspace.yaml includes. The
