@@ -388,9 +388,7 @@ describe("shallowEqual — Property Tests (Solid)", () => {
       // Object.is(null, undefined) === false → falls to `!prev || !next`
       // branch → false. Lock against a refactor that uses `==` and
       // collapses null/undefined to "same".
-      expect(
-        shallowEqual(null as unknown as object, undefined as unknown as object),
-      ).toBe(false);
+      expect(shallowEqual(null as unknown as object, undefined)).toBe(false);
     });
   });
 

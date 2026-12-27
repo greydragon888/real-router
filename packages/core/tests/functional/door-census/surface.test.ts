@@ -130,13 +130,9 @@ describe("surface census (#2303)", () => {
   it("composition — every member of every surface, by own NAME", () => {
     const r = make();
 
-    expect(names(getInternals(r) as unknown as object)).toStrictEqual(
-      INTERNALS,
-    );
-    expect(names(getPluginApi(r) as unknown as object)).toStrictEqual(
-      PLUGIN_API,
-    );
-    expect(names(getRoutesApi(r) as unknown as object)).toStrictEqual([
+    expect(names(getInternals(r))).toStrictEqual(INTERNALS);
+    expect(names(getPluginApi(r))).toStrictEqual(PLUGIN_API);
+    expect(names(getRoutesApi(r))).toStrictEqual([
       "add",
       "clear",
       "get",
@@ -146,7 +142,7 @@ describe("surface census (#2303)", () => {
       "subscribeChanges",
       "update",
     ]);
-    expect(names(getNavigator(r) as unknown as object)).toStrictEqual([
+    expect(names(getNavigator(r))).toStrictEqual([
       "canNavigateTo",
       "getState",
       "isActiveRoute",
@@ -155,7 +151,7 @@ describe("surface census (#2303)", () => {
       "subscribe",
       "subscribeLeave",
     ]);
-    expect(names(getDependenciesApi(r) as unknown as object)).toStrictEqual([
+    expect(names(getDependenciesApi(r))).toStrictEqual([
       "get",
       "getAll",
       "has",
@@ -164,14 +160,14 @@ describe("surface census (#2303)", () => {
       "set",
       "setAll",
     ]);
-    expect(names(getLifecycleApi(r) as unknown as object)).toStrictEqual([
+    expect(names(getLifecycleApi(r))).toStrictEqual([
       "addActivateGuard",
       "addDeactivateGuard",
       "removeActivateGuard",
       "removeDeactivateGuard",
     ]);
 
-    expect(names(r as unknown as object)).toStrictEqual(FACADE);
+    expect(names(r)).toStrictEqual(FACADE);
     expect(
       names(Object.getPrototypeOf(r) as object),
       "the prototype carries the same doors plus `constructor`",
@@ -183,9 +179,7 @@ describe("surface census (#2303)", () => {
   it("the facade's own SYMBOL — the member no string census can see (#2294)", () => {
     const r = make();
 
-    expect(Object.getOwnPropertySymbols(r as unknown as object)).toHaveLength(
-      1,
-    );
+    expect(Object.getOwnPropertySymbols(r)).toHaveLength(1);
 
     for (const surface of [
       getInternals(r),
@@ -195,9 +189,7 @@ describe("surface census (#2303)", () => {
       getDependenciesApi(r),
       getLifecycleApi(r),
     ]) {
-      expect(
-        Object.getOwnPropertySymbols(surface as unknown as object),
-      ).toHaveLength(0);
+      expect(Object.getOwnPropertySymbols(surface)).toHaveLength(0);
     }
   });
 
@@ -222,8 +214,8 @@ describe("surface census (#2303)", () => {
     ].map((row) => ({
       name: row.name,
       cached: row.o === row.again,
-      frozen: Object.isFrozen(row.o as unknown as object),
-      sealed: Object.isSealed(row.o as unknown as object),
+      frozen: Object.isFrozen(row.o),
+      sealed: Object.isSealed(row.o),
     }));
 
     // ⚠ `getInternals` is the one cached-but-unfrozen surface, and no subpath
@@ -257,20 +249,18 @@ describe("surface census (#2303)", () => {
       getLifecycleApi(r),
       r,
     ]) {
-      expect(accessorNames(surface as unknown as object)).toStrictEqual([]);
+      expect(accessorNames(surface)).toStrictEqual([]);
     }
 
     expect(
-      accessorNames(i.port() as unknown as object),
+      accessorNames(i.port()),
       "the opt-in diagnostic sinks — absent for REAL in bare core (#1584)",
     ).toStrictEqual([
       "reportCodecRoundTrip",
       "reportDroppedQueryKey",
       "reportUndeclaredParamKey",
     ]);
-    expect(accessorNames(i.routeGetStore() as unknown as object)).toStrictEqual(
-      ["definitions"],
-    );
+    expect(accessorNames(i.routeGetStore())).toStrictEqual(["definitions"]);
   });
 
   it("what the members HAND BACK — the second level", () => {
@@ -293,17 +283,15 @@ describe("surface census (#2303)", () => {
     };
 
     expect({
-      port: row(() => i.port() as unknown as object),
-      routeGetStore: row(() => i.routeGetStore() as unknown as object),
-      dependenciesGetStore: row(
-        () => i.dependenciesGetStore() as unknown as object,
-      ),
-      getTree: row(() => i.getTree() as object),
-      getOptions: row(() => i.getOptions() as unknown as object),
+      port: row(() => i.port()),
+      routeGetStore: row(() => i.routeGetStore()),
+      dependenciesGetStore: row(() => i.dependenciesGetStore()),
+      getTree: row(() => i.getTree()),
+      getOptions: row(() => i.getOptions()),
       // ⚠ A fresh literal per call, so a freeze here would certify nothing
       // (#2195) — the one row that is unfrozen by design rather than by oversight.
       // `cached: false` below is what makes that sentence checkable.
-      getCloneState: row(() => i.getCloneState() as unknown as object),
+      getCloneState: row(() => i.getCloneState()),
     }).toStrictEqual({
       port: { n: 11, frozen: false, cached: true },
       routeGetStore: { n: 17, frozen: false, cached: true },
@@ -346,9 +334,9 @@ describe("surface census (#2303)", () => {
 
     // `dispose()` rewrites members in place rather than removing them, which is
     // why freezing the facade is structurally unavailable.
-    expect(
-      Object.getOwnPropertyNames(getInternals(disposed) as object),
-    ).toHaveLength(INTERNALS.length);
+    expect(Object.getOwnPropertyNames(getInternals(disposed))).toHaveLength(
+      INTERNALS.length,
+    );
 
     started.stop();
   });

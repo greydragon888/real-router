@@ -272,10 +272,7 @@ export const arbOptionsStringSafe: fc.Arbitrary<Options> = fc.record({
 
 export const arbQueryStringWithOpts: fc.Arbitrary<[string, Options]> = fc
   .tuple(arbSearchParams, arbOptions)
-  .map(([params, opts]) => [
-    build(params as Record<string, unknown>, opts),
-    opts,
-  ]);
+  .map(([params, opts]) => [build(params, opts), opts]);
 
 export const arbQueryString: fc.Arbitrary<string> = fc
   .tuple(arbSearchParamsStrings, arbOptions)

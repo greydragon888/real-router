@@ -874,30 +874,15 @@ describe("consumer census (#2303)", () => {
         .toSorted((a, b) => a.localeCompare(b));
 
     expect({
-      getInternals: untouched(
-        getInternals(router) as unknown as object,
-        hits.getInternals,
-      ),
-      getPluginApi: untouched(
-        getPluginApi(router) as unknown as object,
-        hits.getPluginApi,
-      ),
-      getRoutesApi: untouched(
-        getRoutesApi(router) as unknown as object,
-        hits.getRoutesApi,
-      ),
-      getNavigator: untouched(
-        getNavigator(router) as unknown as object,
-        hits.getNavigator,
-      ),
+      getInternals: untouched(getInternals(router), hits.getInternals),
+      getPluginApi: untouched(getPluginApi(router), hits.getPluginApi),
+      getRoutesApi: untouched(getRoutesApi(router), hits.getRoutesApi),
+      getNavigator: untouched(getNavigator(router), hits.getNavigator),
       getDependenciesApi: untouched(
-        getDependenciesApi(router) as unknown as object,
+        getDependenciesApi(router),
         hits.getDependenciesApi,
       ),
-      getLifecycleApi: untouched(
-        getLifecycleApi(router) as unknown as object,
-        hits.getLifecycleApi,
-      ),
+      getLifecycleApi: untouched(getLifecycleApi(router), hits.getLifecycleApi),
     }).toStrictEqual({
       // ⚠ Untouched is NOT unused: core itself is the caller for most of these,
       // and `handed-out-containers-1957` records why the stores are handed out

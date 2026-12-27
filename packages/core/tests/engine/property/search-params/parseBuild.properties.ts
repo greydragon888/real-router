@@ -228,9 +228,7 @@ describe("encode/decode fidelity", () => {
         entries.filter(([, v]) => v !== undefined),
       );
 
-      expect(build(params as Record<string, unknown>, opts)).toBe(
-        build(withoutUndefined, opts),
-      );
+      expect(build(params, opts)).toBe(build(withoutUndefined, opts));
     },
   );
 

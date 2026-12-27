@@ -404,11 +404,9 @@ describe("#1957 — no door hands out a container that swaps a merge target", ()
         navigator: swapsOnMerge(getNavigator(router)),
         lifecycleApi: swapsOnMerge(getLifecycleApi(router)),
         routesApi: swapsOnMerge(getRoutesApi(router)),
-        error: swapsOnMerge(
-          new RouterError("ROUTE_NOT_FOUND", parse(POISON) as never),
-        ),
+        error: swapsOnMerge(new RouterError("ROUTE_NOT_FOUND", parse(POISON))),
         errorJson: swapsOnMerge(
-          new RouterError("ROUTE_NOT_FOUND", parse(POISON) as never).toJSON(),
+          new RouterError("ROUTE_NOT_FOUND", parse(POISON)).toJSON(),
         ),
       }).toStrictEqual({
         getTree: false,
@@ -1066,7 +1064,7 @@ describe("#1957 — no door hands out a container that swaps a merge target", ()
         lifecycle: members(getLifecycleApi(router)),
         plugin: members(getPluginApi(router)),
         navigator: members(getNavigator(router)),
-        internals: members(getInternals(router) as unknown as object),
+        internals: members(getInternals(router)),
       }).toStrictEqual({
         routes: [
           "add",

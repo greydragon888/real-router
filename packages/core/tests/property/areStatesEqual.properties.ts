@@ -446,20 +446,13 @@ describe("areStatesEqual Properties", () => {
   );
 
   it("both undefined: areStatesEqual(undefined, undefined) === true", () => {
-    expect(
-      router.areStatesEqual(
-        undefined as unknown as State,
-        undefined as unknown as State,
-      ),
-    ).toBe(true);
+    expect(router.areStatesEqual(undefined, undefined)).toBe(true);
   });
 
   test.prop([arbRoutedState], { numRuns: NUM_RUNS.standard })(
     "one undefined: areStatesEqual(s, undefined) === false",
     (state) => {
-      expect(router.areStatesEqual(state, undefined as unknown as State)).toBe(
-        false,
-      );
+      expect(router.areStatesEqual(state, undefined)).toBe(false);
     },
   );
 

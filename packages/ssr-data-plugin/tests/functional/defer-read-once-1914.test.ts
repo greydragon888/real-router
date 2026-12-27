@@ -84,7 +84,7 @@ describe("defer() reads the caller's deferred bag once (#1914)", () => {
 
     const payload = defer(options as unknown as Parameters<typeof defer>[0]);
 
-    expect(Object.keys(payload.deferred as object)).toStrictEqual(["a"]);
+    expect(Object.keys(payload.deferred)).toStrictEqual(["a"]);
   });
 
   it("CONTROL — a plain bag still ships the caller's own promise objects", () => {

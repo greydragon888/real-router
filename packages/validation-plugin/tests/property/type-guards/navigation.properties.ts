@@ -8,8 +8,6 @@ import {
   arbitraryInvalidTypes,
 } from "./helpers";
 
-import type { NavigationOptions } from "@real-router/core";
-
 describe("Router Type Guards Properties", () => {
   describe("isNavigationOptions", () => {
     test.prop([navigationOptionsArbitrary], { numRuns: 5000 })(
@@ -26,9 +24,7 @@ describe("Router Type Guards Properties", () => {
     test.prop([invalidNavigationOptionsArbitrary], { numRuns: 5000 })(
       "returns false for invalid NavigationOptions",
       (options) => {
-        expect(
-          isNavigationOptions(options as unknown as NavigationOptions),
-        ).toBe(false);
+        expect(isNavigationOptions(options)).toBe(false);
       },
     );
 

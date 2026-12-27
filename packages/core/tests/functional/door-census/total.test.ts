@@ -383,7 +383,7 @@ describe("door total (#2303)", () => {
 
     const facade = [
       ...new Set([
-        ...membersOf(router as unknown as object, "Router"),
+        ...membersOf(router, "Router"),
         ...membersOf(Object.getPrototypeOf(router) as object, "Router"),
       ]),
     ].filter((m) => m !== "constructor");

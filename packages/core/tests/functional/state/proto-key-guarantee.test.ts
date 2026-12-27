@@ -664,11 +664,7 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
         "the same field order every other producer emits",
       ).toStrictEqual(
         Object.getOwnPropertyNames(
-          getPluginApi(router).makeState(
-            "q",
-            {},
-            { keep: "z" },
-          ) as unknown as State,
+          getPluginApi(router).makeState("q", {}, { keep: "z" }),
         ),
       );
     });
@@ -1109,11 +1105,11 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
         inner,
       );
       expect(
-        Object.isFrozen(committed.blob as object),
+        Object.isFrozen(committed.blob),
         "and the freeze is one level deep too",
       ).toBe(false);
       expect(
-        Object.getOwnPropertyNames(committed.blob as object),
+        Object.getOwnPropertyNames(committed.blob),
         "with the key still on it — this is the documented edge, not a leak of the top level",
       ).toContain("__proto__");
     });

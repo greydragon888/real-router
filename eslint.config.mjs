@@ -34,10 +34,8 @@ const gitignorePath = path.resolve(
 // ============================================
 const COMPONENT_EXTENSIONS = ["svelte"];
 
-// ⚠ One value for every file the project service parses. typescript-eslint
-// reloads every project whenever `extraFileExtensions` differs from the
-// previous file's, so a value set on components alone makes a run that mixes
-// them with `.ts` files many times slower, with the same findings.
+// One value for every file the project service parses: a file that brings an
+// extension the service does not hold yet makes it reload every project.
 const extraFileExtensions = COMPONENT_EXTENSIONS.map((ext) => `.${ext}`);
 
 /** A `files` pattern that names TypeScript sources and nothing else. */

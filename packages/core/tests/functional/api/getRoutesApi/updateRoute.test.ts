@@ -400,7 +400,7 @@ describe("core/routes/routeTree/updateRoute", () => {
     it("should add encodeParams", () => {
       const encoder = vi.fn(
         ({ params, search }: ParamsSearch): ParamsSearch => ({
-          params: { ...params, id: String(params.id as string | number) },
+          params: { ...params, id: `${params.id as string | number}` },
           search,
         }),
       );
@@ -423,7 +423,7 @@ describe("core/routes/routeTree/updateRoute", () => {
       );
       const encoder2 = vi.fn(
         ({ params, search }: ParamsSearch): ParamsSearch => ({
-          params: { ...params, id: String(params.id as string | number) },
+          params: { ...params, id: `${params.id as string | number}` },
           search,
         }),
       );

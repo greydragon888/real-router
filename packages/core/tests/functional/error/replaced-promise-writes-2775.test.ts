@@ -183,9 +183,7 @@ describe("a global Promise that writes into what it handles (#2775)", () => {
     const loaded = await loadCoreUnder(KeepsStateInFields);
     const { errorCodes } = loaded[0];
 
-    await expect(
-      refusals(loaded, KeepsStateInFields as unknown as PromiseConstructor),
-    ).resolves.toStrictEqual([
+    await expect(refusals(loaded, KeepsStateInFields)).resolves.toStrictEqual([
       errorCodes.ROUTER_NOT_STARTED,
       errorCodes.ROUTER_NOT_STARTED,
       errorCodes.SAME_STATES,
@@ -199,32 +197,32 @@ describe("a global Promise that writes into what it handles (#2775)", () => {
     const loaded = await loadCoreUnder(WritesIntoRejections);
     const { errorCodes } = loaded[0];
 
-    await expect(
-      refusals(loaded, WritesIntoRejections as unknown as PromiseConstructor),
-    ).resolves.toStrictEqual([
-      errorCodes.ROUTER_NOT_STARTED,
-      errorCodes.ROUTER_NOT_STARTED,
-      errorCodes.SAME_STATES,
-      errorCodes.CANNOT_ACTIVATE,
-      errorCodes.ROUTE_NOT_FOUND,
-      errorCodes.ROUTER_ALREADY_STARTED,
-    ]);
+    await expect(refusals(loaded, WritesIntoRejections)).resolves.toStrictEqual(
+      [
+        errorCodes.ROUTER_NOT_STARTED,
+        errorCodes.ROUTER_NOT_STARTED,
+        errorCodes.SAME_STATES,
+        errorCodes.CANNOT_ACTIVATE,
+        errorCodes.ROUTE_NOT_FOUND,
+        errorCodes.ROUTER_ALREADY_STARTED,
+      ],
+    );
   });
 
   it("one writing into rejection values, installed after core loads", async () => {
     const loaded = await loadCoreUnder(NativePromise);
     const { errorCodes } = loaded[0];
 
-    await expect(
-      refusals(loaded, WritesIntoRejections as unknown as PromiseConstructor),
-    ).resolves.toStrictEqual([
-      errorCodes.ROUTER_NOT_STARTED,
-      errorCodes.ROUTER_NOT_STARTED,
-      errorCodes.SAME_STATES,
-      errorCodes.CANNOT_ACTIVATE,
-      errorCodes.ROUTE_NOT_FOUND,
-      errorCodes.ROUTER_ALREADY_STARTED,
-    ]);
+    await expect(refusals(loaded, WritesIntoRejections)).resolves.toStrictEqual(
+      [
+        errorCodes.ROUTER_NOT_STARTED,
+        errorCodes.ROUTER_NOT_STARTED,
+        errorCodes.SAME_STATES,
+        errorCodes.CANNOT_ACTIVATE,
+        errorCodes.ROUTE_NOT_FOUND,
+        errorCodes.ROUTER_ALREADY_STARTED,
+      ],
+    );
   });
 
   it("CONTROL: the platform's Promise, the same refusals", async () => {

@@ -365,7 +365,7 @@ describe("search-params: query params preserved through hash URL matchUrl", () =
       expect(state!.name).toBe("users.list");
       // Query params live in the dedicated search channel (RFC-4 M2), and the
       // URL direction parses `?page=1` into a number.
-      expect(String(state!.search.page as number)).toBe(page);
+      expect(`${state!.search.page as number}`).toBe(page);
       expect(state!.search.sort).toBe(sort);
 
       router.stop();
@@ -502,7 +502,7 @@ describe("multi-key query params survive matchUrl parsing", () => {
       for (const [key, value] of Object.entries(params)) {
         // The search channel (RFC-4 M2); the URL direction may parse a numeric
         // string into a number, so compare by printed form.
-        expect(String(state!.search[key] as string | number)).toBe(value);
+        expect(`${state!.search[key] as string | number}`).toBe(value);
       }
 
       router.stop();
@@ -557,7 +557,7 @@ describe("query collision: inner hash query is source of truth", () => {
       expect(state!.name).toBe("users.list");
       expect(state!.path).toBe(`/users/list?page=${page}&sort=${sort}`);
       // Query params live in the dedicated search channel (RFC-4 M2).
-      expect(String(state!.search.page as number)).toBe(page);
+      expect(`${state!.search.page as number}`).toBe(page);
       expect(state!.search.sort).toBe(sort);
       expect(state!.search.outer).toBeUndefined();
 

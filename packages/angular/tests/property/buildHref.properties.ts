@@ -826,9 +826,7 @@ describe("buildHref — Property Tests", () => {
 
         buildHref(router, "any", params);
 
-        expect(
-          snapshotEntries(params as Record<string, unknown>),
-        ).toStrictEqual(before);
+        expect(snapshotEntries(params)).toStrictEqual(before);
       },
     );
 
@@ -857,9 +855,7 @@ describe("buildHref — Property Tests", () => {
 
         buildHref(router, "any", params, undefined, hash);
 
-        expect(
-          snapshotEntries(params as Record<string, unknown>),
-        ).toStrictEqual(before);
+        expect(snapshotEntries(params)).toStrictEqual(before);
       },
     );
   });

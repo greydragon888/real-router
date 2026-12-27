@@ -98,11 +98,11 @@ describe("Router Type Guards", () => {
     });
 
     it("rejects object with non-boolean field values", () => {
-      expect(admitsOptions({ replace: "true" } as any)).toBe(false);
-      expect(admitsOptions({ reload: 1 } as any)).toBe(false);
-      expect(admitsOptions({ force: {} } as any)).toBe(false);
-      expect(admitsOptions({ forceDeactivate: [] } as any)).toBe(false);
-      expect(admitsOptions({ redirected: Symbol("test") } as any)).toBe(false);
+      expect(admitsOptions({ replace: "true" })).toBe(false);
+      expect(admitsOptions({ reload: 1 })).toBe(false);
+      expect(admitsOptions({ force: {} })).toBe(false);
+      expect(admitsOptions({ forceDeactivate: [] })).toBe(false);
+      expect(admitsOptions({ redirected: Symbol("test") })).toBe(false);
     });
 
     it("rejects object with mixed valid and invalid fields", () => {
@@ -111,14 +111,14 @@ describe("Router Type Guards", () => {
         admitsOptions({
           replace: true, // valid
           reload: "false", // invalid
-        } as any),
+        }),
       ).toBe(false);
 
       expect(
         admitsOptions({
           reload: false, // valid
           force: 123, // invalid
-        } as any),
+        }),
       ).toBe(false);
     });
 
@@ -130,10 +130,10 @@ describe("Router Type Guards", () => {
     });
 
     it("rejects non-AbortSignal signal values", () => {
-      expect(admitsOptions({ signal: 42 } as any)).toBe(false);
-      expect(admitsOptions({ signal: "not-a-signal" } as any)).toBe(false);
-      expect(admitsOptions({ signal: {} } as any)).toBe(false);
-      expect(admitsOptions({ signal: true } as any)).toBe(false);
+      expect(admitsOptions({ signal: 42 })).toBe(false);
+      expect(admitsOptions({ signal: "not-a-signal" })).toBe(false);
+      expect(admitsOptions({ signal: {} })).toBe(false);
+      expect(admitsOptions({ signal: true })).toBe(false);
     });
 
     it("accepts object with unknown extra fields (only known fields are validated)", () => {

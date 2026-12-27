@@ -734,7 +734,7 @@ describe("navigateWithHash — Property Tests", () => {
       .map((d) => d as unknown as NavigationOptions);
 
     function snapshotEntries(o: object): [string, unknown][] {
-      return Object.keys(o as Record<string, unknown>)
+      return Object.keys(o)
         .toSorted((a, b) => a.localeCompare(b))
         .map(
           (k) => [k, (o as Record<string, unknown>)[k]] as [string, unknown],

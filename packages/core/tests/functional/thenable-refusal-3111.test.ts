@@ -273,8 +273,7 @@ const PLACES: readonly Place[] = [
         withRoute({
           name: "e",
           path: "/e/:id",
-          decodeParams: (channels) =>
-            answer(toNumber(channels as Channels)) as never,
+          decodeParams: (channels) => answer(toNumber(channels)) as never,
         }),
         options,
       );
@@ -297,8 +296,7 @@ const PLACES: readonly Place[] = [
             {
               name: "e",
               path: "/e/:id",
-              decodeParams: (channels) =>
-                answer(toNumber(channels as Channels)) as never,
+              decodeParams: (channels) => answer(toNumber(channels)) as never,
             },
           ],
         }),

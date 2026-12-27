@@ -126,8 +126,8 @@ test("a rule a path block relaxes for `.ts` is relaxed for that path's component
 });
 
 test("⚠ one `extraFileExtensions` for every file the project service parses", async () => {
-  // A different value between two files reloads every project: set on
-  // components alone, a run mixing them with `.ts` files is many times slower.
+  // A file that brings an extension the project service does not hold yet
+  // makes it reload every project.
   const files = [...Object.values(PACKAGE), ...Object.values(BENCH)];
   const values = await Promise.all(
     files.map(
