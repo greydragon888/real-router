@@ -24,10 +24,10 @@ export { useRouteExit } from "./composables/useRouteExit.svelte";
 
 export { useRouteEnter } from "./composables/useRouteEnter.svelte";
 
-// Actions
-export { createLinkAction } from "./actions/link.svelte";
+// Attachments
+export { link } from "./attachments/link";
 
-export type { LinkActionParams } from "./actions/link.svelte";
+export type { LinkAttachmentParams } from "./attachments/link";
 
 // Context
 export { default as RouterProvider } from "./RouterProvider.svelte";

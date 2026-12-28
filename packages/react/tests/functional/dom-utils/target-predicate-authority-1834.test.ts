@@ -74,11 +74,11 @@ describe("the target predicate's two forms have disjoint homes (#1834)", () => {
   it("the ELEMENT form is asked only where the element is whatever the consumer wrote", () => {
     expect(byElement).toStrictEqual([
       "packages/solid/src/directives/link.tsx",
-      "packages/svelte/src/actions/link.svelte.ts",
+      "packages/svelte/src/attachments/link.ts",
       "packages/vue/src/directives/vLink.ts",
     ]);
     expect(ofOneElement).toStrictEqual([
-      "packages/svelte/src/actions/link.svelte.ts",
+      "packages/svelte/src/attachments/link.ts",
       "shared/dom-utils/link-utils.ts",
     ]);
   });

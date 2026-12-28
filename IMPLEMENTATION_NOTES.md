@@ -19763,6 +19763,8 @@ And a correction could not reach the page: it waited for the next green weekly r
 
 > **Updated (2026-12-27).** What this record says of Solid is about Solid 1. The rule is the same on Solid 2, and the way to it is in "`link()` of Solid takes its turn in the walk of Solid 2".
 
+> **Updated (2026-12-28).** What this record says of Svelte's action holds for the attachment that has taken its place, `{@attach link(…)}`. The change is in "A link of Svelte is an attachment".
+
 **Problem.** A `v-link` hears the same click as the handlers of the page and the browser, and it did not look at what they had done with it. It opened a route that a `@click.prevent` had called off. In a card that is a link, a click on a link inside opened both routes, the card's last. <kbd>Enter</kbd> on an `<a href>` navigated at the key press and again at the click that the browser makes of it. A link whose own handler closed its menu opened nothing, and one that is an `<a href>` loaded the page anew. Svelte's `use:link` had the same four, the second with a `<Link>` for the link inside. Solid's had the first two and, for an `<a href>` that an `on:click` took off the page, the page load. A `realLink` in a `realLink` had the second. A `<Link>` read `defaultPrevented` only when it had an `onClick` of its own, so a button inside it could not call the click off.
 
 **Solution.** A link opens its route in its turn: after the handlers of what is inside it and its own, but for Angular's. By then a prevented event is taken, by a handler that called it off or by a link inside that opened its own route. The event is the link's then: the browser does not follow the `href`, and a link around it opens nothing. `isLinkActivation` (`shared/dom-utils/link-utils.ts`) answers for the three directives, and each `<Link>` reads `defaultPrevented` itself. <kbd>Enter</kbd> counts when it is pressed on the element itself, and only where the browser makes no click of it.
@@ -20908,3 +20910,49 @@ const internals = perBuild("routers", new WeakMap<object, RouterInternals>());
 - **The functional suite of core on two copies**, the root entry from one and the subpaths from another, differs from the run on one copy in seven cells. Four of `revalidation-marker-3181.test.ts` compare a constant that core never compares, and three of `two-copies-3399.test.ts` load a core that shares nothing, so that its doors refuse its own router there. The suites of the other 22 packages do not differ.
 - **The sizes**, brotli, by `size-limit`, against `master`: the root entry 30.2 → 30.6 kB, `/api` 34.9 → 35.3 kB, `/utils` 2.4 → 2.7 kB, `/validation` 5.7 → 5.9 kB.
 - **`two-copies-3399.test.ts`** runs nineteen operations on two copies, one at least per function of `/api`. The smoke test packs core, looks for the name of its sources in both outputs, and hands a router and the errors of each to the doors of the other.
+
+## A link of Svelte is an attachment, and the adapter starts at Svelte 5.29 (#3426, 2026-12-28)
+
+**Problem.** Svelte 5.62 deprecates actions. The compiler and `svelte-check` warn `action_deprecated` at every `use:` of an application, and so at each link made by `createLinkAction()`. The factory had a second fault: it took the router of the component that called it. A link under a `RouterProvider` of that same component opened its route in the router further out, and in the root component the factory threw. `<Link>` takes the nearest provider, and `v-link` does so since #3306.
+
+**Solution.** The package exports `link` itself, and it is an attachment. Svelte evaluates `{@attach link(…)}` at the element's place, where `getContext` finds the provider nearest to the tag. `createLinkAction` and `LinkActionParams` are gone, and the peer range starts at 5.29.0, the first release that knows the tag.
+
+```svelte
+<!-- Before -->
+<script>
+  import { createLinkAction } from "@real-router/svelte";
+
+  const link = createLinkAction();
+</script>
+
+<button use:link={{ name: "home" }}>Home</button>
+
+<!-- After -->
+<script>
+  import { link } from "@real-router/svelte";
+</script>
+
+<button {@attach link({ name: "home" })}>Home</button>
+```
+
+**What an attachment needs that an action did not.** An action has an `update()`. An attachment is taken off its element and put on again when its parameters change, so for a moment the element is no link. Three things are built for that moment:
+
+- **The listeners at `document` stay.** Were they to go with the last link, a page would lose the click that gives its only link new parameters. They go at the first click or key press after the last link.
+- **`role` and `tabindex` go in a microtask,** and only from an element that is no link by then. Chromium takes the focus from an element that loses its `tabindex`, even if it has it back in the same task.
+- **A link remembers which of the two it has added.** `{@attach open && link(…)}` takes the link off an element that stays, which no action could do. A role that the page has given the element since then stays too.
+
+**Why `getContext` in the tag is safe.** Svelte documents it for the time a component initialises. In an effect and in a `$derived` it works on purpose (sveltejs/svelte#13830), and the asynchronous mode refuses only a late `setContext`. The cells named "inside $effect (Svelte 5 context inheritance)" would show a change.
+
+**Why no second way for older releases.** Owner's decision, 2026-12-28: hardly anyone runs them. The releases from 5.7 to 5.28 are 1.6 % of the week's downloads of Svelte 5.
+
+**Why the range starts with the tag and not later.** Svelte mended one form afterwards, a link that is switched off: `svelte-check` takes `{@attach open && link(…)}` from 5.30.2 on, and on a component it throws before 5.33.6. The releases from 5.29.0 to 5.33.5 are 0.3 % of the downloads, and an update of Svelte is the cure there.
+
+**What it costs.** 1,000 links in Chromium, a production build, Svelte 5.63.0: they mount in 1.4 ms instead of 1.3, new parameters for all of them take 0.9 ms instead of 0.2, and they go in 0.35 ms instead of 0.32. A bundle with the link alone is 1,427 bytes of gzip instead of 1,319.
+
+**Rejected.**
+
+- `{@attach fromAction(link, () => params)}` as a recipe in the docs, with no change in the code. It needs Svelte 5.32, keeps the router of the component, and `svelte-check` lets a misspelt key of the parameters through.
+- A factory of attachments in place of the factory of actions. It costs every component a line, and it too would take the router of the component.
+- One function that serves both `use:link` and `{@attach link()}`. It keeps alive the form that Svelte has deprecated, for releases that the peer range no longer holds.
+
+**Checked.** In Chromium, Firefox and WebKit on 5.63.0, and in Chromium on 5.29.0 and 5.32.0, twelve scenarios read the same: parameters that change under a click, a link switched off, focus, a link on a component, in `{#if}` and in `{#each}`. The focus and the switched link were read in the asynchronous mode of 5.63.0 too.

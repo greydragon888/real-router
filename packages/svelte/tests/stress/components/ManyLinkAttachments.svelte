@@ -1,5 +1,5 @@
 <script lang="ts">
-  import StressLinkAction from "./StressLinkAction.svelte";
+  import StressLinkAttachment from "./StressLinkAttachment.svelte";
 
   let {
     count,
@@ -11,11 +11,11 @@
 
   const items = Array.from({ length: count }, (_, i) => ({
     routeName: `${prefix}${i}`,
-    testId: `action-${i}`,
+    testId: `attached-${i}`,
     key: i,
   }));
 </script>
 
 {#each items as item (item.key)}
-  <StressLinkAction routeName={item.routeName} testId={item.testId} />
+  <StressLinkAttachment routeName={item.routeName} testId={item.testId} />
 {/each}

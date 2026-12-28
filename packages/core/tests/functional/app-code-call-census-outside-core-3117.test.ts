@@ -442,7 +442,7 @@ const HOPS = new Map<string, string>([
   ],
   ["packages/ssr-utils/src/getStaticPaths.ts › pathForEntry()", CORES],
   ["packages/ssr-utils/src/hydrationScratchpad.ts", OWN],
-  ["packages/svelte/src/actions/link.svelte.ts › turns", OWN],
+  ["packages/svelte/src/attachments/link.ts › turns", OWN],
   ["packages/validation-plugin/src", OWN],
   ["packages/vue/src/RouterProvider.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
@@ -570,23 +570,20 @@ const OWN_PROTOCOL = new Map<string, string>([
   ["packages/ssr-utils/src/errors.ts › isInstance › then:call", INTRINSIC],
   ["packages/ssr-utils/src/errors.ts › withTimeout › then:finally", ITS_OWN],
   [
-    "packages/svelte/src/actions/link.svelte.ts › navigate › then:catch",
+    "packages/svelte/src/attachments/link.ts › navigate › then:catch",
     NAVIGATIONS,
   ],
+  ["packages/svelte/src/attachments/link.ts › prevent › then:call", INTRINSIC],
   [
-    "packages/svelte/src/actions/link.svelte.ts › prevent › then:call",
+    "packages/svelte/src/attachments/link.ts › preventDefault › then:call",
     INTRINSIC,
   ],
   [
-    "packages/svelte/src/actions/link.svelte.ts › preventDefault › then:call",
+    "packages/svelte/src/attachments/link.ts › stopImmediatePropagation › then:call",
     INTRINSIC,
   ],
   [
-    "packages/svelte/src/actions/link.svelte.ts › stopImmediatePropagation › then:call",
-    INTRINSIC,
-  ],
-  [
-    "packages/svelte/src/actions/link.svelte.ts › stopPropagation › then:call",
+    "packages/svelte/src/attachments/link.ts › stopPropagation › then:call",
     INTRINSIC,
   ],
   [

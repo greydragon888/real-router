@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { createLinkAction, Link } from "@real-router/svelte";
+  import { Link, link } from "@real-router/svelte";
 
-  // A `use:link` element to "about" with something inside it and an element
-  // around it. Each of the three takes attributes, handlers among them. The content
+  // A link to "about" with something inside it and an element around it. Each of the three takes attributes, handlers among them. The content
   // is an element of the given name, or one of those that the markup below names.
   let {
     tag = "div",
@@ -18,7 +17,6 @@
     around?: Record<string, unknown>;
   } = $props();
 
-  const link = createLinkAction();
   const home = { name: "home" };
   let open = $state(true);
   let swapped = $state(false);
@@ -38,7 +36,7 @@
   <div {...around}>
     <svelte:element
       this={tag}
-      use:link={{ name: "about" }}
+      {@attach link({ name: "about" })}
       data-testid="link"
       {...own}
     >
@@ -50,10 +48,10 @@
         <button {...inside}><svg><rect data-testid="inside" /></svg></button>
       {:else if content === "drawing"}
         <svg><a data-testid="inside" href="/home" {...inside}></a></svg>
-      {:else if content === "use:link"}
-        <a data-testid="inside" href="/home" use:link={home} {...inside}></a>
-      {:else if content === "use:link of a drawing"}
-        <svg><a data-testid="inside" href="/home" use:link={home} {...inside}></a></svg>
+      {:else if content === "attached link"}
+        <a data-testid="inside" href="/home" {@attach link(home)} {...inside}></a>
+      {:else if content === "attached link of a drawing"}
+        <svg><a data-testid="inside" href="/home" {@attach link(home)} {...inside}></a></svg>
       {:else if content === "Link"}
         <Link data-testid="inside" routeName="home" {...inside} />
       {:else if content !== "none"}

@@ -89,8 +89,8 @@ describe("useRouter composable", () => {
     expect(capturedRouter).toBe(router);
   });
 
-  // Locks the actual misuse contract documented in CLAUDE.md "getContext Must
-  // Be Called During Component Init": composables called from async callbacks
+  // Locks the actual misuse contract documented in CLAUDE.md "getContext Needs
+  // a Component That Runs": composables called from async callbacks
   // (setTimeout, fetch, requestAnimationFrame) run outside any reactive
   // context and outside the component's `current_component_context`. Svelte 5
   // raises `lifecycle_outside_component` — `getContext` cannot be called.

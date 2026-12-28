@@ -159,7 +159,7 @@ describe("door total (#2303)", () => {
     "UseRouteEnterOptions",
     "UseRouteExitOptions",
     "RealRouterOptions",
-    "LinkActionParams",
+    "LinkAttachmentParams",
     "LinkDirectiveValue",
     "StaticPathEntry",
     // an observer an application fills member by member — all three optional
@@ -1553,7 +1553,7 @@ describe("door total (#2303)", () => {
       "bag: HydrateRouterOptions": 1,
       "bag: InjectDeferredScriptsOptions": 3,
       "bag: LimitsConfig": 5,
-      "bag: LinkActionParams": 3,
+      "bag: LinkAttachmentParams": 3,
       "bag: LinkDirectiveValue": 3,
       "bag: LoggerConfig": 3,
       "bag: LoggerPluginConfig": 5,

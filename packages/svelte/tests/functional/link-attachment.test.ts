@@ -15,20 +15,23 @@ import {
   createTestRouterWithADefaultRouter,
   renderWithRouter,
 } from "../helpers";
-import CreateLinkActionInEffect from "../helpers/CreateLinkActionInEffect.svelte";
-import CreateLinkActionInTimeout from "../helpers/CreateLinkActionInTimeout.svelte";
-import LinkActionAnchorTest from "../helpers/LinkActionAnchorTest.svelte";
-import LinkActionDoubleTest from "../helpers/LinkActionDoubleTest.svelte";
-import LinkActionNestedChild from "../helpers/LinkActionNestedChild.svelte";
-import LinkActionPage from "../helpers/LinkActionPage.svelte";
-import LinkActionTest from "../helpers/LinkActionTest.svelte";
-import LinkActionTestNoProvider from "../helpers/LinkActionTestNoProvider.svelte";
-import LinkActionTwoRouters from "../helpers/LinkActionTwoRouters.svelte";
-import LinkActionUpdateTest from "../helpers/LinkActionUpdateTest.svelte";
-import LinkActionWhileRoute from "../helpers/LinkActionWhileRoute.svelte";
-import LinkActionWithPresetAttributes from "../helpers/LinkActionWithPresetAttrs.svelte";
-import LinkWithLinkAction from "../helpers/LinkWithLinkAction.svelte";
-import ManyLinkActionsFn from "../helpers/ManyLinkActionsFn.svelte";
+import LinkAttachmentAnchorTest from "../helpers/LinkAttachmentAnchorTest.svelte";
+import LinkAttachmentDoubleTest from "../helpers/LinkAttachmentDoubleTest.svelte";
+import LinkAttachmentList from "../helpers/LinkAttachmentList.svelte";
+import LinkAttachmentNestedChild from "../helpers/LinkAttachmentNestedChild.svelte";
+import LinkAttachmentOnComponent from "../helpers/LinkAttachmentOnComponent.svelte";
+import LinkAttachmentPage from "../helpers/LinkAttachmentPage.svelte";
+import LinkAttachmentTest from "../helpers/LinkAttachmentTest.svelte";
+import LinkAttachmentTestNoProvider from "../helpers/LinkAttachmentTestNoProvider.svelte";
+import LinkAttachmentTwoRouters from "../helpers/LinkAttachmentTwoRouters.svelte";
+import LinkAttachmentUnderOwnProvider from "../helpers/LinkAttachmentUnderOwnProvider.svelte";
+import LinkAttachmentUpdateTest from "../helpers/LinkAttachmentUpdateTest.svelte";
+import LinkAttachmentWhileRoute from "../helpers/LinkAttachmentWhileRoute.svelte";
+import LinkAttachmentWithPresetAttributes from "../helpers/LinkAttachmentWithPresetAttrs.svelte";
+import LinkInEffect from "../helpers/LinkInEffect.svelte";
+import LinkInTimeout from "../helpers/LinkInTimeout.svelte";
+import LinkWithLinkAttachment from "../helpers/LinkWithLinkAttachment.svelte";
+import ManyLinkAttachments from "../helpers/ManyLinkAttachments.svelte";
 import { runMicrotasksAfterEachListener } from "./helpers";
 
 import type { Router } from "@real-router/core";
@@ -77,7 +80,7 @@ const stopByCancelBubble = (event: Event): void => {
 const openedBy = (router: Router): string[] =>
   vi.mocked(router.navigate).mock.calls.map(([name]) => name);
 
-describe("createLinkAction", () => {
+describe("link", () => {
   let router: Router;
 
   beforeEach(async () => {
@@ -89,14 +92,14 @@ describe("createLinkAction", () => {
     router.stop();
   });
 
-  it("N use:link nodes register ZERO per-node click/keydown listeners — event delegation (#1253)", () => {
-    // #1253 — the action delegates its click/keydown to listeners at `document` for
-    // the page instead of attaching 2 per node. Mounting N nodes must register ZERO
+  it("N links register ZERO per-node click/keydown listeners — event delegation (#1253)", () => {
+    // #1253 — a link delegates its click/keydown to listeners at `document` for the
+    // page instead of attaching 2 to its node. Mounting N nodes must register ZERO
     // per-node click/keydown listeners; the delegated ones live on `document` (not an
     // HTMLElement, so the prototype spy misses them).
     // Svelte adds listeners of its own to the element that a page is mounted in.
     const addSpy = vi.spyOn(HTMLElement.prototype, "addEventListener");
-    const { container } = renderWithRouter(router, ManyLinkActionsFn, {
+    const { container } = renderWithRouter(router, ManyLinkAttachments, {
       count: 4,
     });
     const perNode = addSpy.mock.calls.filter(
@@ -113,7 +116,7 @@ describe("createLinkAction", () => {
   it("the delegated pair finds the registered link that a click on a descendant passes (#1253)", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionNestedChild, { name: "home" });
+    renderWithRouter(router, LinkAttachmentNestedChild, { name: "home" });
 
     // Click the inner <span> — the pair at `document` finds the nearest registered
     // node that the event passes (the <a>).
@@ -130,7 +133,7 @@ describe("createLinkAction", () => {
     vi.spyOn(router, "navigate");
 
     // Mount a link so the delegated pair is attached at `document`.
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "button",
     });
@@ -157,7 +160,7 @@ describe("createLinkAction", () => {
   it("delegated Enter with no registered link ancestor is ignored (#1253)", () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "div",
     });
@@ -182,7 +185,7 @@ describe("createLinkAction", () => {
   it("should navigate on click", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "button",
     });
@@ -209,7 +212,7 @@ describe("createLinkAction", () => {
     ({ modifiers }) => {
       vi.spyOn(router, "navigate");
 
-      renderWithRouter(router, LinkActionTest, {
+      renderWithRouter(router, LinkAttachmentTest, {
         params: { name: "one-more-test" },
         element: "button",
       });
@@ -228,7 +231,7 @@ describe("createLinkAction", () => {
   );
 
   it("should set a11y attributes on non-interactive elements", () => {
-    const { container } = renderWithRouter(router, LinkActionTest, {
+    const { container } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -242,7 +245,7 @@ describe("createLinkAction", () => {
   it("should preserve role attribute that was already on the element before mount", () => {
     const { container } = renderWithRouter(
       router,
-      LinkActionWithPresetAttributes,
+      LinkAttachmentWithPresetAttributes,
       {
         params: { name: "one-more-test" },
       },
@@ -250,14 +253,14 @@ describe("createLinkAction", () => {
 
     const div = container.querySelector("div")!;
 
-    // The element had role="button" before the action ran — action must not overwrite it.
+    // The element had role="button" before it became a link, which must not overwrite it.
     expect(div.getAttribute("role")).toBe("button");
   });
 
   it("should preserve tabindex attribute that was already on the element before mount", () => {
     const { container } = renderWithRouter(
       router,
-      LinkActionWithPresetAttributes,
+      LinkAttachmentWithPresetAttributes,
       {
         params: { name: "one-more-test" },
       },
@@ -265,14 +268,14 @@ describe("createLinkAction", () => {
 
     const div = container.querySelector("div")!;
 
-    // The element had tabindex="2" before the action ran — action must not overwrite it.
+    // The element had tabindex="2" before it became a link, which must not overwrite it.
     expect(div.getAttribute("tabindex")).toBe("2");
   });
 
   it("should not set a11y attributes on anchor elements but still navigate on click", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "a",
     });
@@ -293,7 +296,7 @@ describe("createLinkAction", () => {
   });
 
   it("should not set a11y attributes on button elements", () => {
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "button",
     });
@@ -307,7 +310,7 @@ describe("createLinkAction", () => {
   it("should navigate on Enter key for non-button elements", () => {
     vi.spyOn(router, "navigate");
 
-    const { container } = renderWithRouter(router, LinkActionTest, {
+    const { container } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -335,7 +338,7 @@ describe("createLinkAction", () => {
   it("should not navigate on Enter key for button elements", () => {
     vi.spyOn(router, "navigate");
 
-    const { container } = renderWithRouter(router, LinkActionTest, {
+    const { container } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "button",
     });
@@ -358,7 +361,7 @@ describe("createLinkAction", () => {
   it("should navigate on Enter key for div elements", () => {
     vi.spyOn(router, "navigate");
 
-    const { container } = renderWithRouter(router, LinkActionTest, {
+    const { container } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -390,7 +393,7 @@ describe("createLinkAction", () => {
   it("should NOT navigate on Space key (WAI-ARIA role=link accepts Enter only)", () => {
     vi.spyOn(router, "navigate");
 
-    const { container } = renderWithRouter(router, LinkActionTest, {
+    const { container } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -413,7 +416,7 @@ describe("createLinkAction", () => {
   it("should remove event listeners on destroy", async () => {
     vi.spyOn(router, "navigate");
 
-    const { unmount } = renderWithRouter(router, LinkActionTest, {
+    const { unmount } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "button",
     });
@@ -427,8 +430,8 @@ describe("createLinkAction", () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it("an element that stays on the page is a link until its action is destroyed", () => {
-    const { component } = renderWithRouter(router, LinkActionWhileRoute, {
+  it("an element that stays on the page is a link while its attachment is there", () => {
+    const { component } = renderWithRouter(router, LinkAttachmentWhileRoute, {
       initialParams: { name: "home" },
     });
     const page = component as unknown as {
@@ -437,7 +440,7 @@ describe("createLinkAction", () => {
     const button = document.querySelector("button")!;
 
     // The listeners of the page stay with a link that it still has.
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -451,6 +454,142 @@ describe("createLinkAction", () => {
     button.click();
 
     expect(openedBy(router)).toStrictEqual(["home"]);
+  });
+
+  describe("an element that is a link for a part of the time", () => {
+    const attributesOf = (element: Element): Record<string, string> =>
+      Object.fromEntries(
+        [...element.attributes]
+          .filter(({ name }) => name !== "data-testid")
+          .map(({ name, value }) => [name, value]),
+      );
+
+    function mountElement(props: Record<string, unknown>): {
+      element: HTMLElement;
+      become: (params?: { name: string }) => Promise<void>;
+    } {
+      const { component } = renderWithRouter(router, LinkAttachmentWhileRoute, {
+        tag: "div",
+        ...props,
+      });
+
+      return {
+        element: document.querySelector<HTMLElement>("[data-testid='link']")!,
+        become: async (params) => {
+          (
+            component as unknown as {
+              updateParams: (params?: { name: string }) => void;
+            }
+          ).updateParams(params);
+          flushSync();
+          await Promise.resolve();
+        },
+      };
+    }
+
+    const home = { name: "home" };
+
+    it.each([
+      { what: "nothing", always: {}, link: { role: "link", tabindex: "0" } },
+      {
+        what: "a role",
+        always: { role: "button" },
+        link: { role: "button", tabindex: "0" },
+      },
+      {
+        what: "a tabindex",
+        always: { tabindex: "-1" },
+        link: { role: "link", tabindex: "-1" },
+      },
+      {
+        what: "both",
+        always: { role: "button", tabindex: "-1" },
+        link: { role: "button", tabindex: "-1" },
+      },
+    ])(
+      "keeps after it the attributes that it had before: $what",
+      async ({ always, link }) => {
+        const { element, become } = mountElement({ always });
+
+        expect(attributesOf(element)).toStrictEqual(always);
+
+        for (let i = 0; i < 2; i++) {
+          await become(home);
+
+          expect(attributesOf(element)).toStrictEqual(link);
+
+          await become();
+
+          expect(attributesOf(element)).toStrictEqual(always);
+        }
+      },
+    );
+
+    it.each([
+      {
+        what: "a row that is a checkbox while the user selects rows",
+        props: { otherwise: { role: "checkbox", tabindex: "0" } },
+        rest: { role: "checkbox", tabindex: "0" },
+        link: { role: "link", tabindex: "0" },
+      },
+      {
+        what: "a tab out of the tab order while it is open",
+        props: {
+          tag: "button",
+          always: { role: "tab" },
+          otherwise: { tabindex: "-1" },
+        },
+        rest: { role: "tab", tabindex: "-1" },
+        link: { role: "tab" },
+      },
+    ])(
+      "has the attributes that the page gives it for the rest of the time: $what",
+      async ({ props, rest, link }) => {
+        const { element, become } = mountElement({
+          initialParams: home,
+          ...props,
+        });
+
+        expect(attributesOf(element)).toStrictEqual(link);
+
+        await become();
+
+        expect(attributesOf(element)).toStrictEqual(rest);
+
+        await become(home);
+
+        expect(attributesOf(element)).toStrictEqual(link);
+      },
+    );
+
+    // Chromium takes the focus from an element that loses its `tabindex`, and Enter
+    // opens nothing after that.
+    it("keeps the attributes of a link when only the params change", async () => {
+      const { element, become } = mountElement({ initialParams: home });
+      const changes: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => {
+        changes.push(...records);
+      });
+
+      observer.observe(element, { attributes: true });
+      await become({ name: "about" });
+      observer.disconnect();
+
+      expect(changes).toStrictEqual([]);
+      expect(attributesOf(element)).toStrictEqual({
+        role: "link",
+        tabindex: "0",
+      });
+
+      vi.spyOn(router, "navigate");
+      element.click();
+
+      expect(openedBy(router)).toStrictEqual(["about"]);
+
+      await become();
+
+      expect(attributesOf(element)).toStrictEqual({});
+    });
   });
 
   it("the links of a page share four listeners at document, which go with the last link (#1253)", async () => {
@@ -503,11 +642,11 @@ describe("createLinkAction", () => {
     const atDocument = (): string[] =>
       [...live].filter((k) => /^(?:click|keydown)#/.test(k));
 
-    const first = renderWithRouter(router, LinkActionTest, {
+    const first = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "div",
     });
-    const second = renderWithRouter(other, LinkActionTest, {
+    const second = renderWithRouter(other, LinkAttachmentTest, {
       params: { name: "one-more-test" },
       element: "div",
     });
@@ -537,7 +676,7 @@ describe("createLinkAction", () => {
   it("should pass route params to navigate", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "items.item", params: { id: "456" } },
       element: "button",
     });
@@ -557,7 +696,7 @@ describe("createLinkAction", () => {
   it("should pass navigation options to navigate", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: {
         name: "one-more-test",
         options: { replace: true },
@@ -577,12 +716,12 @@ describe("createLinkAction", () => {
     );
   });
 
-  it("should call update method when action params change", async () => {
+  it("should open the route of the current params when they change", async () => {
     vi.spyOn(router, "navigate");
 
     const { container, component } = renderWithRouter(
       router,
-      LinkActionUpdateTest,
+      LinkAttachmentUpdateTest,
       {
         initialParams: { name: "one-more-test" },
       },
@@ -613,26 +752,67 @@ describe("createLinkAction", () => {
     );
   });
 
-  it("should throw error when used outside RouterProvider", () => {
-    expect(() => {
-      render(LinkActionTestNoProvider, {
-        props: { params: { name: "one-more-test" } },
-      });
-    }).toThrow("createLinkAction must be used within a RouterProvider");
+  it("a link in the component that renders the provider opens its route", async () => {
+    vi.spyOn(router, "navigate");
+    render(LinkAttachmentUnderOwnProvider, { props: { router } });
+
+    await userEvent.click(document.querySelector("[data-testid='attached']")!);
+
+    expect(openedBy(router)).toStrictEqual(["about"]);
   });
 
-  // Locks Svelte 5 context-inheritance for `$effect`: `createLinkAction` is a
-  // factory that captures router context via `getContext()`, and `$effect`
-  // callbacks run within the same context that was active at init. The
-  // factory therefore RESOLVES successfully inside `$effect` when provider
-  // is mounted. Closes CLAUDE.md gotcha #20 audit gap.
+  it("of two providers a link navigates the router of the nearest one, as <Link> does", async () => {
+    const inner = createTestRouterWithADefaultRouter();
+
+    await inner.start("/");
+    onTestFinished(() => {
+      inner.stop();
+    });
+    vi.spyOn(router, "navigate");
+    vi.spyOn(inner, "navigate");
+    renderWithRouter(router, LinkAttachmentUnderOwnProvider, { router: inner });
+
+    for (const id of ["attached", "component"]) {
+      await userEvent.click(document.querySelector(`[data-testid='${id}']`)!);
+    }
+
+    expect(openedBy(inner)).toStrictEqual(["about", "home"]);
+    expect(openedBy(router)).toStrictEqual([]);
+  });
+
+  it("a link on a component is on the element that takes its attributes", async () => {
+    vi.spyOn(router, "navigate");
+
+    const { rerender } = renderWithRouter(router, LinkAttachmentOnComponent, {
+      params: { name: "home" },
+    });
+    const button = document.querySelector("button")!;
+
+    await userEvent.click(button);
+    await rerender({ params: { name: "about" } });
+    await userEvent.click(button);
+
+    expect(openedBy(router)).toStrictEqual(["home", "about"]);
+  });
+
+  it("should throw error when used outside RouterProvider", () => {
+    expect(() => {
+      render(LinkAttachmentTestNoProvider, {
+        props: { params: { name: "one-more-test" } },
+      });
+    }).toThrow("link must be used within a RouterProvider");
+  });
+
+  // `link` reads the router by `getContext()`, and Svelte evaluates the tag that calls
+  // it in an effect: an effect runs with the context of its component. Without that
+  // no link would find its router.
   it("should resolve when called inside $effect (Svelte 5 context inheritance)", async () => {
-    let capturedAction: unknown = "not-called";
+    let capturedAttachment: unknown = "not-called";
     let capturedError: unknown = "not-called";
 
-    renderWithRouter(router, CreateLinkActionInEffect, {
-      onCapture: (action: unknown, err: unknown) => {
-        capturedAction = action;
+    renderWithRouter(router, LinkInEffect, {
+      onCapture: (attachment: unknown, err: unknown) => {
+        capturedAttachment = attachment;
         capturedError = err;
       },
     });
@@ -640,19 +820,16 @@ describe("createLinkAction", () => {
     await Promise.resolve();
 
     expect(capturedError).toBeNull();
-    expect(typeof capturedAction).toBe("function");
+    expect(typeof capturedAttachment).toBe("function");
   });
 
-  // Locks the actual misuse contract: calling `createLinkAction` from an
-  // async callback (setTimeout, fetch) runs OUTSIDE `current_component_context`
-  // and Svelte 5 raises `lifecycle_outside_component`. This is the
-  // user-visible signal that the factory must be called during init —
-  // CLAUDE.md gotcha #20 ("createLinkAction Is a Factory — Call During Init").
+  // Outside a component — in a timer, an event handler, a callback of `fetch` — there
+  // is no context to read, and Svelte says so by `lifecycle_outside_component`.
   it("should throw 'lifecycle_outside_component' when called from setTimeout (outside component context)", async () => {
     let capturedError: unknown = "not-called";
 
-    renderWithRouter(router, CreateLinkActionInTimeout, {
-      onCapture: (_action: unknown, err: unknown) => {
+    renderWithRouter(router, LinkInTimeout, {
+      onCapture: (_attachment: unknown, err: unknown) => {
         capturedError = err;
       },
     });
@@ -668,10 +845,10 @@ describe("createLinkAction", () => {
     );
   });
 
-  it("should support multiple link actions in one component", async () => {
+  it("should support multiple links in one component", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionDoubleTest, {
+    renderWithRouter(router, LinkAttachmentDoubleTest, {
       params1: { name: "home" },
       params2: { name: "about" },
     });
@@ -693,7 +870,7 @@ describe("createLinkAction", () => {
   it("should not navigate when anchor has target=_blank", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionAnchorTest, {
+    renderWithRouter(router, LinkAttachmentAnchorTest, {
       params: { name: "one-more-test" },
       target: "_blank",
     });
@@ -717,13 +894,13 @@ describe("createLinkAction", () => {
   // Closes review §5.11 row 4: the `target="_blank"` skip ONLY applies to
   // `<a>` elements.
   // On `<button>` and `<div>`, the target attribute is meaningless to the
-  // browser (target is anchor-specific HTML), so the action still navigates.
+  // browser (target is anchor-specific HTML), so the link still navigates.
   // Locks this asymmetry so a future refactor that generalizes the check
   // wouldn't silently break button/div use cases.
   it("non-anchor element with target='_blank' attribute → still navigates (anchor-specific skip)", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "button",
     });
@@ -744,7 +921,7 @@ describe("createLinkAction", () => {
     (target) => {
       vi.spyOn(router, "navigate");
 
-      renderWithRouter(router, LinkActionAnchorTest, {
+      renderWithRouter(router, LinkAttachmentAnchorTest, {
         params: { name: "one-more-test" },
         target,
       });
@@ -763,14 +940,14 @@ describe("createLinkAction", () => {
   );
 
   // Control — an anchor naming the CURRENT browsing context still navigates
-  // in-app, so the cells above measure the target and not an action that
+  // in-app, so the cells above measure the target and not a link that
   // stopped navigating altogether.
   it.each([undefined, "", "_self"])(
     "navigates in-app when the anchor targets %s (#1834)",
     (target) => {
       vi.spyOn(router, "navigate");
 
-      renderWithRouter(router, LinkActionAnchorTest, {
+      renderWithRouter(router, LinkAttachmentAnchorTest, {
         params: { name: "one-more-test" },
         target,
       });
@@ -791,7 +968,7 @@ describe("createLinkAction", () => {
   it("Enter on an anchor targeting another context leaves the activation to the browser (#1834)", () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionAnchorTest, {
+    renderWithRouter(router, LinkAttachmentAnchorTest, {
       params: { name: "one-more-test" },
       target: "_blank",
     });
@@ -809,7 +986,7 @@ describe("createLinkAction", () => {
   it("Enter still navigates on a non-anchor (#1834)", () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "div",
     });
@@ -827,7 +1004,7 @@ describe("createLinkAction", () => {
   it("div with target='_blank' attribute → still navigates", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
       element: "div",
     });
@@ -846,13 +1023,11 @@ describe("createLinkAction", () => {
   });
 
   // Closes review §5.11 row 12: mount → destroy → mount again must work.
-  // The factory captures router at init, but each `use:` invocation creates
-  // a fresh closure (with its own listeners + currentParams). Remounting
-  // gives a clean state.
-  it("re-mount after destroy: each mount is an independent action lifecycle", async () => {
+  // Each mount makes a link of its own.
+  it("re-mount after destroy: each mount is an independent link", async () => {
     vi.spyOn(router, "navigate");
 
-    const { unmount } = renderWithRouter(router, LinkActionTest, {
+    const { unmount } = renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
     });
 
@@ -867,9 +1042,8 @@ describe("createLinkAction", () => {
 
     expect(document.querySelector("button")).toBeNull();
 
-    // Fresh mount in same test — router context is the same, but the action
-    // creates a new closure + listeners.
-    renderWithRouter(router, LinkActionTest, {
+    // Fresh mount in same test — the router is the same, the link is another one.
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "about" },
     });
 
@@ -886,17 +1060,14 @@ describe("createLinkAction", () => {
     );
   });
 
-  // Closes review §5.11 row 15: `currentParams` is captured by closure and
-  // reassigned by `update()`. A click reads `currentParams.*` at click time
-  // — so an `update()` BEFORE the click switches the navigation target.
-  // This complements existing "should call update method when action params
-  // change" test (which validates update→click) by adding the in-flight
-  // closure-snapshot semantics: a click in flight uses the params snapshot
-  // at the moment `router.navigate(...)` was invoked.
-  it("closure snapshot: navigate args bound at click time, in-flight nav unaffected by later update()", async () => {
+  // Closes review §5.11 row 15: a click takes the params that the link has at that
+  // time, and a navigation under way keeps the ones that it was started with. The
+  // cell "should open the route of the current params when they change" holds the
+  // first half.
+  it("navigate args are bound at click time, a navigation under way is unaffected by later params", async () => {
     const navigateSpy = vi.spyOn(router, "navigate");
 
-    const { component } = renderWithRouter(router, LinkActionUpdateTest, {
+    const { component } = renderWithRouter(router, LinkAttachmentUpdateTest, {
       initialParams: { name: "home" },
     });
 
@@ -923,16 +1094,14 @@ describe("createLinkAction", () => {
   });
 
   // #1253 — with event delegation the listeners live on `document`, not on the
-  // node. A manually-detached element (removed WITHOUT Svelte unmount, so
-  // `destroy()` never ran and its WeakMap entry survives) no longer fires the
-  // handler: a click on a detached node doesn't pass `document`, so the delegated
-  // pair never sees it. This is a DELIBERATE behavior change from the
-  // per-node-listener era (where a detached node still navigated) — it matches
-  // sv-router's global delegation and is documented in CLAUDE.md.
+  // node. A manually-detached element (removed WITHOUT Svelte unmount, so its
+  // attachment is not cleaned up and its WeakMap entry survives) opens nothing: a
+  // click on a detached node doesn't pass `document`, so the delegated pair never
+  // sees it. It matches sv-router's global delegation and is documented in CLAUDE.md.
   it("element manually removed from DOM → no navigation, no error (delegated)", () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       params: { name: "home" },
     });
 
@@ -951,19 +1120,19 @@ describe("createLinkAction", () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  // Closes review §5.11 row 17: hash asymmetry pin-test. The action's
-  // `LinkActionParams` shape does NOT include `hash`. If a consumer
+  // Closes review §5.11 row 17: hash asymmetry pin-test. The
+  // `LinkAttachmentParams` shape does NOT include `hash`. If a consumer
   // attempts to pass `hash` via the params bag at runtime (TypeScript
   // would reject, but `as` casts could bypass it), the property is
-  // silently ignored — the action calls `router.navigate(name, params, undefined, options)`
+  // silently ignored — the link calls `router.navigate(name, params, undefined, options)`
   // without ever consulting a `hash` field. Documented as a known asymmetry
   // with `<Link hash>` on the wiki's Svelte-Integration page; locked here
   // against accidental future "we should support hash here too" refactors
   // that would diverge from `<Link>` semantics.
-  it("hash field on params bag → ignored (action does NOT call navigateWithHash)", async () => {
+  it("hash field on params bag → ignored (the link does NOT call navigateWithHash)", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionTest, {
+    renderWithRouter(router, LinkAttachmentTest, {
       // Smuggle a `hash` field through the runtime — TypeScript would
       // reject this; testing the runtime guard.
       params: {
@@ -977,7 +1146,7 @@ describe("createLinkAction", () => {
 
     await userEvent.click(button);
 
-    // The hash is NOT in the call arguments — confirms action uses
+    // The hash is NOT in the call arguments — confirms the link uses
     // navigate directly, not navigateWithHash, and the unknown `hash`
     // field is ignored.
     expect(router.navigate).toHaveBeenCalledWith("home", {}, undefined, {});
@@ -992,7 +1161,7 @@ describe("createLinkAction", () => {
   it("should still navigate when anchor has no target", async () => {
     vi.spyOn(router, "navigate");
 
-    renderWithRouter(router, LinkActionAnchorTest, {
+    renderWithRouter(router, LinkAttachmentAnchorTest, {
       params: { name: "one-more-test" },
     });
 
@@ -1052,7 +1221,7 @@ describe("createLinkAction", () => {
 
     function mountPage(
       props: Record<string, unknown> = {},
-      page: Parameters<typeof renderWithRouter>[1] = LinkActionPage,
+      page: Parameters<typeof renderWithRouter>[1] = LinkAttachmentPage,
     ): Page {
       runMicrotasksAfterEachListener();
 
@@ -1236,10 +1405,14 @@ describe("createLinkAction", () => {
       });
       vi.spyOn(router, "navigate");
       document.addEventListener("click", before);
-      renderWithRouter(router, LinkActionPage, page).unmount();
+      renderWithRouter(router, LinkAttachmentPage, page).unmount();
       document.addEventListener("click", between);
-      renderWithRouter(router, LinkActionPage, page);
+      renderWithRouter(router, LinkAttachmentPage, page);
       document.addEventListener("click", after);
+      // One more link changes nothing for the listeners that are there.
+      renderWithRouter(router, LinkAttachmentTest, {
+        params: { name: "home" },
+      });
       click();
 
       expect(heard).toStrictEqual([
@@ -1480,7 +1653,7 @@ describe("createLinkAction", () => {
             },
           },
         });
-        const { component } = renderWithRouter(router, LinkActionPage);
+        const { component } = renderWithRouter(router, LinkAttachmentPage);
         const other = component as unknown as Page;
 
         click();
@@ -1565,10 +1738,14 @@ describe("createLinkAction", () => {
     );
 
     it("a click whose handler inside takes another link off the page opens the route", () => {
-      const { component: other } = renderWithRouter(router, LinkActionPage, {
-        own: { "data-testid": "other" },
-        content: "none",
-      });
+      const { component: other } = renderWithRouter(
+        router,
+        LinkAttachmentPage,
+        {
+          own: { "data-testid": "other" },
+          content: "none",
+        },
+      );
 
       mountPage({
         inside: {
@@ -1586,7 +1763,7 @@ describe("createLinkAction", () => {
     it("a click whose handler gives the link a new value opens that one", () => {
       const page = mountPage(
         { initialParams: { name: "about" } },
-        LinkActionUpdateTest,
+        LinkAttachmentUpdateTest,
       ) as unknown as { updateParams: (params: { name: string }) => void };
       const button = document.querySelector("button")!;
 
@@ -1597,6 +1774,41 @@ describe("createLinkAction", () => {
 
       expect(openedBy(router)).toStrictEqual(["home"]);
     });
+
+    // A listener of the page at `document`, or an `onclick` of an element that is
+    // outside of the application: Svelte renders before the turn of the link comes.
+    it.each([
+      { what: "the only link", links: { clicked: "home" } },
+      { what: "every link", links: { clicked: "home", other: "home" } },
+      {
+        what: "the only link, and adds one before it",
+        links: { added: "home", clicked: "home" },
+      },
+    ])(
+      "a click that a listener at document answers by a change of $what opens the new route",
+      ({ links }) => {
+        runMicrotasksAfterEachListener();
+        document.addEventListener("click", () => {
+          (
+            component as unknown as {
+              setLinks: (links: Record<string, string>) => void;
+            }
+          ).setLinks(links);
+        });
+
+        const { component } = renderWithRouter(router, LinkAttachmentList, {
+          initialLinks: {
+            clicked: "about",
+            ...("other" in links && { other: "about" }),
+          },
+        });
+
+        vi.spyOn(router, "navigate");
+        click("clicked");
+
+        expect(openedBy(router)).toStrictEqual(["home"]);
+      },
+    );
 
     it.each(["own", "inside"])(
       "a click whose handler (%s) throws opens the route",
@@ -1660,7 +1872,9 @@ describe("createLinkAction", () => {
     });
 
     it("a click whose handler clicks another link opens both, the other one first", () => {
-      renderWithRouter(router, LinkActionTest, { params: { name: "home" } });
+      renderWithRouter(router, LinkAttachmentTest, {
+        params: { name: "home" },
+      });
 
       const other = document.querySelector("button")!;
 
@@ -1713,7 +1927,7 @@ describe("createLinkAction", () => {
       },
     );
 
-    it.each(["use:link", "use:link of a drawing", "Link"])(
+    it.each(["attached link", "attached link of a drawing", "Link"])(
       "a click on a %s inside the link opens the inner route alone",
       (content) => {
         mountPage({ content });
@@ -1732,7 +1946,7 @@ describe("createLinkAction", () => {
       onTestFinished(() => {
         inner.stop();
       });
-      mountPage({ inner }, LinkActionTwoRouters);
+      mountPage({ inner }, LinkAttachmentTwoRouters);
       vi.spyOn(inner, "navigate");
       document.querySelector("button")!.click();
 
@@ -1761,9 +1975,9 @@ describe("createLinkAction", () => {
       { how: "a click", tag: "button", send: click },
       { how: "Enter", tag: "div", send: pressEnter },
     ])(
-      "$how on a use:link inside a <Link> opens the inner route alone",
+      "$how on an attached link inside a <Link> opens the inner route alone",
       ({ tag, send }) => {
-        mountPage({ tag }, LinkWithLinkAction);
+        mountPage({ tag }, LinkWithLinkAttachment);
 
         const event = send();
 
@@ -1772,18 +1986,18 @@ describe("createLinkAction", () => {
       },
     );
 
-    it("a click on a use:link inside a <Link> that its own handler calls off opens nothing", () => {
+    it("a click on an attached link inside a <Link> that its own handler calls off opens nothing", () => {
       mountPage(
         { tag: "button", own: { onclick: callOff } },
-        LinkWithLinkAction,
+        LinkWithLinkAttachment,
       );
       click();
 
       expect(openedBy(router)).toStrictEqual([]);
     });
 
-    it("a click on a use:link inside a <Link> to a new tab opens the inner route alone", () => {
-      mountPage({ tag: "button" }, LinkWithLinkAction);
+    it("a click on an attached link inside a <Link> to a new tab opens the inner route alone", () => {
+      mountPage({ tag: "button" }, LinkWithLinkAttachment);
       document.querySelector("a")!.setAttribute("target", "_blank");
 
       const event = click();
@@ -1794,7 +2008,7 @@ describe("createLinkAction", () => {
 
     it.each([
       { content: "a", inside: { href: "/home", target: "_blank" } },
-      { content: "use:link", inside: { target: "_blank" } },
+      { content: "attached link", inside: { target: "_blank" } },
       { content: "Link", inside: { target: "_blank" } },
       { content: "drawing", inside: { target: "_blank" } },
     ])(

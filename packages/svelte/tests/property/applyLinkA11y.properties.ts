@@ -4,12 +4,9 @@
 /**
  * Property-based tests for `applyLinkA11y` from `shared/dom-utils/link-utils.ts`.
  *
- * The function defensively adds `role="link"` + `tabindex="0"` to non-anchor /
- * non-button elements that participate in the `use:link` action. Behaviour:
+ * The function adds `role="link"` + `tabindex="0"` to an element that is a link by
+ * `{@attach link(…)}` and is neither an anchor nor a button. Behaviour:
  *
- * - **null/undefined no-op:** early-return guard — must not throw, must not
- *   touch the document. `<a use:link>` may run before the element is mounted
- *   (Svelte 5 action lifecycle).
  * - **Anchor / button skip:** native `<a>` and `<button>` already convey link
  *   semantics — adding role="link" would actually fight against the native
  *   role on some screen readers. The function returns early for them.
@@ -18,13 +15,11 @@
  *   tab order), the function must NOT overwrite. It uses `hasAttribute`
  *   (not `getAttribute`) for this check — an empty-string attribute counts
  *   as "set".
- * - **Idempotent:** applying twice must produce the same DOM state. The
- *   action's `update()` callback may run on every reactive change, so this
- *   contract is exercised every keystroke in `<a use:link={…dynamicProps}>`.
+ * - **Idempotent:** applying twice must produce the same DOM state. An element may
+ *   carry two links, `{@attach link(a)} {@attach link(b)}`, and each applies it.
  *
- * This file uses `// @vitest-environment jsdom` because applyLinkA11y depends
- * on real DOM classes (`HTMLAnchorElement`/`HTMLButtonElement` for instanceof
- * checks). The rest of the property suite runs under `node` — see
+ * This file uses `// @vitest-environment jsdom` because applyLinkA11y needs real
+ * elements. The rest of the property suite runs under `node` — see
  * `vitest.config.properties.mts`.
  *
  * Closes review §2.2 LOW gap for `applyLinkA11y` — no property coverage of the
@@ -38,7 +33,8 @@ import { applyLinkA11y } from "../../src/dom-utils";
 import { NUM_RUNS } from "./helpers";
 
 // Tags where applyLinkA11y must inject role+tabindex. `<div>` and `<span>` are
-// the most common — Svelte consumers wrap arbitrary content with `<div use:link>`.
+// the most common — Svelte consumers wrap arbitrary content with
+// `<div {@attach link(…)}>`.
 const arbInjectableTag = fc.constantFrom("div", "span", "section", "li", "p");
 
 describe("applyLinkA11y — Property Tests", () => {
@@ -108,11 +104,8 @@ describe("applyLinkA11y — Property Tests", () => {
   });
 
   describe("Invariant 5: Idempotent — applying twice yields the same DOM state", () => {
-    // Svelte 5 `use:` actions may call update() repeatedly on reactive prop
-    // changes. The action implementation calls applyLinkA11y(node) once at
-    // mount, but a future refactor that wires it into update() must remain
-    // idempotent — second apply must observe the role/tabindex it just set
-    // and skip.
+    // Each link of an element applies it, so the second apply must observe the
+    // role/tabindex that the first one set, and skip.
     test.prop([arbInjectableTag], { numRuns: NUM_RUNS.standard })(
       "apply twice → same final attributes as apply once",
       (tag) => {
@@ -136,11 +129,11 @@ describe("applyLinkA11y — Property Tests", () => {
   // Closes review §5.6 rows 8-9: form elements and SVG cases. The function's
   // skip list is hard-coded to `<a>` / `<button>`. Any other tag — including
   // form elements like `<input>` / `<textarea>` and `<svg>` — passes the
-  // `instanceof` checks and gets role+tabindex stamped. Lock the current
+  // `tagName` check and gets role+tabindex stamped. Lock the current
   // contract so a future refactor can't accidentally extend or restrict the
   // skip list without surfacing here.
   describe("Invariant 6: Form elements (<input>/<textarea>) receive role+tabindex (not in skip list)", () => {
-    // Consumers should not use `use:link` on form elements (semantically odd —
+    // Consumers should not make a link of a form element (semantically odd —
     // a textarea isn't a navigation target). But the function is content-
     // agnostic at runtime: anything non-anchor/non-button gets stamped.
     // This is a pin-test against accidental scope changes.
@@ -174,11 +167,8 @@ describe("applyLinkA11y — Property Tests", () => {
 
   describe("Invariant 7: SVG elements (non-HTMLElement) — function operates via duck typing", () => {
     // SVGElement is NOT a subclass of HTMLElement, but it has the same
-    // `hasAttribute` / `setAttribute` API and the `instanceof HTMLAnchorElement`
-    // check returns false. Runtime: SVG elements get role+tabindex stamped.
-    // TypeScript would block this at the boundary (`HTMLElement | null | undefined`
-    // param type), but consumers using `as` casts or rest-prop-spreading via
-    // Svelte action could still reach here. Lock current runtime behavior.
+    // `hasAttribute` / `setAttribute` API, and its `tagName` is not on the skip
+    // list. Runtime: SVG elements get role+tabindex stamped.
     it("<svg> element receives role+tabindex via duck-typed attribute API", () => {
       // Use createElementNS to construct a real SVGSVGElement (vs createElement
       // which would yield an unknown HTMLUnknownElement).

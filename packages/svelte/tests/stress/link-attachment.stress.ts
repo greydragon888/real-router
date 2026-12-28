@@ -2,8 +2,8 @@ import { cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import ManyLinkActions from "./components/ManyLinkActions.svelte";
-import StressLinkAction from "./components/StressLinkAction.svelte";
+import ManyLinkAttachments from "./components/ManyLinkAttachments.svelte";
+import StressLinkAttachment from "./components/StressLinkAttachment.svelte";
 import {
   createStressRouter,
   renderWithRouter,
@@ -13,7 +13,7 @@ import {
 
 import type { Router } from "@real-router/core";
 
-describe("link-action stress tests (Svelte)", () => {
+describe("attached link stress tests (Svelte)", () => {
   let router: Router;
 
   beforeEach(async () => {
@@ -25,15 +25,19 @@ describe("link-action stress tests (Svelte)", () => {
     router.stop();
   });
 
-  it("4.1: 50 createLinkAction elements mount — all receive a11y attributes", async () => {
-    const { container, unmount } = renderWithRouter(router, ManyLinkActions, {
-      count: 50,
-    });
+  it("4.1: 50 links mount — all receive a11y attributes", async () => {
+    const { container, unmount } = renderWithRouter(
+      router,
+      ManyLinkAttachments,
+      {
+        count: 50,
+      },
+    );
 
     await tick();
 
     for (let i = 0; i < 50; i++) {
-      const element = container.querySelector(`[data-testid='action-${i}']`);
+      const element = container.querySelector(`[data-testid='attached-${i}']`);
 
       expect(element).not.toBeNull();
       expect(element?.getAttribute("role")).toBe("link");
@@ -43,9 +47,9 @@ describe("link-action stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("4.2: mount/unmount 50 createLinkAction × 50 cycles — bounded heap, destroy cleanup", async () => {
+  it("4.2: mount/unmount 50 links × 50 cycles — bounded heap, cleanup", async () => {
     const cycle = async (): Promise<void> => {
-      const { unmount } = renderWithRouter(router, ManyLinkActions, {
+      const { unmount } = renderWithRouter(router, ManyLinkAttachments, {
         count: 50,
       });
 
@@ -80,14 +84,18 @@ describe("link-action stress tests (Svelte)", () => {
     expect(heapAfter - heapBefore).toBeLessThan(1.75 * MB);
   });
 
-  it("4.3: createLinkAction click navigates correctly after mass mount", async () => {
-    const { container, unmount } = renderWithRouter(router, ManyLinkActions, {
-      count: 50,
-    });
+  it("4.3: a click navigates correctly after mass mount", async () => {
+    const { container, unmount } = renderWithRouter(
+      router,
+      ManyLinkAttachments,
+      {
+        count: 50,
+      },
+    );
 
     await tick();
 
-    const element5 = container.querySelector("[data-testid='action-5']");
+    const element5 = container.querySelector("[data-testid='attached-5']");
 
     expect(element5).not.toBeNull();
     expect(element5).toBeInstanceOf(HTMLElement);
@@ -98,7 +106,7 @@ describe("link-action stress tests (Svelte)", () => {
 
     expect(router.getState()?.name).toBe("route5");
 
-    const element10 = container.querySelector("[data-testid='action-10']");
+    const element10 = container.querySelector("[data-testid='attached-10']");
 
     expect(element10).not.toBeNull();
     expect(element10).toBeInstanceOf(HTMLElement);
@@ -112,28 +120,28 @@ describe("link-action stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("4.4: one createLinkAction node updated 50 times — a click navigates to the latest params", async () => {
+  it("4.4: one link whose params change 50 times — a click navigates to the latest ones", async () => {
     const { container, rerender, unmount } = renderWithRouter(
       router,
-      StressLinkAction,
-      { routeName: "route0", testId: "dynamic-action" },
+      StressLinkAttachment,
+      { routeName: "route0", testId: "dynamic-link" },
     );
 
     await tick();
 
     const element = container.querySelector<HTMLElement>(
-      "[data-testid='dynamic-action']",
+      "[data-testid='dynamic-link']",
     );
 
     for (let i = 0; i < 50; i++) {
       await rerender({
         routeName: `route${(i % 49) + 1}`,
-        testId: "dynamic-action",
+        testId: "dynamic-link",
       });
     }
 
-    // The action's update() carried every change: the node was never replaced.
-    expect(container.querySelector("[data-testid='dynamic-action']")).toBe(
+    // The same node took every change.
+    expect(container.querySelector("[data-testid='dynamic-link']")).toBe(
       element,
     );
 
@@ -146,15 +154,19 @@ describe("link-action stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("4.5: 4000 clicks on one createLinkAction node — an event leaves nothing behind, bounded heap", async () => {
-    const { container, unmount } = renderWithRouter(router, ManyLinkActions, {
-      count: 1,
-    });
-    const element = container.querySelector("[data-testid='action-0']")!;
+  it("4.5: 4000 clicks on one link — an event leaves nothing behind, bounded heap", async () => {
+    const { container, unmount } = renderWithRouter(
+      router,
+      ManyLinkAttachments,
+      {
+        count: 1,
+      },
+    );
+    const element = container.querySelector("[data-testid='attached-0']")!;
     const inside = document.createElement("span");
     // The link points at the route the router shows, so no click opens a page. What
-    // the action keeps of an event goes with it, also when a handler inside the link
-    // stops it in a way that the action does not see, and its turn never comes.
+    // the link keeps of an event goes with it, also when a handler inside the link
+    // stops it in a way that the link does not see, and its turn never comes.
     const click4000Times = async (): Promise<void> => {
       for (let i = 0; i < 2000; i++) {
         for (const target of [element, inside]) {

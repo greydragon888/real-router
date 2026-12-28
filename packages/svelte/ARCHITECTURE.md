@@ -16,9 +16,11 @@
 Two entry points via `package.json` `exports` — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). Svelte has no equivalent of React's `<Activity>` API, so no modern/legacy split is needed.
 
 ```
-@real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.7+)
+@real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.29+)
 @real-router/svelte/ssr    →  src/ssr.ts    →  SSR-feature surface (8 exports)
 ```
+
+The minimum peer dependency is Svelte 5.29.0, the first release with `{@attach}`: `link()`, which makes an element of the application a link, is an attachment.
 
 **Build output** (`svelte-package` via `@sveltejs/package`):
 
@@ -89,8 +91,8 @@ src/
 │   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort + same-route guards (handler captured at init)
 │   ├── useRouteEnter.svelte.ts           # Fire at mount and on later navigations via $effect + route.transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
-├── actions/
-│   └── link.svelte.ts                    # createLinkAction factory (use:link directive)
+├── attachments/
+│   └── link.ts                           # link — {@attach link(…)} makes an element a link
 └── components/                           # 10 total (4 client + 6 SSR)
     ├── Link.svelte                       # Navigation link with $derived href/class, active state
     ├── RouteView.svelte                  # Declarative route matching via named snippets
@@ -126,7 +128,7 @@ src/
 | Components                  | JSX (.tsx)                                                                      | `defineComponent` + `h()` (.ts)                  | JSX (.tsx)                                          | `.svelte` SFC                             |
 | Composable files            | .tsx                                                                            | .ts                                              | .tsx                                                | `.svelte.ts`                              |
 | Build tool                  | tsdown                                                                          | tsdown                                           | rollup + `@solidjs/compiler`                        | svelte-package                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.7.0                         |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.29.0                        |
 | RouteView children          | Element type markers                                                            | `vnode.type === Match`                           | Symbol `$$type` markers                             | Named snippets (rest `$props()`)          |
 
 ### createReactiveSource
@@ -157,7 +159,7 @@ export function createReactiveSource<T>(source: RouterSource<T>): {
 }
 ```
 
-This is the idiomatic Svelte 5 pattern for bridging external subscriptions into the Runes reactive graph. `createSubscriber` was added in Svelte 5.7.0, which is why that's the minimum peer dependency.
+This is the idiomatic Svelte 5 pattern for bridging external subscriptions into the Runes reactive graph.
 
 ## Context Architecture
 
@@ -321,17 +323,17 @@ The stress tests in `tests/stress/` validate behavior under extreme conditions; 
 
 | Category                              | What they verify                                                                                                                                                                                                                       |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mount/unmount lifecycle               | useRouteNode/useRoute/Link/createLinkAction × 100 mount/unmount cycles — bounded heap (createSubscriber cleanup); 30 components remount + re-subscribe                                                                                 |
+| Mount/unmount lifecycle               | `useRouteNode` × 100 mount/unmount cycles — bounded heap (createSubscriber cleanup); 30 components navigate, unmount, remount and navigate again                                                                                       |
 | Subscription fanout                   | 30 useRouteNode on different nodes — $effect fires only when node active; 15 useRoute + 15 useRouteNode('') — all update; 30 useRouteNode('users') — granular scoping; concurrent mount/unmount                                        |
 | Link mass rendering                   | 100 Links mount — correct DOM; active class toggle; 50 round-robin navigations; active state after sequential navigations                                                                                                              |
-| Link action                           | 50 createLinkAction elements — a11y attributes (role, tabindex); mount/unmount × 50 cycles — bounded heap (destroy cleanup); click navigation after mass mount; repeated action creation; 4000 clicks on one element — bounded heap                                               |
+| Link attachment                       | 50 elements with `{@attach link(…)}` — a11y attributes (role, tabindex); mount/unmount × 50 cycles — bounded heap; click navigation after mass mount; 50 changes of the parameters — a click opens the latest route; 4000 clicks on one element — bounded heap                    |
 | Deep tree context                     | 30-deep useRouteNode — only relevant nodes re-render; useRouter — 0 re-renders; nested RouterProviders — isolated                                                                                                                      |
 | Transition hook                       | 50 async guard cycles — isTransitioning true→false; 50 concurrent — last wins; 20 consumers — consistent; navigate + cancel × 50 — never stuck                                                                                         |
 | shouldUpdateCache                     | 200 unique node names — cache scales; 100 same-node — cache hit; router stop + GC + new router; 2 routers × 50 nodes — isolated                                                                                                        |
 | Combined SPA                          | 30 Links + 10 useRouteNode consumers + 100 navs; 50 Links + correct final active state; mount/unmount/remount with root consumer                                                                                                       |
 | Lazy loading                          | 30 Lazy components mount + immediate unmount before loader resolves — discarded results, no setState-after-unmount; 100 mount/unmount cycles — bounded heap; many concurrent loads all reach `ready`                                   |
 | RouterErrorBoundary                   | 50 trigger→recover cycles with throwing onError — boundary stays alive, every throw caught and logged via console.error; 200 mount/unmount cycles — bounded heap; throwing onError doesn't break later reactivity                      |
-| Teardown race                         | Click 100 Links and immediately unmount — no unhandled promise rejections; 50 mount→click→unmount iterations — `.catch(noop)` keeps the loop clean                                                                                     |
+| Teardown race                         | Click 8 links and unmount in the same task, 50 mount→click→unmount cycles — every click reaches `router.navigate`; 200 programmatic navigations racing an unmount — every one commits                                                  |
 | Long-run leak                         | 5K navigations with 20 consumers — bounded heap after warmup; 10K-with-checkpoints (5K + 10K) — linear marginal growth (no super-linear accumulator); 10K createReactiveSource read cycles — listener count stays zero (lazy contract) |
 | Start/stop churn                      | 1000 mount/unmount cycles for RouterProvider without leaks — leave listeners released, heap stable                                                                                                                                     |
 | Memory mount/unmount                  | Dedicated heap-stability matrix — bounded heap after N cycles for each public composable                                                                                                                                               |

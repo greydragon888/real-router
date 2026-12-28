@@ -10,52 +10,47 @@ import {
 
 import type { Router, Params, NavigationOptions } from "@real-router/core";
 
-export interface LinkActionParams {
+/** What `link` takes: the route to open and how to open it. */
+export interface LinkAttachmentParams {
   name: string;
   params?: Params;
   options?: NavigationOptions;
 }
 
-/** What Svelte calls when the parameters change and when the element goes. */
-interface LinkActionReturn {
-  update?: (params: LinkActionParams) => void;
-  destroy?: () => void;
-}
-
-type LinkAction = (
-  node: HTMLElement,
-  params: LinkActionParams,
-) => LinkActionReturn;
-
-/** What the action knows of an element. */
-interface Link {
+/** Where a link leads and the router that opens it. */
+interface Destination {
   router: Router;
-  params: LinkActionParams;
+  params: LinkAttachmentParams;
 }
 
 // Captured at load, as every intrinsic that decides is (#1971).
 const objectEntries = Object.entries;
 
 const CAPTURE = { capture: true };
+const A11Y = ["role", "tabindex"];
 
-// #1253 — the action delegates events instead of attaching per-node listeners. For
-// each event type one listener at `document` hears an event before the handlers of
-// the page do, and one after them. They serve every element with `use:link` on the
-// page, whatever its router.
-const links = new WeakMap<EventTarget, Link>();
+// #1253 — links delegate their events and have no listeners of their own. For each
+// event type one listener at `document` hears an event before the handlers of the page
+// do, and one after them. They serve every link of the page, whatever its router.
+const links = new WeakMap<EventTarget, Destination>();
 /** What the link that an event has come to does at its turn. */
 const turns = new WeakMap<Event, () => void>();
 let count = 0;
+/**
+ * The elements that have just stopped being links and are still on the page, with the
+ * attributes that the link gave them. Svelte makes a link anew when its parameters
+ * change, so most of them are links again before the next microtask.
+ */
+const former = new Map<HTMLElement, string[]>();
 
-function navigate({ router, params }: Link): void {
+function navigate({ router, params }: Destination): void {
   router
     .navigate(
       params.name,
       params.params ?? EMPTY_PARAMS,
-      // Query channel at position 3, options at position 4. The action's
-      // value is `{ name, params?, options? }` and has no query slot, so it
-      // passes nothing here — a link that needs query params uses `<Link
-      // routeSearch={…}>`, which carries the channel.
+      // Query channel at position 3, options at position 4. `LinkAttachmentParams`
+      // has no query slot, so nothing is passed here — a link that needs query
+      // params uses `<Link routeSearch={…}>`, which carries the channel.
       undefined,
       params.options ?? EMPTY_OPTIONS,
     )
@@ -100,9 +95,9 @@ function arrive(evt: Event): void {
   const path = evt.composedPath();
   const index = path.findIndex((passed) => links.has(passed));
   const node = path[index] as HTMLElement;
-  const link = links.get(node);
+  const destination = links.get(node);
 
-  if (!link || !isLinkActivation(evt, node)) {
+  if (!destination || !isLinkActivation(evt, node)) {
     return;
   }
 
@@ -152,7 +147,7 @@ function arrive(evt: Event): void {
     }
 
     prevent();
-    navigate(links.get(node) ?? link);
+    navigate(links.get(node) ?? destination);
   };
 
   const stop = (): void => {
@@ -209,64 +204,97 @@ function finish(evt: Event): void {
   }
 }
 
+function listen(): void {
+  document.addEventListener("click", arrive, CAPTURE);
+  document.addEventListener("keydown", arrive, CAPTURE);
+  document.addEventListener("click", finish);
+  document.addEventListener("keydown", finish);
+}
+
 function detach(): void {
+  document.removeEventListener("click", arrive, CAPTURE);
+  document.removeEventListener("keydown", arrive, CAPTURE);
   document.removeEventListener("click", finish);
   document.removeEventListener("keydown", finish);
 }
 
+/** Returns the names of the attributes that it has added. */
+function giveA11y(node: HTMLElement): string[] {
+  const missing = A11Y.filter((name) => !node.hasAttribute(name));
+
+  applyLinkA11y(node);
+
+  return missing.filter((name) => node.hasAttribute(name));
+}
+
+/** Takes the attributes of a link off the elements that are links no more. */
+function takeA11y(): void {
+  for (const [node, names] of former) {
+    // The page may have given the element a role of its own by now.
+    if (!names.includes("role") || node.getAttribute("role") === "link") {
+      for (const name of names) {
+        node.removeAttribute(name);
+      }
+    }
+  }
+
+  former.clear();
+}
+
 /**
- * Factory function that captures router context during component initialization.
- * Must be called during component init (not inside event handlers or effects).
+ * Makes an element of the page a link to a route: `{@attach link({ name: "home" })}`.
  *
- * @returns Action function for use with `use:` directive
+ * It opens the route in the router of the nearest `RouterProvider` above the tag, as
+ * `<Link>` does. Svelte calls it anew when the state that its parameters read changes.
+ * Pass them as they are: a function that returns them has a `name` too, so it
+ * type-checks, and the link opens nothing.
+ *
  * @throws Error if called outside RouterProvider
  *
  * @example
  * ```svelte
  * <script>
- *   import { createLinkAction } from '@real-router/svelte';
- *   const link = createLinkAction();
+ *   import { link } from "@real-router/svelte";
  * </script>
  *
- * <button use:link={{ name: 'home' }}>Home</button>
- * <a use:link={{ name: 'users', params: { id: '123' } }}>User Profile</a>
+ * <button {@attach link({ name: "home" })}>Home</button>
+ * <div {@attach canOpen && link({ name: "users.view", params: { id } })}>…</div>
  * ```
  */
-export function createLinkAction(): LinkAction {
-  const router = getContextOrThrow<Router>(ROUTER_KEY, "createLinkAction");
+export function link(
+  params: LinkAttachmentParams,
+): (node: HTMLElement) => () => void {
+  const router = getContextOrThrow<Router>(ROUTER_KEY, "link");
 
-  return function link(
-    node: HTMLElement,
-    params: LinkActionParams,
-  ): LinkActionReturn {
-    applyLinkA11y(node);
-    links.set(node, { router, params });
-
+  return (node) => {
     if (count === 0) {
-      document.addEventListener("click", arrive, CAPTURE);
-      document.addEventListener("keydown", arrive, CAPTURE);
-      // Behind the listeners that the page has there by now.
-      detach();
-      document.addEventListener("click", finish);
-      document.addEventListener("keydown", finish);
+      // Behind the listeners that the page has there by now. They stay where they are
+      // while links only change: a click may be on its way to `document`.
+      if (former.size === 0) {
+        detach();
+      }
+
+      listen();
     }
 
     count++;
 
-    return {
-      update(newParams: LinkActionParams) {
-        links.set(node, { router, params: newParams });
-      },
-      // Svelte calls it exactly once per element, which balances the count.
-      destroy() {
-        links.delete(node);
-        count--;
+    const names = former.get(node) ?? giveA11y(node);
 
-        if (count === 0) {
-          document.removeEventListener("click", arrive, CAPTURE);
-          document.removeEventListener("keydown", arrive, CAPTURE);
-        }
-      },
+    former.delete(node);
+    links.set(node, { router, params });
+
+    // Svelte calls it exactly once, which balances the count.
+    return () => {
+      links.delete(node);
+      count--;
+
+      // Not at once: Chromium takes the focus from an element that loses its
+      // `tabindex`, though the link is back at the end of the same update.
+      if (node.isConnected) {
+        former.set(node, names);
+        queueMicrotask(takeA11y);
+      }
     };
   };
 }

@@ -4,8 +4,8 @@ import {
   createTestRouterWithADefaultRouter,
   renderWithRouter,
 } from "../helpers";
-import LinkActionLegacyPage from "../helpers/LinkActionLegacyPage.svelte";
-import LinkActionPage from "../helpers/LinkActionPage.svelte";
+import LinkAttachmentLegacyPage from "../helpers/LinkAttachmentLegacyPage.svelte";
+import LinkAttachmentPage from "../helpers/LinkAttachmentPage.svelte";
 import { runMicrotasksAfterEachListener } from "./helpers";
 
 import type { Router } from "@real-router/core";
@@ -40,7 +40,7 @@ describe.each([
   "nothing on the page has an onclick",
   "something has an onclick",
 ])(
-  "a click that a use:link shares with an on:click, where %s (#3328)",
+  "a click that an attached link shares with an on:click, where %s (#3328)",
   (app) => {
     let router: Router;
 
@@ -49,7 +49,7 @@ describe.each([
       await router.start("/");
 
       if (app === "something has an onclick") {
-        renderWithRouter(router, LinkActionPage, {
+        renderWithRouter(router, LinkAttachmentPage, {
           own: { onclick: vi.fn(), "data-testid": "other" },
           content: "none",
         });
@@ -62,7 +62,7 @@ describe.each([
 
     function mountPage(
       props: Record<string, unknown> = {},
-      page: Parameters<typeof renderWithRouter>[1] = LinkActionLegacyPage,
+      page: Parameters<typeof renderWithRouter>[1] = LinkAttachmentLegacyPage,
     ): { close: () => void } {
       runMicrotasksAfterEachListener();
 
@@ -113,8 +113,8 @@ describe.each([
       },
     );
 
-    it("a click that a listener of an action inside answers by taking the link off the page opens nothing", () => {
-      const page = mountPage({}, LinkActionPage);
+    it("a click that a listener added to what is inside answers by taking the link off the page opens nothing", () => {
+      const page = mountPage({}, LinkAttachmentPage);
 
       byId("inside")!.addEventListener("click", () => {
         page.close();

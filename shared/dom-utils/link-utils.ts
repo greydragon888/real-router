@@ -164,7 +164,7 @@ export function shouldNavigate(evt: MouseEvent): boolean {
  * keyword folding here; both reference routers decline, and the cost is a page
  * load rather than a wrong destination.
  *
- * ⚠ Ask this only about an `<a>`. On a `<button v-link>` or a `<div use:link>`
+ * ⚠ Ask this only about an `<a>`. On a `<button v-link>` or a `<div ref={link()}>`
  * the attribute is inert markup the browser will not act on, so deferring there
  * would leave the activation unhandled by anyone. Callers that cannot assume an
  * anchor ask {@link anchorTargetsAnotherContext} instead, which narrows first;
@@ -177,11 +177,11 @@ export function targetsAnotherContext(
 }
 
 /**
- * The same question, asked about an ELEMENT — for the directives (`use:link`,
- * `v-link`, `ref={link()}`), which attach to whatever element the consumer
- * wrote and so cannot assume an anchor (#1834). The `<Link>` components pass a
- * value instead (they render the anchor), and so does Angular's directive (its
- * selector is `a[realLink]`).
+ * The same question, asked about an ELEMENT — for `v-link`, `ref={link()}` and
+ * `{@attach link()}`, which attach to whatever element the consumer wrote and so
+ * cannot assume an anchor (#1834). The `<Link>` components pass a value instead
+ * (they render the anchor), and so does Angular's directive (its selector is
+ * `a[realLink]`).
  *
  * ⚠ `tagName`, never `instanceof HTMLAnchorElement`, for the reason
  * `applyLinkA11y` sets out below: the constructor belongs to the realm this
@@ -190,7 +190,7 @@ export function targetsAnotherContext(
  * `target="_blank"` click this predicate exists to leave alone.
  *
  * Anything that is not an HTML anchor answers `false`: `target` is
- * anchor-specific markup the browser will not act on, so a `<button use:link>`
+ * anchor-specific markup the browser will not act on, so a `<button ref={link()}>`
  * or a `<div v-link>` carrying one must still navigate in-app.
  */
 export function anchorTargetsAnotherContext(
