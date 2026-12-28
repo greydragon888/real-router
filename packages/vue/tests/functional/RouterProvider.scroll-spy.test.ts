@@ -589,6 +589,23 @@ describe("RouterProvider — scrollSpy", () => {
     expect(globalThis.location.hash).toBe("#section-1");
   });
 
+  it("names a section that comes to a page which never stops changing (#3428)", async () => {
+    const [section] = setupAnchors(["section-1"]);
+
+    installRestingObserver(section);
+    section.remove();
+    mountSpy({ scrollSpy: { selector: "[id]" } });
+    document.body.append(section);
+
+    // A clock on the page shows tenths of a second.
+    for (let tenths = 0; tenths < 10; tenths++) {
+      moInstances.at(-1)?.trigger([]);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+
+    expect(globalThis.location.hash).toBe("#section-1");
+  });
+
   it("keeps the section of a link until the reader scrolls (#3370)", async () => {
     const [picked, next] = setupAnchors(["section-1", "section-2"]);
     let scrolled = 0;
@@ -1098,7 +1115,7 @@ describe("RouterProvider — scrollSpy", () => {
     expect(navigateSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("does not re-warn on invalid selector across a reconcile (silenced)", () => {
+  it("does not warn of an invalid selector again when the page changes", () => {
     const warnSpy = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
@@ -1107,8 +1124,7 @@ describe("RouterProvider — scrollSpy", () => {
 
     const afterMount = warnSpy.mock.calls.length;
 
-    // A reconcile re-queries the invalid selector → the callback re-enters
-    // but returns early (already silenced), so no additional warning.
+    // A spy that has disabled itself does not read the page again.
     moInstances.at(-1)?.trigger([]);
     vi.advanceTimersByTime(300);
 

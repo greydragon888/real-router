@@ -8089,6 +8089,8 @@ Routing through `router.navigate(...)` keeps the entire transition pipeline awar
 
 > **Updated (2026-12-27).** The topmost visible anchor is no longer the whole choice, and the cooldown no longer ends at the `scrollend`: "The scroll spy: until the reader scrolls, the address decides" at the end of this file has both. Safari ships `scrollend` since 26.2, not 17.
 
+> **Updated (2026-12-28).** The first gate is closed as well while the router has no state, and the second one closes after every navigation but a `replace` that keeps the path and the hash: "The scroll spy looks at the page as it is now".
+
 ### Why `createScrollSpy`, not `useScrollSpy`
 
 A hook would require six adapter-specific surfaces; the utility shape requires zero adapter API and slots into the existing `RouterProvider` prop pattern used by `scrollRestoration` / `viewTransitions` / `announceNavigation`. Hash-plugin / memory-plugin / no-URL-plugin runtimes detect missing `state.context.url` at init (or via a one-shot subscriber if the router isn't started yet) and degrade to a `NOOP_INSTANCE` with a single dev-only warn — same defensive shape as `createScrollRestoration` under non-DOM runtimes.
@@ -20788,6 +20790,8 @@ To lower a dependency on purpose, change its range or add an override. Both chan
 
 ## The scroll spy: until the reader scrolls, the address decides (#3369, #3370, 2026-12-27)
 
+> **Superseded in part (2026-12-28, #3428).** The spy reads the page before each look, waits for the reports of new headings and does so once, so the bullet "While the next page is on its way, the spy waits for its headings" and the wait it describes are gone, `isReportDue()` with it. A look counts what the page adds or draws anew otherwise than what the reader comes to. The wait for the page to come to rest follows every navigation but a `replace` that keeps the path and the hash. See "The scroll spy looks at the page as it is now".
+
 **Problem.** The spy took the heading in its zone for the current one at every look, whatever the address said. Two faults of one moment, the end of a navigation.
 
 - **The address names a section, and the spy puts another in its place (#3370).** A link and an opened address bring the heading to the top of the window, above the default zone, which is the band from 20 % to 40 % of its height. When sections are shorter than that, the next heading stands in the zone. The last sections of a page never reach the zone at all.
@@ -20956,3 +20960,79 @@ const internals = perBuild("routers", new WeakMap<object, RouterInternals>());
 - One function that serves both `use:link` and `{@attach link()}`. It keeps alive the form that Svelte has deprecated, for releases that the peer range no longer holds.
 
 **Checked.** In Chromium, Firefox and WebKit on 5.63.0, and in Chromium on 5.29.0 and 5.32.0, twelve scenarios read the same: parameters that change under a click, a link switched off, focus, a link on a component, in `{#if}` and in `{#each}`. The focus and the switched link were read in the asynchronous mode of 5.63.0 too.
+
+## The scroll spy looks at the page as it is now (#3428, 2026-12-28)
+
+### Problem
+
+The spy learned of new headings once the page had not changed for 250 ms: every change started the timer of `reconcile()` over. While a clock shows tenths of a second or a reply streams in, that moment does not come. Vue writes a new text by replacing a child node, so there any text that changes counts; in the other five it takes nodes that come and go. What #3419 had built on the reports of the observer then counted on a report that came late, or never.
+
+- **The next page opened beside a clock, and no section of it was active** for as long as the clock ticked, however far the reader scrolled. For a page drawn into the elements of the one before it this was new with #3419: an element with a new `id` was taken off the observer until the next `reconcile()`.
+- **After a link that names no section nothing was active** when an anchor came right before the look and soon went. `pick()` named nothing while that anchor waited for its report, and nobody asked again when it had gone. The look had stored what it saw all the same, so a heading that had gone by was no news for the next one.
+- **Right after a redraw `#root` was in the URL for 0.2 s,** under `[id]`. The spy told by its report whether the current section was one of its own, and a new element has none yet.
+- **A router that started after the page had no active section.** `flush()` returned early while the router had no state, and nobody called it once there was one.
+
+### Solution
+
+A look judges the page as it is now, and what it has not seen before counts by one rule. All of it is in `scroll-spy.ts`.
+
+- **`reconcile()` runs 250 ms after the first change, not the last,** and a look runs it before anything else when the page has changed (`catchUp()`). A page that never stops changing is read about four times a second, and about ten times where an anchor comes in every frame.
+- **A look waits for the reports of what has come (`awaitReports()`).** A browser reports each element that `observe()` takes, once, in the next frame. So the look comes with the report, or two frames later. It does not wait a second time: a page may be drawn anew faster than it is reported, and an anchor without a report counts by its box then. A look that waits stores nothing.
+- **A section that is drawn anew is the same section.** `reconcile()` hands what the spy has seen of an anchor that has left on to the one that comes with its `id`, as long as the path is the same. An element that gets another `id` is another section, as before.
+- **What the page adds takes nothing over while the current section stays where it was.** The headings of a reply come into the zone one after another, and the reader has not moved. A new anchor counts as on a page that opens: it takes over when it is nearer to the top of the zone. Two give way to whatever comes: a box to what comes into it, because it may be the one around the page, and a title to the text in the column beside it.
+- **The spy waits for the page to come to rest after every navigation** but a `replace` that keeps the path and the hash, so after a plain link to another page, too. The looks are quick now, and without the wait one would name a section that the page passes on its way to the top, and break off a View Transition. While the address names no place, the first scroll of the page puts the end of the wait off, and after it only one that takes the page further up. The end of such a scroll brings it near. A scroll that goes on down is the reader's.
+- **A look without a state is held back,** as a look in a transition is.
+- **An element without an `id` is no anchor.** No address can name it, and one in the zone kept the section below it out of the URL.
+- **The zone is read off rendered anchors.** For an element with `display: none` a browser gives an empty `rootBounds`.
+
+### Why
+
+- **Rejected: the limit of the timer alone.** All 279 tests of the spy in React passed with it, and it mended two rows of the six in the issue.
+- **Rejected: `reconcile()` at every change, and no wait for a report.** With the first `#content`, the box around the page, stayed in the URL of the next one, and with the second it was there on the way. The second also left a page that never stops changing as it was.
+- **Rejected: the prototype of the issue.** It mended the six rows. A page that is drawn anew all the time still had no active section, as in every version before.
+- **Rejected: the parent as the sign of a neighbour.** In a reply where each heading has a wrapper of its own, every heading but the first would have been a stranger, and would have taken over as it came.
+- **Rejected: `position` as the sign of a title beside the text.** An application may keep all of its text in a fixed box that scrolls.
+- **Rejected: a section that a redraw brings into the zone counts as a new one.** It would keep the hash where a section gets shorter as it is drawn anew. Under a header with an `id` that sticks to the window the hash then stayed at `#header` for good, while the text was drawn anew and the reader scrolled through it.
+- **Rejected: a wait of 150 ms after a link that names no section,** as long as the debounce. An app may let the page before fade out, and scroll to the top then.
+- **Rejected: every scroll, or every `scrollend`, moves the end of that wait.** A ticker or a log beside the text scrolls a box of its own all the time, and Chromium ends a scroll at each turn of a wheel. Nothing was active beside the first, and until the reader stopped with the second.
+
+### Measured
+
+On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "Before" is the spy of `825b6e80a`, the last one before #3419; "the release" is that of react 0.41.2. The three engines agree on every row. The rows are the same under both URL plugins, but "Active before" in the last two, which was measured under browser-plugin alone.
+
+| What is done, in React | Active before | In the release | Now |
+| --- | --- | --- | --- |
+| something is drawn anew every 100 ms, the next page opens, and the reader scrolls through it | none | none | the section on the screen |
+| the same, and the next page is drawn into the elements of this one | none, then the right section from the first scroll on | none | the section on the screen |
+| `<Link hash="">`, and a heading is on the page from 560 to 740 ms after the click | none | none | the section in the zone |
+| `<Link hash="">` beside a ticker that `selector` matches | none | none | the section in the zone |
+| a scroll past the first heading, and one more comes far below 0, 60 or 120 ms after | none | none | the section |
+| the page is drawn anew, and the reader scrolls 0 or 60 ms later; `selector` matches `#root` | the right section | `#root`, then the right section | the right section |
+| `router.start()` a second after the page, or a guard that holds it for a second | none until the reader scrolls | the same | the first section |
+
+| Right answers in the six adapters, the three engines and both URL plugins | In the release | Now |
+| --- | --- | --- |
+| a quiet page: ten scenarios, those of #3369 and #3370 | 360 of 360 | 360 of 360 |
+| the same beside a text drawn anew every 100 ms, and three more with the next page | 216 of 468 | 468 of 468 |
+| beside a text drawn anew in every frame | 216 of 468 | 468 of 468 |
+| the rows above and the next page in the elements of this one, with their controls: 20 scenarios | 181 of 720 | 720 of 720 |
+
+- **1200 random orders of steps** ran on the model of the page in the tests, each on a quiet page and on one that never stops changing. The release was right on the first and wrong on the second in 208 of them beside a text, and in 387 on a page that is drawn anew every 100 ms. For this spy the two numbers are 0 and 17. In 11 of the 17 a title beside the text is named. The others are a box that begins on one line with its section, a section that comes back above the current one, a heading without an `id`, and three steps that the redraw of the model undid.
+- **The price** where a text changes in every frame, with 2,000 elements under `[id]`: 2 to 6 ms of each second, in the three engines. With 10,000 it is 6 to 13 ms. Where a new anchor comes in every frame, it is 11 to 12 ms, and 40 to 59. No frame is lost.
+
+### What it leaves
+
+- A title beside the text that `selector` matches is named until the reader scrolls when it stands nearer to the top of the zone than the first section does, as on a page that opens with both. So it is with a text that comes before the first look, and with one that runs round a float. The release went on to the text there (#3437).
+- A box around the page that begins on one line with its first section is named when a page opens with both, and after a link to a page whose sections come later than the box.
+- Messages of a chat that stand to the left and to the right by turns are columns to the spy, and each takes over as it comes.
+- After a link without a `hash` the first section gets into the URL up to 0.4 s later. On a page that nothing scrolls it comes 0.65 s after the commit; it was 0.4 s. A page that is opened, and one that the link takes to its top at once, have it as soon as before.
+- A reader who goes up without a stop, and begins in the first half second after a link that has left the page where it was, sees the section named at the end. The page might be on its way to the top as well.
+- A section that grows without being drawn anew, and moves the current one out of the zone, is not named until the reader scrolls. It stands where it stood, as a title that sticks to the window does. Nor is a section named whose heading the page puts back above the zone, as before.
+- With `announceNavigation` the first hash that the spy writes moves the focus to the `<h1>` (#3349), and now it writes one also where the router starts after the page.
+- A jump over the only heading of a page within one frame leaves no trace.
+- An anchor that goes in and out of the zone all the time, an item of a ticker that runs through it say, takes the hash from the section that the reader comes to. When it does so every 0.1 s, it puts the look off for as long, for every report starts the debounce over. A ticker that is drawn anew in one place does neither.
+- A fixed title that is drawn anew all the time may be named when the reader scrolls up inside a long section. It looks like a section that has grown.
+
+### The guard
+
+`tests/property/dom-utils/scrollSpy.properties.ts` in React has the axes of it. The page stands still, or changes all the time: a text on it, an element far below, one that has no box, or all of it. The router or the page may come long after the spy. The next page may be drawn into the elements of this one, and a page may grow. The model gives one answer for all of them, and allows no other hash on the way. The cells are under "the page changes meanwhile, and may never stop (#3428)" in `RouterProvider.scroll-spy-reader.test.tsx`, and those of the wait for the reports are in `RouterProvider.scroll-spy-cases.test.tsx`. Each of the other adapters has a cell for a page that never stops changing.

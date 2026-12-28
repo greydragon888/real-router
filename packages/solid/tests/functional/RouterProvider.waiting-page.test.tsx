@@ -481,6 +481,8 @@ describe("RouterProvider and a page that waits for its data", () => {
         "box-of-about",
       ]);
 
+      // Until then the navigation may take the page to its top.
+      vi.advanceTimersByTime(500);
       await seeHeading();
 
       expect(address()).toBe("/about#top-of-about");

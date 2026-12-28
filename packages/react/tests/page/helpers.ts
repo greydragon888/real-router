@@ -22,6 +22,10 @@ export interface Place {
   /** Where the block that the element opens ends; the last one ends the page. */
   end: number;
   position?: "hidden" | "sticky" | "fixed";
+  /** It stands in a column of its own, to the right of the text. */
+  isBeside?: boolean;
+  /** How far it stands from the left side of its column. */
+  indent?: number;
 }
 
 export const page = {
@@ -45,9 +49,14 @@ export const page = {
   observers: new Set<PageObserver>(),
 };
 
-/** Every element is as wide as the page. */
 const WIDTH = 800;
 const SIDES = { left: 0, right: WIDTH };
+/** The text and what stands beside it. Firefox rounds the end of a column past the
+ * start of the next one. */
+const COLUMNS = {
+  text: { left: 0, right: 600.00001 },
+  beside: { left: 600, right: WIDTH },
+};
 
 /** What a browser gives for an element that is not rendered. */
 const NOWHERE = { top: 0, bottom: 0, left: 0, right: 0 } as DOMRect;
@@ -56,7 +65,7 @@ const NOWHERE = { top: 0, bottom: 0, left: 0, right: 0 } as DOMRect;
 function boxOf(element: Element): DOMRect | null {
   const place = page.places.get(element as HTMLElement);
 
-  if (!place || place.position === "hidden") {
+  if (!place || place.position === "hidden" || !element.isConnected) {
     return null;
   }
 
@@ -71,10 +80,20 @@ function boxOf(element: Element): DOMRect | null {
     top = Math.max(page.top, top);
   }
 
+  const bottom = top + place.height;
+  const column = COLUMNS[place.isBeside ? "beside" : "text"];
+  const left = column.left + (place.indent ?? 0);
+
   return (
     page.isSideways
-      ? { left: top, right: top + place.height, top: 0, bottom: page.window }
-      : { ...SIDES, top, bottom: top + place.height }
+      ? { left: top, right: bottom, top: 0, bottom: page.window }
+      : // An empty anchor has no width either.
+        {
+          left,
+          right: place.height === 0 ? left : column.right,
+          top,
+          bottom,
+        }
   ) as DOMRect;
 }
 
@@ -121,9 +140,10 @@ class PageObserver implements IntersectionObserver {
     }
 
     this.#inZone.set(element, undefined);
+    // A frame runs its callbacks first.
     setTimeout(() => {
       this.look();
-    }, FRAME_MS);
+    }, FRAME_MS + 1);
   }
 
   public unobserve(element: Element): void {
@@ -153,13 +173,16 @@ class PageObserver implements IntersectionObserver {
         box.left <= zone.right &&
         box.right >= zone.left;
 
+      // It is empty, too, for an element that is not rendered.
+      const rootBounds = box ? zone : NOWHERE;
+
       if (isIntersecting !== before) {
         this.#inZone.set(target, isIntersecting);
         entries.push({
           target,
           isIntersecting,
           boundingClientRect: box ?? NOWHERE,
-          rootBounds: page.isFramed ? null : zone,
+          rootBounds: page.isFramed ? null : rootBounds,
         } as IntersectionObserverEntry);
       }
     }
