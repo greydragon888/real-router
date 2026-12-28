@@ -2,7 +2,6 @@
   import { createLinkAction } from "@real-router/svelte";
 
   import type { LinkActionParams } from "@real-router/svelte";
-  import type { ActionReturn } from "svelte/action";
 
   // An action of the application: the element is a link while it has a route.
   let { initialParams }: { initialParams?: LinkActionParams } = $props();
@@ -18,7 +17,10 @@
   function linkWhile(
     node: HTMLElement,
     route?: LinkActionParams,
-  ): ActionReturn<LinkActionParams | undefined> {
+  ): {
+    update: (newRoute?: LinkActionParams) => void;
+    destroy: () => void;
+  } {
     let action = route && link(node, route);
 
     return {
