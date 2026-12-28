@@ -10,7 +10,7 @@
 npm install @real-router/angular @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0, and, optional, `@angular/ssr` >= 22.2.6 for server-side rendering. Angular's full set of fixes for a client that closes its request early is `@angular/ssr` 22.3.1 with `@angular/core` 22.3.2.
+**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.1.3, `@angular/common` >= 22.1.3, and, optional, `@angular/ssr` >= 22.2.6 for server-side rendering. Angular's full set of fixes for a client that closes its request early is `@angular/ssr` 22.3.1 with `@angular/core` 22.3.2.
 
 ## Quick Start
 

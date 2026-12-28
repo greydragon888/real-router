@@ -89,8 +89,8 @@ describe("injectIsActiveRoute fanout stress", () => {
     const heapAfter = takeHeapSnapshot();
 
     // One cached source per distinct key, each with a router subscription of
-    // its own; the consumers of route0 read `true`.
-    expect(live()).toBe(100);
+    // its own, and the provider's; the consumers of route0 read `true`.
+    expect(live()).toBe(101);
     expect(readActive(fixture.nativeElement as HTMLElement)).toStrictEqual(
       Array.from({ length: 100 }, (_, i) => i % 20 === 0),
     );
@@ -99,6 +99,10 @@ describe("injectIsActiveRoute fanout stress", () => {
     expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
 
     fixture.destroy();
+
+    expect(live()).toBe(1);
+
+    TestBed.resetTestingModule();
 
     expect(live()).toBe(0);
   });
@@ -133,7 +137,8 @@ describe("injectIsActiveRoute fanout stress", () => {
 
     fixture.detectChanges();
 
-    expect(live()).toBe(1);
+    // The provider's and the one of the shared source.
+    expect(live()).toBe(2);
 
     const divs: NodeListOf<HTMLDivElement> =
       fixture.nativeElement.querySelectorAll("div");
@@ -153,6 +158,10 @@ describe("injectIsActiveRoute fanout stress", () => {
     }
 
     fixture.destroy();
+
+    expect(live()).toBe(1);
+
+    TestBed.resetTestingModule();
 
     expect(live()).toBe(0);
   }, 30_000);
@@ -182,7 +191,7 @@ describe("injectIsActiveRoute fanout stress", () => {
     for (let cycle = 0; cycle < 50; cycle++) {
       const host = mountInEnvironment(CycleHost, [provideRealRouter(router)]);
 
-      expect(live()).toBe(50);
+      expect(live()).toBe(51);
       expect(readActive(host.element)).toStrictEqual(
         Array.from({ length: 50 }, (_, i) => i % 20 === 0),
       );

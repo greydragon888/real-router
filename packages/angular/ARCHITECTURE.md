@@ -7,7 +7,7 @@
 ```
 @real-router/angular
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createLiveRouteSource, createLiveRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 ├── @real-router/route-utils  # Route tree queries (startsWithSegment)
 └── @real-router/ssr-utils    # serializeRouterState (startServerRouter's TransferState write), hydrateRouter (provideClientRouter's read)
 ```
@@ -20,7 +20,7 @@ depend on Angular SSR plumbing (`afterNextRender`, `TransferState`,
 `HttpStatusSink`).
 
 ```
-@real-router/angular        →  src/index.ts          →  Client API (Angular 22+)
+@real-router/angular        →  src/index.ts          →  Client API (Angular 22.1.3+)
 @real-router/angular/ssr    →  src/ssr/public_api.ts →  SSR-feature surface
 ```
 
@@ -51,8 +51,8 @@ src/                            # Main entry — client API
 ├── functions/                  # 9 public inject* functions + 1 internal helper
 │   ├── injectRouter.ts         # Router instance from inject (never reactive)
 │   ├── injectNavigator.ts      # Navigator from inject (never reactive)
-│   ├── injectRoute.ts          # Full route context from ROUTE token (every navigation)
-│   ├── injectRouteNode.ts      # Node-scoped subscription via sourceToSignal
+│   ├── injectRoute.ts          # Full route context: the page's own route in a RouteView, that of the ROUTE token elsewhere (every navigation)
+│   ├── injectRouteNode.ts      # Node-scoped subscription; its signal stands still in a page that is left
 │   ├── injectRouteUtils.ts     # RouteUtils from route tree (never reactive)
 │   ├── injectRouterTransition.ts  # Transition lifecycle Signal (isTransitioning, toRoute, fromRoute)
 │   ├── injectIsActiveRoute.ts  # Active state Signal
@@ -61,7 +61,9 @@ src/                            # Main entry — client API
 │   ├── injectOrThrow.ts        # Internal helper — non-null inject() wrapper
 │   └── index.ts
 ├── internal/                   # Internal helpers (not re-exported from src/index.ts)
-│   ├── install.ts              # installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers
+│   ├── install.ts              # installPages + installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers
+│   ├── pages.ts                # PAGES — the pages of an application between two routes: one the router has left is paused and keeps its route, and the next one opens behind the announcement; SHOWN — what a RouteView keeps for its content
+│   ├── PageOutlet.ts           # RouteView's outlet: closes the page that is left in the view's turn, and opens the next one when PAGES lets it
 │   ├── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern used by RealLink/RealLinkActive (RouteView subscribes inline)
 │   └── createStableParams.ts   # shallowEqual content-stabilization of routeParams for RealLink/RealLinkActive
 ├── directives/                 # Directives
@@ -116,7 +118,7 @@ src/                            # Main entry — client API
 | Route matching        | `RouteView.Match` (JSX children)             | `RouteView.Match` (JSX children)            | `RouteView.Match` (VNode type check)  | `ng-template[routeMatch]` (content children)                                    |
 | Build tool            | tsdown                                       | rollup + `@solidjs/compiler`                | tsdown                                | ngc (partial compilation) + tsdown                                              |
 | Output format         | ESM + CJS                                    | ESM                                         | ESM + CJS                             | FESM2022 (ESM-only)                                                             |
-| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0 | `vue` >= 3.3.0                        | `@angular/core`, `@angular/common` >= 22.0.0; optional `@angular/ssr` >= 22.2.6 |
+| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0 | `vue` >= 3.3.0                        | `@angular/core`, `@angular/common` >= 22.1.3; optional `@angular/ssr` >= 22.2.6 |
 | `keepAlive`           | React 19.2+ Activity                         | Not available                               | Vue native `<KeepAlive>`              | Not available                                                                   |
 | RxJS                  | No                                           | No                                          | No                                    | No (signal-first)                                                               |
 
@@ -139,6 +141,8 @@ Three `InjectionToken` values serve different update frequencies:
 provideRealRouter(router)
 ├── { provide: ROUTER, useValue: router }                    # Stable — never changes
 ├── { provide: NAVIGATOR, useValue: navigator }              # Stable — derived from router
+├── { provide: PAGES, useFactory }                           # Internal — the pages between two routes, and the route source behind ROUTE
+├── initializer: installPages                                # PAGES subscribes ahead of the application's own listeners
 └── { provide: ROUTE, useFactory: () => {                   # Reactive — Signal updates on navigation
       routeState: Signal<RouteSnapshot>,
       navigator: Navigator
@@ -185,27 +189,27 @@ main.ts — the browser
 ### Token-Based (via `inject()`)
 
 ```
-injectRoute()      — reads ROUTE token → returns RouteSignals (routeState: Signal, navigator)
+injectRoute()      — reads ROUTE token, and the page around it → returns RouteSignals (routeState: Signal, navigator)
 injectRouter()     — reads ROUTER token → returns Router, never reactive
 injectNavigator()  — reads NAVIGATOR token → returns Navigator, never reactive
 ```
 
-### Signal-Based (via sourceToSignal)
+### Signal-Based
 
 ```
-injectRouteNode(name)       — cached createRouteNodeSource(router, name)    → RouteSignals
-injectRouterTransition()    — cached getTransitionSource(router)            → Signal<RouterTransitionSnapshot>
-injectIsActiveRoute(...)    — createActiveSource(router, ...): shared selector or cached createActiveRouteSource → Signal<boolean>
-provideRealRouter (ROUTE)   — createRouteSource(router)                     → Signal<RouteSnapshot>
+injectRouterTransition()    — cached getTransitionSource(router), via sourceToSignal → Signal<RouterTransitionSnapshot>
+injectIsActiveRoute(...)    — createActiveSource(router, ...): shared selector or cached createActiveRouteSource, via sourceToSignal → Signal<boolean>
+injectRouteNode(name)       — cached createLiveRouteNodeSource(router, name) → RouteSignals
+provideRealRouter (ROUTE)   — createLiveRouteSource(router), in PAGES        → Signal<RouteSnapshot>
 ```
 
-**Teardown is the unsubscribe.** `sourceToSignal` never calls `source.destroy()`: each source above is cached — shared by every consumer, its `destroy()` a no-op — or lazy, its router subscription ending with its last listener (`createRouteSource`). `RouteView`, the directives' `subscribeSourceToSignal` and `injectRoute`'s sync-commit source tear down the same way.
+**Teardown is the unsubscribe.** No consumer calls `source.destroy()`: each source above is cached — shared by every consumer, its `destroy()` a no-op — or lazy, its router subscription ending with its last listener (`createLiveRouteSource`). `RouteView`, the directives' `subscribeSourceToSignal` and `injectRoute`'s sync-commit source tear down the same way.
 
 ## Component Architecture
 
 ### RouteView
 
-`RouteView` uses Angular's `contentChildren` query to collect `RouteMatch`, `RouteSelf`, and `RouteNotFound` directive instances. Each directive holds a `TemplateRef` injected from its host `ng-template`. The component creates a `createRouteNodeSource` inside an `effect(...)` scheduled from the **constructor** (signal inputs are readable inside `effect()` at first run), stores snapshots in a local `signal<RouteSnapshot>`, and derives `activeTemplate` via two split computeds:
+`RouteView` uses Angular's `contentChildren` query to collect `RouteMatch`, `RouteSelf`, and `RouteNotFound` directive instances. Each directive holds a `TemplateRef` injected from its host `ng-template`. The component asks for `createLiveRouteNodeSource` inside an `effect(...)` scheduled from the **constructor** (signal inputs are readable inside `effect()` at first run), stores snapshots in a local `signal<RouteSnapshot>`, and derives `activeTemplate` from it:
 
 ```
 RouteView (@Component, selector: route-view)
@@ -214,15 +218,28 @@ RouteView (@Component, selector: route-view)
 ├── selfs = contentChildren(RouteSelf)                     # ng-template[routeSelf] directives (exact-match for the node itself)
 ├── notFounds = contentChildren(RouteNotFound)             # ng-template[routeNotFound] directives
 ├── routeState = signal<RouteSnapshot>(EMPTY_SNAPSHOT)     # local state, updated by source subscription
-├── effect((onCleanup) => createRouteNodeSource + subscribe (detectChanges per emission) + onCleanup(unsub))  # reactive to nodeName()
-├── matchedTemplate = computed(() => /* Match priority loop */)
-├── fallbackTemplate = computed(() => /* Self → NotFound fallback chain */)
-└── activeTemplate = computed(() => matchedTemplate() ?? fallbackTemplate())
+├── source = computed(() => createLiveRouteNodeSource(router, nodeName()))
+├── effect((onCleanup) => source() + subscribe (detectChanges per emission) + onCleanup(unsub))  # reactive to nodeName()
+├── activeTemplate = computed(() => templateFor(routeState().route))   # the page the view shows
+├── nextPage = () => templateFor(source().getSnapshot().route)         # the page it is about to show, ahead of its turn
+└── SHOWN (provided per view) = { pages, around, page }                # the page it shows, for the components in it, and the page the view is in
 ```
 
-**Template priority:** `Match` (segment prefix) → `Self` (exact-match for `nodeName`) → `NotFound` (UNKNOWN_ROUTE only). First-wins for all three — matches, selfs, and notFounds — mirroring the React/Preact/Solid/Vue adapters.
+**Template priority:** `Match` (segment prefix) → `Self` (exact-match for `nodeName`) → `NotFound` (UNKNOWN_ROUTE only). First-wins for all three — matches, selfs, and notFounds — mirroring the React/Preact/Solid/Vue adapters. On a 404 no `Match` is tried: a `[routeNode]` that follows the route is the 404's own name there, which `startsWithSegment` refuses.
 
-Template renders `<ng-container [ngTemplateOutlet]="activeTemplate()">` — only the matched template is instantiated.
+The template renders `<ng-container [nextPage]="nextPage" [pageOutlet]="activeTemplate()">` — only the matched template is instantiated.
+
+**A page the router has left stands still until its view takes its turn.** On a navigation the signals of the route change before that turn comes, and Angular runs a page's effects on the next change detection that reaches it. So every listener of the adapter calls `PAGES.pause()` first: a `PageOutlet` whose view is about to show another template detaches its page and holds the page's route, which is what `injectRoute()` and `injectRouteNode()` in the page answer with, `ngOnDestroy` included. In the view's turn the outlet destroys that page.
+
+**The next page opens behind the announcement.** Core refuses a navigation made inside one, and a page may navigate as it opens. So no outlet has its turn while a listener of the adapter renders (`PAGES.announce`, `PAGES.postpones`): the outlets that wait have it in a microtask, in the task of the click, or in a pass of Angular that comes ahead of it. `PAGES` asks for the microtask in a router listener of its own, added as the application starts: a listener of the application that waits for one microtask then finds the next page. Each round of that microtask opens what the round before navigated to. The navigations the opening pages make are counted: past the limit, two pages that navigate to each other as they open, no outlet opens a page until a navigation from elsewhere, and the microtask ends with an error. A navigation that a page makes a microtask later is one from elsewhere. What a page throws in its turn is thrown again in a microtask of its own, as what a router listener throws is: the other outlets have their turn, and nobody has to look for the error.
+
+**What stays on the screen renders inside the announcement.** A component that reads the route renders itself as its listener is called, in the order the listeners subscribed. That render reaches a detached view too, so the readers ask first whether their page, or a page around it, is left. They do not wait for the end of the announcement as the next page does: a page under a condition of the application's own would then be destroyed once its signals show the next route, and its `ngOnDestroy` would find that one.
+
+A page whose view shows it after all, as under a `[routeNode]` that follows the route, waits as the next page does. It is attached again behind the announcement, when every signal of its route shows the new one.
+
+**What outlives a page follows the router.** Its signals are released as soon as its view is destroyed: a request that the page aborts as it goes, or one whose answer comes late, can ask them whether its record is still the one shown. In the navigation the page has gone for, a component of it that is still on the screen is rendered by Angular's own pass, after the layout has had its turn to drop it.
+
+**A navigation made from the constructor of a component is rendered by the pass Angular is in, or by the next it schedules.** The listeners of the views and of the route readers would otherwise render, and create or destroy pages, in the middle of a creation, so they mark the component for check instead. They tell it by the injection context, which has a component there and has none in an interceptor or in the constructor of a root service.
 
 ### RouterErrorBoundary
 
@@ -305,16 +322,23 @@ router.navigate("users.profile", { id: "123" })
     ▼
 router emits TRANSITION_SUCCESS
     │
-    ├──► createRouteSource.subscribe callback → new RouteSnapshot
-    │       └──► ROUTE token signal.set(snapshot)
-    │               └──► injectRoute() consumers re-evaluate (computed/effect/template)
+    ├──► PAGES' router listener, ahead of the application's own → the microtask below is asked for
     │
-    ├──► createRouteNodeSource.subscribe callback → shouldUpdateNode() filter
+    ├──► PAGES.pause(), ahead of whichever listener is first → each PageOutlet detaches the page it is about to drop and holds its route
+    │
+    ├──► ROUTE's router listener → signal.set(createLiveRouteSource snapshot)
+    │       └──► injectRoute() consumers re-evaluate (computed/effect/template)
+    │
+    ├──► the node source's callback → shouldUpdateNode() filter
     │       └──► if node relevant: RouteView routeState.set(snapshot)
-    │               └──► activeTemplate computed re-evaluates → ngTemplateOutlet updates
+    │               └──► activeTemplate computed re-evaluates → PageOutlet: the old page destroyed, the next one due
     │
     └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
             └──► if changed: RealLink isActive.set(true/false) → updateDom() → el.className
+
+the microtask after the announcement
+    │
+    └──► each PageOutlet that waits: the next page created, or the paused one attached again
 ```
 
 ## Testing Strategy

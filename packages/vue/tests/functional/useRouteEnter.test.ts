@@ -10,6 +10,7 @@
 //
 // All other tests mirror the React suite 1:1.
 
+import { getRoutesApi } from "@real-router/core/api";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -438,6 +439,67 @@ describe("useRouteEnter — the navigation that mounts the component (#3138)", (
       "users(users.list->users.view)",
     ]);
   });
+
+  const wake = () => {
+    void router.navigate("users.list");
+  };
+
+  it.each([
+    { skipSameRoute: true, by: "a navigation", wakeUsers: wake },
+    { skipSameRoute: false, by: "a navigation", wakeUsers: wake },
+    {
+      skipSameRoute: false,
+      by: "a navigation and its reload in one flush",
+      wakeUsers: () => {
+        wake();
+        void router.navigate("users.list", undefined, undefined, {
+          reload: true,
+        });
+      },
+    },
+  ])(
+    "a kept-alive page woken by $by is not entered by the routes.replace() it stays through (skipSameRoute $skipSameRoute, #2946)",
+    async ({ skipSameRoute, wakeUsers }) => {
+      const users = page("users", { skipSameRoute });
+      const about = page("about", { skipSameRoute });
+
+      mountIn(() =>
+        h(
+          RouteView,
+          { nodeName: "", keepAlive: true },
+          {
+            default: () => [match("users", users), match("about", about)],
+          },
+        ),
+      );
+
+      await router.navigate("users.list");
+      await flushPromises();
+      await router.navigate("about");
+      await flushPromises();
+      wakeUsers();
+      await flushPromises();
+      getRoutesApi(router).replace([
+        {
+          name: "users",
+          path: "/users",
+          children: [
+            { name: "list", path: "/list" },
+            { name: "view", path: "/:id" },
+          ],
+        },
+      ]);
+      await flushPromises();
+      await router.navigate("users.view", { id: "1" });
+      await flushPromises();
+
+      expect(log).toStrictEqual([
+        "users(test->users.list)",
+        "about(users.list->about)",
+        "users(users.list->users.view)",
+      ]);
+    },
+  );
 
   it("a component mounted without a navigation fires once for the route the router shows", async () => {
     const shown = ref(false);

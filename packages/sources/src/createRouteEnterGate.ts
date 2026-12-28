@@ -19,7 +19,7 @@ export interface RouteEnterContext {
  * Given the already-unwrapped route snapshot (adapters own the reactive
  * unwrap) and the per-call `skipSameRoute` flag, returns the
  * {@link RouteEnterContext} to dispatch — or `null` to skip. Stateful: it
- * holds `lastHandledRoute` for the dedupe arm.
+ * holds the state it handled last for the dedupe arm.
  */
 export type RouteEnterGate = (
   route: State | undefined,
@@ -31,7 +31,7 @@ export type RouteEnterGate = (
  * Builds the framework-agnostic route-enter guard gate shared by every
  * adapter's `useRouteEnter` / `injectRouteEnter` (#1435). Each adapter owns
  * only the reactive effect wiring + snapshot unwrap + dispatch; this closure
- * owns the canonical guard superset and the `lastHandledRoute` dedupe state.
+ * owns the canonical guard superset and the dedupe state.
  *
  * Guard order (behavior-neutral superset of all six adapters):
  *
@@ -41,18 +41,22 @@ export type RouteEnterGate = (
  *      `router.start()` is not an "entry".
  *   3. same-route skip — `route.transition.from === route.name` (query-only /
  *      sort-filter navigations), gated by the per-call `skipSameRoute`.
- *   4. dedupe — same snapshot reference dispatches at most once (guards
- *      React StrictMode's dev double-invoke; a defensive no-op elsewhere).
+ *   4. dedupe — one transition dispatches at most once. React StrictMode runs
+ *      the effect twice over one state, and a page that stays through
+ *      `routes.replace()` comes back as a new state with the `transition` it
+ *      had: nobody entered it again (#2946).
  *   5. `!previousRoute` — the sole guard for the non-nullable
  *      `RouteEnterContext.previousRoute` contract (#1218: reachable via a
  *      Provider mounted after a navigation / an `<Activity>` catch-up, where
- *      the source snapshot carries `previousRoute: undefined`).
+ *      the source snapshot carries `previousRoute: undefined`). The state is
+ *      handled all the same, unless it comes again with a `previousRoute`: a
+ *      source that caught up with it ahead of its announcement tells it twice.
  *
  * **`skipSameRoute` is a per-call argument, not a factory option** — React
- * holds the returned closure in a `useRef` so its `lastHandledRoute` survives
+ * holds the returned closure in a `useRef` so its dedupe state survives
  * StrictMode effect re-runs; a factory option would force a fresh gate (and
- * reset the dedupe state) on an options flip. Threading it per-call lets the
- * same gate honor the flip without losing state.
+ * reset that state) on an options flip. Threading it per-call lets the same
+ * gate honor the flip without losing it.
  *
  * The gate **returns** the context and does not dispatch — dispatch stays
  * adapter-side (React/Preact via a latest-handler ref, others via a
@@ -61,6 +65,8 @@ export type RouteEnterGate = (
  */
 export function createRouteEnterGate(): RouteEnterGate {
   let lastHandledRoute: State | null = null;
+  // `lastHandledRoute` while no `previousRoute` has come with it.
+  let unanswered: State | null = null;
 
   return (route, previousRoute, skipSameRoute) => {
     if (!route) {
@@ -80,16 +86,16 @@ export function createRouteEnterGate(): RouteEnterGate {
       return null;
     }
 
-    if (lastHandledRoute === route) {
-      return null;
-    }
-
-    if (!previousRoute) {
+    if (
+      lastHandledRoute?.transition === route.transition &&
+      route !== unanswered
+    ) {
       return null;
     }
 
     lastHandledRoute = route;
+    unanswered = previousRoute ? null : route;
 
-    return { route, previousRoute };
+    return previousRoute ? { route, previousRoute } : null;
   };
 }

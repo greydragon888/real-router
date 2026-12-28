@@ -4,11 +4,12 @@ import { getRoutesApi } from "@real-router/core/api";
 import { render, screen, act, fireEvent } from "@testing-library/preact";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouteView, RouterProvider } from "@real-router/preact";
+import { RouteView, RouterProvider, useRoute } from "@real-router/preact";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { FunctionComponent as FC } from "preact";
 
 describe("RouteView", () => {
   let router: Router;
@@ -283,6 +284,74 @@ describe("RouteView", () => {
       expect(screen.queryByTestId("users")).not.toBeInTheDocument();
       expect(screen.getByTestId("not-found")).toBeInTheDocument();
     });
+
+    it("should render NotFound at the URL of the page that calls navigateToNotFound()", async () => {
+      await notFoundRouter.start("/users/list");
+
+      render(
+        <RouterProvider router={notFoundRouter}>
+          <RouteView nodeName="">
+            <RouteView.Match segment="users">
+              <div data-testid="users">Users</div>
+            </RouteView.Match>
+            <RouteView.NotFound>
+              <div data-testid="not-found">Not Found</div>
+            </RouteView.NotFound>
+          </RouteView>
+        </RouterProvider>,
+      );
+
+      expect(screen.getByTestId("users")).toBeInTheDocument();
+
+      await act(() => {
+        notFoundRouter.navigateToNotFound();
+      });
+
+      expect(notFoundRouter.getState()?.path).toBe("/users/list");
+      expect(screen.queryByTestId("users")).not.toBeInTheDocument();
+      expect(screen.getByTestId("not-found")).toBeInTheDocument();
+    });
+
+    // The node of such a view is the 404's own, and no segment is under that one.
+    it.each([
+      { at: "the page's own URL", path: undefined },
+      { at: "an unknown URL", path: "/nowhere" },
+    ])(
+      "should render NotFound at $at in a view whose nodeName follows the route",
+      async ({ path }) => {
+        await notFoundRouter.start("/users/list");
+
+        const Section: FC = () => {
+          const { route } = useRoute();
+
+          return (
+            <RouteView nodeName={route.name.replace(/\..*/, "")}>
+              <RouteView.Match segment="list">
+                <div data-testid="list">List</div>
+              </RouteView.Match>
+              <RouteView.NotFound>
+                <div data-testid="not-found">Not Found</div>
+              </RouteView.NotFound>
+            </RouteView>
+          );
+        };
+
+        render(
+          <RouterProvider router={notFoundRouter}>
+            <Section />
+          </RouterProvider>,
+        );
+
+        expect(screen.getByTestId("list")).toBeInTheDocument();
+
+        await act(() => {
+          notFoundRouter.navigateToNotFound(path);
+        });
+
+        expect(screen.queryByTestId("list")).not.toBeInTheDocument();
+        expect(screen.getByTestId("not-found")).toBeInTheDocument();
+      },
+    );
 
     it("should not render NotFound for regular routes without match", async () => {
       await router.start("/about");

@@ -10,6 +10,8 @@
 |--------|---------|
 | `createRouteSource(router)` | Route state observable — emits on every navigation |
 | `createRouteNodeSource(router, node)` | Per-node route observable — **per-router + per-nodeName cached** |
+| `createLiveRouteNodeSource(router, node)` | The same cached source with a `getSnapshot()` that can be read ahead of its turn (#2946), for an adapter that renders inside the announcement: Angular's |
+| `createLiveRouteSource(router)` | The route source read the same way — one per call |
 | `createActiveRouteSource(router, name, params?, search?, opts?)` | Active route boolean — **per-router + canonical-args cached**. Query channel at position 3, `opts` at position 4 (#1548). `search` participates in the cache key and reaches `router.isActiveRoute` — it only changes the verdict when `opts.ignoreQueryParams === false` (the default ignores query). `opts.hash` (#532) makes the source hash-aware: matches iff route AND `state.context.url.hash` equal expected. |
 | `createTransitionSource(router)` | Transition state snapshot — **non-cached** advanced-use factory |
 | `getTransitionSource(router)` | Transition state — **per-router cached**, safe for adapters |
@@ -34,7 +36,7 @@ Framework-agnostic route-window guards shared by every adapter's `useRouteEnter`
 
 | Export | Purpose |
 |--------|---------|
-| `createRouteEnterGate()` | Returns a stateful decision closure `(route, previousRoute, skipSameRoute) => RouteEnterContext \| null`. Owns the canonical enter-guard superset (`!route` → skip-initial → same-route → `lastHandledRoute` dedupe → `!previousRoute`) + the dedupe state. Returns the context to dispatch, or `null` to skip. `skipSameRoute` is **per-call** (not a factory option) so a React ref-held gate honors an options flip without resetting dedupe. |
+| `createRouteEnterGate()` | Returns a stateful decision closure `(route, previousRoute, skipSameRoute) => RouteEnterContext \| null`. Owns the canonical enter-guard superset (`!route` → skip-initial → same-route → dedupe → `!previousRoute`) + the dedupe state: one `route.transition` dispatches at most once, so neither React StrictMode's second effect pass nor a page that stays through `routes.replace()` enters again (#2946). A state that came without a `previousRoute` is answered when it comes again with one. Returns the context to dispatch, or `null` to skip. `skipSameRoute` is **per-call** (not a factory option) so a React ref-held gate honors an options flip without resetting dedupe. |
 | `guardLeaveListener(handler, { skipSameRoute? })` | Pure HOF returning a core `subscribeLeave` listener: same-route skip → reentrant-abort pre-check → **passthrough** (`return handler(ctx)`, so the returned Promise blocks the transition). The `LeaveFn` return type is derived via `Parameters<Router["subscribeLeave"]>[0]` (core doesn't re-export it). |
 
 ### Types
@@ -66,7 +68,8 @@ interface RouterSource<T> {
 | Factory | Cache scope | `destroy()` behaviour |
 |---------|-------------|------------------------|
 | `createRouteSource` | not cached | Real teardown — unsubscribes from router. |
-| `createRouteNodeSource` | `(router, nodeName)` | **No-op** — shared across consumers. |
+| `createRouteNodeSource` / `createLiveRouteNodeSource` | `(router, nodeName)`, one entry for both | **No-op** — shared across consumers. |
+| `createLiveRouteSource` | not cached | **No-op** — the router subscription ends with the last listener. |
 | `createActiveRouteSource` | `(router, name, canonicalJson(params), canonicalJson(search), options)` | **No-op for cached path**; **real teardown for the non-cached paths** (a non-string route name, #1881; or a value `canonicalJson` refuses, which its docblock lists, #2905). |
 | `createTransitionSource` | not cached | Real teardown — unsubscribes from router events. |
 | `getTransitionSource` | `(router,)` | **No-op** — wrapped cached source. |
@@ -146,7 +149,7 @@ On every transition it asks `router.isActiveRoute(name)` once per subscribed nam
 
 ## Lazy vs Eager Subscription
 
-- `createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource` — **lazy**: subscribe to router on first listener, unsubscribe when all removed (onFirstSubscribe/onLastUnsubscribe in `BaseSource`). `createDismissableError` is lazy the same way over the eager `getErrorSource`.
+- `createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource` and the two `createLive*` factories — **lazy**: subscribe to router on first listener, unsubscribe when all removed (onFirstSubscribe/onLastUnsubscribe in `BaseSource`). `createDismissableError` is lazy the same way over the eager `getErrorSource`.
 - `createTransitionSource` / `getTransitionSource` — **eager**: subscribes immediately (must track `TRANSITION_START`).
 - `createErrorSource` / `getErrorSource` — **eager**: subscribes immediately (must track `TRANSITION_ERROR`).
 
@@ -190,9 +193,15 @@ All cached factories use `WeakMap<Router, T>` (or `WeakMap<Router, Map<key, T>>`
 
 ## Gotchas
 
-### Snapshot stabilization
+### A connected source shows what the router committed (#2946)
 
-`createTransitionSource` stabilizes nothing: every `TRANSITION_START` / `TRANSITION_LEAVE_APPROVE` produces a new snapshot carrying the event's own `toState` and `fromState`, and only `TRANSITION_SUCCESS`, the transition's own `TRANSITION_ERROR` and `TRANSITION_CANCEL` collapse back to the shared `IDLE_SNAPSHOT` singleton. A comparison with the snapshot shown would decide nothing: core cancels a transition before it starts the one that supersedes it, so a start finds the snapshot idle, and a leave approval carries the `toState` object its start carried.
+A connected `createRouteSource` takes each announcement as it is: a new snapshot whose `route` and `previousRoute` are the state objects of the `router.subscribe` payload. A commit at the path already shown is one like any other: another `#tab` of the page, the not-found page of the page's own URL, a route `replace()` renamed, a search key the route keeps off its URL, another `context`. `createRouteNodeSource` does the same with the announcements its `router.shouldUpdateNode` filter passes.
+
+One announcement both keep back (`isSameNotFoundPage`): the not-found page over itself, at the same path and `#hash` and with no `reload`. Every `navigateToNotFound()` commits a new state, and a component that stays mounted under the page may call it on each render, so a source that showed the repeat would render it without end. The repeat is the same page: it has no params, no search and no data of a route. The announcement of the very state shown is no repeat: a source that had caught up with the state ahead of its announcement takes `previousRoute` from there. `tests/functional/connected-source-shows-the-commit-2946.test.ts` holds the ways to a commit at the path shown and the borders of the exception.
+
+**The `createLive*` factories answer ahead of their turn.** Router listeners run in the order they subscribed, so a component that an earlier one creates reads a connected source before the source itself has heard. `createRouteSource` and `createRouteNodeSource` answer that read with what they told last. `createLiveRouteNodeSource` and `createLiveRouteSource` answer it with what they are about to tell, the object their listeners then get, and the listeners are told in their turn all the same (`tests/functional/node-source-read-ahead-2946.test.ts`). They are for an adapter that renders inside the announcement, as Angular's does. In one that renders after it, a reader ahead of the others shows the next route beside components that still show the last one. They ask no more of a router than the plain factories do: a router double of `getState` and `subscribe`, which the test of a component may hand to the adapter, has no `areStatesEqual`, and its live source is the plain one.
+
+`createTransitionSource` compares nothing: every `TRANSITION_START` / `TRANSITION_LEAVE_APPROVE` produces a new snapshot carrying the event's own `toState` and `fromState`, and only `TRANSITION_SUCCESS`, the transition's own `TRANSITION_ERROR` and `TRANSITION_CANCEL` collapse back to the shared `IDLE_SNAPSHOT` singleton. A comparison with the snapshot shown would decide nothing: core cancels a transition before it starts the one that supersedes it, so a start finds the snapshot idle, and a leave approval carries the `toState` object its start carried.
 
 ### Transition state lifecycle
 
@@ -213,9 +222,7 @@ b.getSnapshot(); // still works, router subscription alive
 
 Use `createTransitionSource` / `createErrorSource` (non-cached) if you need working `destroy()` for an isolated instance.
 
-### Hash-aware stabilization & active state (#532)
-
-`stabilizeState` compares `state.context.url.hash` in addition to `path`. Without this, `useRoute()` consumers (and any source built atop `createRouteSource` / `createRouteNodeSource`) saw the same reference on a same-path-different-hash transition — tab-style UIs (`/settings#profile` → `/settings#billing`) would not re-render.
+### Hash-aware active state (#532)
 
 `createActiveRouteSource` accepts `opts.hash`; the canonical cache key includes it, so tab-link sources are isolated per-hash variant. Its router listener asks core on every transition, so a same-path hash flip is evaluated like any other transition.
 
@@ -241,7 +248,7 @@ Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url 
 src/
 ├── BaseSource.ts                — base class (subscribe, getSnapshot, destroy)
 ├── createRouteSource.ts         — lazy route state observable
-├── createRouteNodeSource.ts     — per-router + per-nodeName cached node source
+├── createRouteNodeSource.ts     — per-router + per-nodeName cached node source, and the two createLive* factories
 ├── createActiveRouteSource.ts   — per-router + canonical-args cached active-route boolean
 ├── createActiveSource.ts        — adapter Link fast/slow builder over the selector and createActiveRouteSource
 ├── createTransitionSource.ts    — eager transition snapshot + cached getTransitionSource
@@ -252,8 +259,7 @@ src/
 ├── guardLeaveListener.ts        — route-exit guard HOF (subscribeLeave listener wrapper, #1435)
 ├── canonicalJson.ts             — cache keys: the bag's keys sorted, each value spelled as core compares it
 ├── normalizeActiveOptions.ts    — DEFAULT_ACTIVE_OPTIONS + normalizer
-├── computeSnapshot.ts           — shared node-snapshot builder, `nodeRoute`, and `catchUpSnapshot` (the route/node catch-up)
-├── stabilizeState.ts            — reference equality for State objects (compares `path` + `state.context.url.hash` + `state.transition.reload` — #605)
+├── routeSnapshot.ts             — `nodeRoute` (what a node source shows), `isSameNotFoundPage` (the one announcement kept back) and `catchUpSnapshot` (the route/node catch-up)
 ├── types.ts                     — RouterSource<T>, snapshot types
 └── index.ts                     — public exports
 ```

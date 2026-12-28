@@ -554,47 +554,6 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
       expect(source.getSnapshot()).toBe(held);
       expect(source.getSnapshot().previousRoute?.name).toBe("catalog.slug");
     });
-
-    // A same-path navigation without reload leaves the route source and the
-    // root node source on their snapshot. The announcement is still taken, so
-    // the read after a disconnect keeps the snapshot and its previousRoute.
-    it("createRouteSource and createRouteNodeSource(''): an announcement that left the snapshot unchanged counts as taken", async () => {
-      const instance = await started("/contacts");
-      const sources = [
-        createRouteNodeSource(instance, ""),
-        createRouteSource(instance),
-      ];
-      const calls = [0, 0];
-      const unsubscribes = sources.map((source, index) =>
-        source.subscribe(() => {
-          calls[index]++;
-        }),
-      );
-
-      await instance.navigate("cars");
-      await instance.navigate("cars", {}, undefined, { force: true });
-
-      const held = sources.map((source) => source.getSnapshot());
-      const before = [...calls];
-
-      await instance.navigate("cars", {}, undefined, { force: true });
-
-      for (const unsubscribe of unsubscribes) {
-        unsubscribe();
-      }
-
-      const state = instance.getState();
-
-      expect(calls).toStrictEqual(before);
-      expect(held.map((snapshot) => snapshot.route === state)).toStrictEqual([
-        false,
-        false,
-      ]);
-
-      for (const [index, source] of sources.entries()) {
-        expect(source.getSnapshot()).toBe(held[index]);
-      }
-    });
   });
 
   // A connected source shows what its router listener took, and some changes

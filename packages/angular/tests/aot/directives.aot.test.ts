@@ -9,7 +9,7 @@
 // Here the bindings compile for real: active flips fire the source
 // subscription (also covering `subscribeSourceToSignal`'s emission callback),
 // href lands on the anchor, and the class add/remove transitions execute.
-import { Component, signal } from "@angular/core";
+import { Component, Directive, effect, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter, type Params } from "@real-router/core";
 import {
@@ -24,6 +24,7 @@ import {
 
 import { RealLink } from "../../src/directives/RealLink";
 import { RealLinkActive } from "../../src/directives/RealLinkActive";
+import { injectRouter } from "../../src/functions/injectRouter";
 import { provideRealRouter } from "../../src/providers";
 
 const routes = [
@@ -34,6 +35,35 @@ const routes = [
     children: [{ name: "profile", path: "/:id" }],
   },
 ];
+
+const signedIn = signal(true);
+
+// Sends a visitor who signs out to another page. The directive hears the
+// navigation in the stack of the effect.
+@Directive()
+abstract class SignedOut {
+  constructor() {
+    const router = injectRouter();
+
+    effect(() => {
+      if (!signedIn()) {
+        void router.navigate("users");
+      }
+    });
+  }
+}
+
+@Component({
+  imports: [RealLink],
+  template: `<a realLink [routeName]="'home'">home</a>`,
+})
+class SignedOutWithLink extends SignedOut {}
+
+@Component({
+  imports: [RealLinkActive],
+  template: `<li realLinkActive="on" [routeName]="'home'">home</li>`,
+})
+class SignedOutWithActive extends SignedOut {}
 
 describe("RealLink / RealLinkActive (AOT)", () => {
   let router: ReturnType<typeof createRouter>;
@@ -324,6 +354,29 @@ describe("RealLink / RealLinkActive (AOT)", () => {
 
     expect(div.classList.contains("hl")).toBe(false);
   });
+
+  it.each([
+    { directive: "realLink", Host: SignedOutWithLink },
+    { directive: "realLinkActive", Host: SignedOutWithActive },
+  ])(
+    "$directive: an effect that navigates runs again for its own signals only",
+    async ({ Host }) => {
+      signedIn.set(true);
+
+      const fixture = mount(Host);
+
+      signedIn.set(false);
+      await fixture.whenStable();
+
+      expect(router.getState()?.name).toBe("users");
+
+      // The visitor goes on without signing in.
+      await router.navigate("home");
+      await fixture.whenStable();
+
+      expect(router.getState()?.name).toBe("home");
+    },
+  );
 
   it("realLinkActive same-snap re-subscription takes the early return", async () => {
     @Component({

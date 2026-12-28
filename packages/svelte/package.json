@@ -79,6 +79,6 @@
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.193.0",
-    "svelte": ">=5.29.0"
+    "svelte": ">=5.57.1"
   }
 }

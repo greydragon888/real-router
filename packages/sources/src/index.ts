@@ -10,7 +10,11 @@ export type {
 
 export { createRouteSource } from "./createRouteSource";
 
-export { createRouteNodeSource } from "./createRouteNodeSource";
+export {
+  createLiveRouteNodeSource,
+  createLiveRouteSource,
+  createRouteNodeSource,
+} from "./createRouteNodeSource";
 
 export { createActiveRouteSource } from "./createActiveRouteSource";
 

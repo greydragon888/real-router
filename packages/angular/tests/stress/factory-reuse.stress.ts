@@ -60,8 +60,8 @@ describe("factory reuse (Angular)", () => {
       mountInEnvironment(Consumer, [provideRealRouter(router)]),
     );
 
-    // Each provider's ROUTE source and each consumer's own route source.
-    expect(live()).toBe(200);
+    // Each provider's, its ROUTE's and each consumer's own route source.
+    expect(live()).toBe(300);
 
     for (const consumer of consumers) {
       consumer.destroy();

@@ -259,12 +259,13 @@ describe("RouteView component", () => {
     fixture.detectChanges();
 
     // JIT leaves `routeNode` at its "" default: the view subscribes the root
-    // node's source, which holds one router subscription.
-    expect(live()).toBe(1);
+    // node's source, which holds one router subscription. The other one is the
+    // provider's.
+    expect(live()).toBe(2);
 
     fixture.destroy();
 
-    expect(live()).toBe(0);
+    expect(live()).toBe(1);
   });
 
   it("activeTemplate computed returns null when matches empty and route active", () => {
@@ -910,7 +911,7 @@ describe("NavigationAnnouncer — announcer options", () => {
 });
 
 // Closes [#630] — RouteView source-creation also captured at ngOnInit;
-// same architectural fix applied to recreate `createRouteNodeSource` when
+// same architectural fix applied to take the source of another node when the
 // `nodeName()` input changes. JIT-mode tests pin structural change only;
 // full reactive-input verification requires AOT.
 describe("RouteView — #630 architectural fix (constructor + effect)", () => {

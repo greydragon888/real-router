@@ -1,3 +1,4 @@
+import { errorCodes } from "@real-router/core";
 import { render, act } from "@testing-library/react";
 import { memo, use } from "react";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
@@ -229,7 +230,7 @@ describe(
         expect(capturedRouter).toBe(router);
       });
 
-      it("RouteContext value reference is stable when route.path is unchanged (H1)", async () => {
+      it("RouteContext value reference is stable when the router refuses the page shown (H1)", async () => {
         await router.start("/users/list");
 
         let captured: object | null = null;
@@ -248,10 +249,13 @@ describe(
 
         const first = captured;
 
-        // Idempotent navigation: same path, same params — stabilizeState
-        // returns same route reference, so RouteContext value should be reused.
+        expect(first).not.toBeNull();
+
+        // Nothing is announced, so the RouteContext value should be reused.
         await act(async () => {
-          await router.navigate("users.list").catch(() => {});
+          await expect(router.navigate("users.list")).rejects.toMatchObject({
+            code: errorCodes.SAME_STATES,
+          });
         });
 
         expect(captured).toBe(first);

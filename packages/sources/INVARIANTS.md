@@ -11,7 +11,7 @@
 | 3   | previousRoute after A to B equals A                          | After navigating A then B, `getSnapshot().previousRoute.name` equals A's route name.                                                                                                |
 | 4   | Snapshot after A to B to C has route C and previousRoute B   | After three sequential navigations, the snapshot correctly reflects the last two routes in the chain.                                                                               |
 | 5   | getSnapshot returns same object reference without navigation | Calling `getSnapshot()` multiple times without any intervening navigation returns the exact same object reference (referential equality).                                           |
-| 6   | Listener called at most once per navigation                  | A subscribed listener is invoked at most once for each successful navigation. When `stabilizeState` determines the snapshot hasn't changed (same path), the listener is not called. |
+| 6   | A connected source shows what the router announced           | From before `start()`, through `navigate`, `force`, `reload`, `navigateToDefault()`, `navigateToNotFound()` with and without a path, `navigateToState` and `readPath().navigate()`, `replace()`, `stop()` and `start()`, the route source and the root node hold the `route` and `previousRoute` objects the router announced and notify once per announcement, the path already shown included (#2946). The one announcement they keep back is the not-found page over itself: the same path, the same `#hash` and no `reload`. The page shown is always the router's, by name, params, search and path. A control cell per door shows that it announces. |
 | 7   | Destructured methods work without `this` context             | `subscribe`, `getSnapshot`, and `destroy` extracted via destructuring all function correctly without being bound to the source instance.                                            |
 
 ## createRouteSource — Lazy-Connection
@@ -57,6 +57,7 @@
 | 8   | previousRoute reflects prior route after within-subtree navigation         | After navigating A then B within the node's subtree, `getSnapshot().previousRoute.name` equals A's route name.                                      |
 | 9   | previousRoute chain: after A→B→C in subtree, previousRoute is B            | After three sequential navigations within the subtree, `previousRoute` reflects the second navigation, not the first.                               |
 | 10  | previousRoute is global, includes routes outside node subtree              | After leaving the subtree and returning, `previousRoute` holds the route from outside the subtree that was navigated away from.                     |
+| 11  | A live read ahead of the source's turn is the snapshot it then tells       | On every announcement, a router listener subscribed before a connected `createLiveRouteNodeSource` reads the snapshot object the source's listeners are told after it, or the one the source keeps (#2946; the property sits with the doors to a new state, in `routeSource.properties.ts`). |
 
 ## createRouteNodeSource — Lazy-Connection and Reconnection
 
@@ -173,40 +174,6 @@
 | 4   | post-destroy navigation does not update snapshot or throw errors  | Navigating after `destroy()` does not change the snapshot and does not throw. The snapshot remains at its destroy-time value. |
 | 5   | post-destroy subscribe returns no-op unsubscribe                  | After `destroy()`, `subscribe()` returns a no-op. The listener is never called and the returned unsubscribe does not throw.   |
 
-## stabilizeState — State Stabilization
-
-| #   | Invariant                                                  | Description                                                                                         |
-| --- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 1   | `stabilizeState(a, a) === a`                               | Same reference is returned immediately.                                                             |
-| 2   | `prev.path === next.path → result === prev`                | When paths match (same canonical URL), the previous State reference is preserved.                   |
-| 3   | `prev.path !== next.path → result === next`                | When paths differ, the new State is returned.                                                       |
-| 4   | `stabilizeState(undefined, undefined) === undefined`       | Both nullish values return prev.                                                                    |
-| 5   | `stabilizeState(undefined, state) === state`               | Transition from nullish to State returns next.                                                      |
-| 6   | `stabilizeState(state, undefined) === undefined`           | Transition from State to nullish returns next.                                                      |
-| 7   | Hash-aware: same path, different hash → returns `next`     | Synthetic path-equal states with differing `state.context.url.hash` surface as a fresh render (#532). |
-| 8   | Hash-aware: same path, same hash → returns `prev` (dedup)  | Two path-and-hash-equal states stabilize to the prev reference.                                     |
-| 9   | Hash-aware: presence flip (undefined ↔ string) → returns `next` | Adding or removing a hash claim is a render-relevant change in either direction.                  |
-| 10  | Reload-aware (synthetic): `next.transition.reload=true` → returns `next` | Verified directly on path-equal synthetic states, not just observed via router output (#605). |
-| 11  | Reload-aware (synthetic): `next.transition.reload=false` → returns `prev` | Non-reload navs to the same path dedup normally.                                            |
-| 12  | Reload-aware is one-way                                    | `prev.transition.reload=true` alone does not bypass dedup — only `next.reload=true` triggers it.    |
-
----
-
-## computeSnapshot — Node Snapshot Builder
-
-| #   | Invariant                                                       | Description                                                                                                                          |
-| --- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Reference stability without `next`                              | `computeSnapshot(snap, router, node)` then re-fed (`computeSnapshot(first, router, node)`) returns the same reference (idempotent).   |
-| 2   | Idempotency under same `next`                                   | `f(snap, router, node, next) === f(f(...), ...)` when `next` is fixed.                                                                |
-| 3   | Root dominance                                                  | `nodeName === ""` → `result.route === router.getState()`.                                                                             |
-| 4   | Subtree containment                                             | When the navigated route exactly matches the node, `result.route` is defined and equals the navigated route.                          |
-| 5   | False-positive subtree match                                    | `node="users"` + current `"users.list"` is active (parent contains child).                                                            |
-| 6   | Unrelated route                                                 | `result.route` is `undefined`, `previousRoute` carries the input value, and the result equals `currentSnapshot` by reference.         |
-| 7   | leaf-active ⇒ ancestor-active (containment monotonicity)         | If `computeSnapshot(.., node="users.list").route` is defined, then `computeSnapshot(.., node="users").route` is also defined and equals it. |
-| 8   | Root is at-least-as-active as any specific nodeName              | When a specific node is inactive, the root snapshot still reflects `router.getState()`; when active, both snapshots share the same route reference. |
-
----
-
 ## createErrorSource — Error Tracking
 
 | #   | Invariant                                                | Description                                                                                                                                              |
@@ -293,18 +260,6 @@
 
 ---
 
-## stabilizeState — Transitivity, Defensive Read, Hash × Reload
-
-| #   | Invariant                                                                       | Description                                                                                                                              |
-| --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Transitivity for path-equal triples                                             | For three path-equal, non-reload states `a, b, c`: `stab(stab(a, b), c) === stab(a, stab(b, c)) === a`. Chained stabilizations in `createRouteSource` therefore collapse a sequence of N idempotent navigations to a single snapshot reference. |
-| 2   | Hash flip beats `reload=false` (branch order)                                   | When `prev.path === next.path` but the hashes differ, the stabilizer returns `next` regardless of `next.transition.reload === false`. The hash check happens before the reload check in `src/stabilizeState.ts`. |
-| 3   | `reload=true` beats hash-equal                                                  | When the hashes match but `next.transition.reload === true`, the stabilizer returns `next` — the reload bypass overrides the dedup. |
-| 4   | hash `undefined` ↔ `""` is observable (cross-plugin semantics)                  | Different plugins write hash differently: hash-plugin omits `state.context.url` entirely (read as `undefined`); browser-plugin writes `{ hash: "" }`. The stabilizer treats these as distinct, returning `next` on the mismatch — documented as expected cross-plugin behaviour. |
-| 5   | Defensive read on malformed state                                               | A state lacking the mandatory `transition` field does not crash `readReloadFlag`. The defensive cast returns `false` (not-a-reload), so dedup proceeds normally. |
-
----
-
 ## BaseSource — Notification Pipeline (direct instrumentation)
 
 | #   | Invariant                                                                       | Description                                                                                                                              |
@@ -319,9 +274,9 @@
 
 | #   | Invariant                                                                       | Description                                                                                                                              |
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Same reference dispatches at most once                                           | For a valid route/previousRoute, N consecutive gate calls with the SAME `route` reference dispatch exactly once — the `lastHandledRoute` dedupe arm (guards React StrictMode's dev double-invoke). Generative (`routeEnterGate.properties.ts`). |
+| 1   | One transition dispatches at most once                                           | For a valid route/previousRoute, N consecutive gate calls dispatch exactly once while `route.transition` is the same object, over one state (React StrictMode's second effect pass) or over new states that keep it (a page that stays through `routes.replace()`, #2946) — the `lastHandledRoute` dedupe arm. A state skipped for want of a `previousRoute` counts as handled, until it comes again with one. Generative (`routeEnterGate.properties.ts`); the last sentence is held by `createRouteEnterGate.test.ts`. |
 | 2   | A dispatch implies the guards passed                                            | A non-null result implies `route.transition.from` is truthy (skip-initial cleared) AND `previousRoute` is present (the non-nullable-contract guard, #1218); under `skipSameRoute`, additionally `transition.from !== route.name`. |
-| 3   | Per-instance dedupe state                                                       | Each `createRouteEnterGate()` owns an independent `lastHandledRoute`; sibling gates never share dedupe state. |
+| 3   | Per-instance dedupe state                                                       | Each `createRouteEnterGate()` owns its dedupe state; sibling gates never share it. |
 
 ---
 
@@ -337,7 +292,7 @@
 
 ## Lazy sources — a read with no listener (#2909)
 
-One row per lazy source of the package root — `createRouteNodeSource`, `createRouteSource`, `createActiveRouteSource`, `createActiveSource`, `createDismissableError` — driven through navigations made while it has no listener (`presubscribeRead.properties.ts`).
+One row per lazy source of the package root — `createRouteNodeSource`, `createLiveRouteNodeSource`, `createRouteSource`, `createLiveRouteSource`, `createActiveRouteSource`, `createActiveSource`, `createDismissableError` — driven through navigations made while it has no listener (`presubscribeRead.properties.ts`).
 
 | #   | Invariant                                                                       | Description                                                                                                                              |
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -353,17 +308,15 @@ One row per lazy source of the package root — `createRouteNodeSource`, `create
 
 | File                                                       | Invariants | Category                                                                                                     |
 | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `tests/property/routeSource.properties.ts`                 | 22         | `createRouteSource` snapshot tracking, lazy-connection, subscribe-order (BaseSource pre-onFirstSubscribe), reconnect reconcile (#765), destroy |
-| `tests/property/routeEnterGate.properties.ts`              | 2          | `createRouteEnterGate` same-reference at-most-once dispatch (StrictMode idempotence), dispatch-implies-guards-passed (#1218) |
-| `tests/property/routeNodeSource.properties.ts`             | 23         | `createRouteNodeSource` node scoping, lazy-connection + reconnection, cache identity (per-router × nodeName), destroy |
+| `tests/property/routeSource.properties.ts`                 | 34         | `createRouteSource` snapshot tracking, a connected source against every door to a new state (#2946), lazy-connection, subscribe-order (BaseSource pre-onFirstSubscribe), reconnect reconcile (#765), destroy |
+| `tests/property/routeEnterGate.properties.ts`              | 2          | `createRouteEnterGate` at-most-once dispatch per transition (StrictMode, `replace()`), dispatch-implies-guards-passed (#1218) |
+| `tests/property/routeNodeSource.properties.ts`             | 22         | `createRouteNodeSource` node scoping, lazy-connection + reconnection, cache identity (per-router × nodeName), destroy |
 | `tests/property/activeRouteSource.properties.ts`           | 20         | `createActiveRouteSource` boolean tracking (hash-aware via `arbActiveOptions`), router listener (named and forwarding tree), cache identity (canonicalJson + hash isolation), lazy-connection + reconnection (#766), destroy |
 | `tests/property/transitionSource.properties.ts`            | 21         | `createTransitionSource` state machine, isLeaveApproved monotonicity, concurrent navigation (async-guard cancellation), destroy, a refusal that starts no transition (#2779) |
-| `tests/property/errorSource.properties.ts`                 | 9          | `createErrorSource` error tracking, version monotonicity (incl. long-run + SUCCESS-doesn't-advance), CANCEL no-op, destroy |
-| `tests/property/stabilizeState.properties.ts`              | 20         | `stabilizeState` reflexivity, path/hash/reload-aware path-equivalence, idempotency, nullish-handling, transitivity, hash×reload interaction, defensive read |
-| `tests/property/computeSnapshot.properties.ts`             | 15         | `computeSnapshot` reference stability, idempotency, root dominance, subtree containment, unrelated-route, containment monotonicity, `.`-boundary prefix-match |
+| `tests/property/errorSource.properties.ts`                 | 11         | `createErrorSource` error tracking, version monotonicity (incl. long-run + SUCCESS-doesn't-advance), CANCEL no-op, destroy |
 | `tests/property/canonicalJson.properties.ts`               | 23         | `canonicalJson` root key-order invariance, a value's own key order, determinism, idempotency, no spurious collisions, a shared key means core equality, deep-recursion, throw-contract (any object other than plain/array/Date, BigInt, NaN/Infinity), DAG vs cycle, `__proto__` preservation, locale-independence (1000 runs/test) |
 | `tests/property/normalizeActiveOptions.properties.ts`      | 7          | `normalizeActiveOptions` idempotency, default-fill, defaults immutability, explicit pass-through, input non-mutation, output totality (1000 runs/test) |
 | `tests/property/createDismissableError.properties.ts`      | 7          | `createDismissableError` version monotonicity, reset semantics, idempotency, listener fidelity, cache identity, `resetError` no-op-guard, catch-up on first subscribe (#765.2) |
 | `tests/property/createActiveNameSelector.properties.ts`    | 17         | `createActiveNameSelector` cache identity, answers `router.isActiveRoute` (named and forwarding tree), per-name listener isolation, reconnection, destroy, `.`-boundary prefix-match, subscription sharing (one router.subscribe for N names), last-unsubscribe disconnect, pre-subscribe fallback path, listener-exception isolation (#767 §4.3), stale-generation no-orphan (#1206) |
 | `tests/property/baseSource.properties.ts`                  | 3          | `BaseSource` subscribe-order (listener added BEFORE `onFirstSubscribe`), `onFirstSubscribe` once-per-cycle, listener exception isolation in `updateSnapshot` (1000 runs/test) |
-| `tests/property/presubscribeRead.properties.ts`            | 13         | Lazy sources read with no listener (#2909): export census, executable reasons for the rest, a stale floor per row, and per row (5 rows) the read-shows-the-router and nothing-missed properties |
+| `tests/property/presubscribeRead.properties.ts`            | 17         | Lazy sources read with no listener (#2909): export census, executable reasons for the rest, a stale floor per row, and per row (7 rows) the read-shows-the-router and nothing-missed properties |

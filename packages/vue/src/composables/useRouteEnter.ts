@@ -48,8 +48,9 @@ type Landing = readonly [route: State, previousRoute: State | undefined];
  *     sleep, or makes a `<Suspense>` load the next page in its place.
  *   - **Skipped** by the shared gate of `@real-router/sources`: the first
  *     state `router.start()` commits, a navigation to the same route name
- *     (unless `skipSameRoute: false`), the same state twice, and a
- *     `previousRoute` the provider never saw.
+ *     (unless `skipSameRoute: false`), a second state of one transition — a
+ *     page that stays through `routes.replace()` — and a `previousRoute` the
+ *     provider never saw.
  *   - **Under `<KeepAlive>`** a sleeping component does not fire, and one
  *     that has been awake does not fire for the navigation that wakes it:
  *     waking is not a mount (use Vue's `onActivated` to run on show). A
@@ -141,7 +142,17 @@ export function useRouteEnter(
   };
 
   onMounted((): unknown => enter(latest));
-  onActivated((): unknown => (seen ? undefined : enter(latest)));
+  onActivated((): unknown => {
+    if (!seen) {
+      return enter(latest);
+    }
+
+    // Waking is not an entry, but the gate has to hear of the navigation that
+    // woke the page: a later state of that transition is none either (#2946).
+    gate(...latest, skipSameRoute);
+
+    return undefined;
+  });
 
   watch(route, (current) => {
     latest = [current, previousRoute.value];

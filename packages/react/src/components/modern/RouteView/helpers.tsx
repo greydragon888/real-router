@@ -36,7 +36,11 @@ function isSegmentMatch(
     return routeName === fullSegmentName;
   }
 
-  return startsWithSegment(routeName, fullSegmentName);
+  // No segment is under the 404. A `nodeName` that follows the route is the
+  // 404's own name there, and `startsWithSegment` throws for it.
+  return (
+    routeName !== UNKNOWN_ROUTE && startsWithSegment(routeName, fullSegmentName)
+  );
 }
 
 export function collectElements(

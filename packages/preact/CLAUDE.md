@@ -489,6 +489,10 @@ characters" — parametrised over 4 inputs, asserts `toThrow(/Segment contains
 invalid characters/)` and `console.error` was NOT called (synchronous render
 throw, not Preact's async error-logging path).
 
+The name of the 404, `@@router/UNKNOWN_ROUTE`, holds such characters too, and a
+view whose `nodeName` follows the route gets it there. On that route no `<Match>`
+is active and no segment is checked: such a view shows its `<NotFound>`.
+
 ### `shallowEqual` Treats Explicit `undefined` as a Present Key
 
 The comparator from `shared/dom-utils/link-utils.ts` uses `Object.keys`

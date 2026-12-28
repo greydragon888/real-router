@@ -69,8 +69,8 @@
     "typescript": "6.0.3"
   },
   "peerDependencies": {
-    "@angular/common": ">=22.0.0",
-    "@angular/core": ">=22.0.0",
+    "@angular/common": ">=22.1.3",
+    "@angular/core": ">=22.1.3",
     "@angular/ssr": ">=22.2.6",
     "@real-router/core": "workspace:>=0.193.0"
   },

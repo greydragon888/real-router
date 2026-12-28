@@ -177,6 +177,7 @@ Three fallback slots compose with `<RouteView.Match>` inside a `<RouteView nodeN
 2. `<Self>` and `<NotFound>` are both first-wins — only the first `<RouteView.Self>` (resp. first `<RouteView.NotFound>`) contributes; subsequent duplicates are ignored. `recordFallback` guards each with its own `selfFound` / `notFoundFound` flag (#1220).
 3. An activating `<Match>` suppresses both `<Self>` and `<NotFound>` from the render output.
 4. When no `<Match>` activates: `<Self>` wins over `<NotFound>` if both would fire (occurs only when `nodeName === UNKNOWN_ROUTE`, narrow edge case).
+5. On a 404 no `<Match>` activates, whatever the `nodeName`: a view that follows the section the router is in, `nodeName={route.name.split(".")[0]}`, shows its `<NotFound>`.
 
 ```tsx
 <RouteView nodeName="users">

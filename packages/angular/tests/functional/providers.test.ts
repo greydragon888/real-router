@@ -1,19 +1,36 @@
-import { Injector, runInInjectionContext } from "@angular/core";
+import { Component, Injector, runInInjectionContext } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter, getNavigator } from "@real-router/core";
-import { describe, beforeEach, afterEach, it, expect } from "vitest";
+import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import {
+  injectRoute,
   NAVIGATOR,
   provideRealRouter,
   ROUTE,
   ROUTER,
+  RouteView,
 } from "@real-router/angular";
+
+import type { Router, State, SubscribeFn } from "@real-router/core";
 
 const routes = [
   { name: "home", path: "/" },
   { name: "users", path: "/users" },
 ];
+
+const HOME = {
+  name: "home",
+  params: {},
+  search: {},
+  path: "/",
+} as unknown as State;
+const USERS: State = { ...HOME, name: "users", path: "/users" };
+
+@Component({ template: "{{ routeState().route.name }}" })
+class RouteName {
+  readonly routeState = injectRoute().routeState;
+}
 
 describe("provideRealRouter", () => {
   let router: ReturnType<typeof createRouter>;
@@ -61,6 +78,17 @@ describe("provideRealRouter", () => {
     });
   });
 
+  it("ROUTE shows the route the router is on when it is first asked for", async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRealRouter(router)],
+    });
+    TestBed.createComponent(RouteView);
+
+    await router.navigate("users");
+
+    expect(TestBed.inject(ROUTE).routeState().route?.name).toBe("users");
+  });
+
   it("updates route state on navigation", async () => {
     TestBed.configureTestingModule({
       providers: [provideRealRouter(router)],
@@ -81,6 +109,74 @@ describe("provideRealRouter", () => {
       expect(route.routeState().route?.name).toBe("users");
     });
   });
+
+  // A component that only navigates is tested on a router of one method.
+  it("asks nothing of the router until the application reads the route", () => {
+    const navigate = vi.fn();
+
+    TestBed.configureTestingModule({
+      providers: [provideRealRouter({ navigate } as unknown as Router)],
+    });
+
+    void TestBed.inject(ROUTER).navigate("users");
+
+    expect(navigate).toHaveBeenCalledWith("users");
+  });
+
+  it("lets a test end whose double gives no way to unsubscribe", async () => {
+    const double = { getState: () => HOME, subscribe: vi.fn() };
+
+    TestBed.configureTestingModule({
+      providers: [provideRealRouter(double as unknown as Router)],
+    });
+
+    const fixture = TestBed.createComponent(RouteName);
+
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toBe("home");
+    expect(() => {
+      TestBed.resetTestingModule();
+    }).not.toThrow();
+  });
+
+  // One that shows the route, on a router of the two methods it takes.
+  it.each([
+    { answers: "one state", getState: () => HOME },
+    { answers: "a state for each call", getState: () => ({ ...HOME }) },
+  ])(
+    "shows the route of a double whose getState gives $answers",
+    async ({ getState }) => {
+      const listeners = new Set<SubscribeFn>();
+      const subscribe = (listener: SubscribeFn): (() => void) => {
+        listeners.add(listener);
+
+        return () => {
+          listeners.delete(listener);
+        };
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRealRouter({ getState, subscribe } as unknown as Router),
+        ],
+      });
+
+      const fixture = TestBed.createComponent(RouteName);
+
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toBe("home");
+
+      for (const listener of listeners) {
+        listener({ route: USERS, previousRoute: HOME });
+      }
+
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toBe("users");
+    },
+  );
 
   // Closes review-2026-05-10 §5.7 ⛔ edge-cases.
 

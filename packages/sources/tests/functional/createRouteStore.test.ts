@@ -90,15 +90,12 @@ describe("createRouteSources", () => {
     cleanup();
   });
 
-  it("stabilizeState skips update when navigation is idempotent (no reload, no path change)", async () => {
+  it("a navigation the router refuses as the page shown notifies nobody", async () => {
     const source = createRouteSource(router);
     const listener = vi.fn();
 
     source.subscribe(listener);
 
-    // Plain (non-reload) navigation to the same route is filtered by the
-    // router itself with SAME_STATES before reaching the source — caught
-    // here to keep the listener contract focused.
     await expect(router.navigate("home")).rejects.toThrow(
       errorCodes.SAME_STATES,
     );
@@ -106,15 +103,14 @@ describe("createRouteSources", () => {
     expect(listener).toHaveBeenCalledTimes(0);
   });
 
-  it("stabilizeState fires update on reload (#605, transition.reload bypasses dedupe)", async () => {
+  it("notifies on every reload of the page shown (#605)", async () => {
     const source = createRouteSource(router);
     const listener = vi.fn();
 
     source.subscribe(listener);
 
-    // Reload is the user's explicit non-idempotent signal — every reload
-    // emits a fresh snapshot so observers see refreshed `state.context`
-    // (e.g. data refreshed by `invalidate(router, "data")` + reload).
+    // The reloaded state carries a new `context`, where a loader plugin puts
+    // the data `invalidate()` made it fetch again.
     await router.navigate("home", {}, undefined, { reload: true });
 
     expect(listener).toHaveBeenCalledTimes(1);
@@ -124,47 +120,37 @@ describe("createRouteSources", () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
-  it("stabilizeState skips update when both route and previousRoute stabilize to prev (no reload, same paths)", async () => {
+  // Neither path changes on the second one, the route's or the previous
+  // route's: it announces two other State objects.
+  it("notifies on a forced navigation that repeats the one before it (#2946)", async () => {
     const source = createRouteSource(router);
     const listener = vi.fn();
 
     source.subscribe(listener);
 
-    // Settle into a steady state where route AND previousRoute share path
-    // "/users": the first force-nav flips previousRoute from "/" to "/users"
-    // (path change → update fires), after which both fields sit on "/users".
     await router.navigate("users");
     await router.navigate("users", {}, undefined, { force: true });
 
-    const callsAfterSetup = listener.mock.calls.length;
+    const shown = router.getState();
 
-    // A fully idempotent force-nav now: route "/users" and previousRoute
-    // "/users" both stabilize to prev (matched paths, no reload) → no update.
+    listener.mockClear();
     await router.navigate("users", {}, undefined, { force: true });
 
-    expect(listener).toHaveBeenCalledTimes(callsAfterSetup);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(source.getSnapshot().route).toBe(router.getState());
+    expect(source.getSnapshot().previousRoute).toBe(shown);
   });
 
-  it("stabilizeState fires update on a same-path navigation that changes the hash (#532)", async () => {
+  it("notifies on a same-path navigation that changes the hash (#532)", async () => {
     publishUrlHash(router);
 
     const source = createRouteSource(router);
     const listener = vi.fn();
 
     source.subscribe(listener);
-
-    // Settle where route AND previousRoute sit on "/users#a", as in the cell
-    // above, so only the route's hash can change the snapshot.
     await router.navigate("users", {}, undefined, withHash("a"));
-    await router.navigate(
-      "users",
-      {},
-      undefined,
-      withHash("a", { force: true }),
-    );
 
-    const callsAfterSetup = listener.mock.calls.length;
-
+    listener.mockClear();
     await router.navigate(
       "users",
       {},
@@ -172,7 +158,7 @@ describe("createRouteSources", () => {
       withHash("b", { force: true }),
     );
 
-    expect(listener).toHaveBeenCalledTimes(callsAfterSetup + 1);
+    expect(listener).toHaveBeenCalledTimes(1);
     expect(hashOf(source.getSnapshot().route)).toBe("b");
   });
 

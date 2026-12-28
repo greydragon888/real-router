@@ -672,13 +672,14 @@ function replaceRoutes<
           // route via a real navigation, and `replace()` is not a navigation they
           // performed, so re-checking guards here would evict them on a stateful
           // or async guard (parity with `update()`, which never revalidates the
-          // active state). Preserve the prior transition meta and emit so
-          // subscribers see the revalidated state (#1201). Carry the prior
-          // `context` (#1236): the route name and path are unchanged, so the
-          // plugin data written into `state.context.<namespace>` (SSR data, rsc,
-          // navigation, …) is still valid — the matchPath-rebuilt state would
-          // otherwise wipe it, and revalidation re-runs neither the loader nor the
-          // start interceptor to bring it back.
+          // active state). Keep the prior `transition`, the object itself
+          // (#2946): the page was entered once. Emit so subscribers see the
+          // revalidated state (#1201). Carry the prior `context` (#1236): the
+          // route name and path are unchanged, so the plugin data written into
+          // `state.context.<namespace>` (SSR data, rsc, navigation, …) is still
+          // valid — the matchPath-rebuilt state would otherwise wipe it, and
+          // revalidation re-runs neither the loader nor the start interceptor to
+          // bring it back.
           // ⚑ This object is never published: the commit door copies what it is
           // handed and commits its own (#1792), so nothing here freezes — and
           // nothing outside `commitRevalidated` ever holds it. The `context` line

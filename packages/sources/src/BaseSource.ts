@@ -88,7 +88,8 @@ export class BaseSource<T> {
     // so a render that reads before it subscribes gets the snapshot the
     // subscribe delivers (#2909). A connected source answers from what it was
     // told: a read made during an announcement must not take the change for
-    // itself, or the source's own listener finds nothing to tell.
+    // itself, or the source's own listener finds nothing to tell. The live
+    // sources answer such a read on their own (`createLiveRouteNodeSource`).
     if (
       this.#reconcile !== undefined &&
       this.#listeners.size === 0 &&

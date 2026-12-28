@@ -8,7 +8,7 @@
 src/
 ├── BaseSource.ts                — Internal Set-based listener management + destroy safety
 ├── createRouteSource.ts         — Full route state source with lazy-connection pattern (non-cached)
-├── createRouteNodeSource.ts     — Node-scoped source with lazy-connection + per-(router, nodeName) cache
+├── createRouteNodeSource.ts     — Node-scoped source with lazy-connection + per-(router, nodeName) cache, and the two createLive* factories
 ├── createActiveRouteSource.ts   — Boolean active-route source with per-(router, name, params, search, opts) cache
 ├── createTransitionSource.ts    — Transition lifecycle + cached getTransitionSource wrapper
 ├── createErrorSource.ts         — Error lifecycle + cached getErrorSource wrapper
@@ -18,8 +18,7 @@ src/
 ├── guardLeaveListener.ts        — Route-exit guard HOF: subscribeLeave-listener wrapper (not a source)
 ├── canonicalJson.ts             — Cache keys for active-route: the bag's keys sorted, each value spelled as core compares it
 ├── normalizeActiveOptions.ts    — DEFAULT_ACTIVE_OPTIONS + normalizeActiveOptions helper
-├── computeSnapshot.ts           — Same-reference snapshot optimization for route nodes
-├── stabilizeState.ts            — State ref stabilization keyed on path + url.hash + transition.reload (not exported)
+├── routeSnapshot.ts             — What a node source shows, and the catch-up the route and node sources share (not exported)
 ├── types.ts                     — Public type definitions
 └── index.ts                     — Public exports
 ```
@@ -31,7 +30,8 @@ Most factories return a cached instance keyed by router and, where applicable, b
 | Factory | Cache key | Entry lifetime |
 |---------|-----------|----------------|
 | `createRouteSource` | none (non-cached) | owner-driven; `destroy()` tears down |
-| `createRouteNodeSource` | `WeakMap<Router, Map<nodeName, src>>` | until router GC |
+| `createRouteNodeSource` / `createLiveRouteNodeSource` | `WeakMap<Router, Map<nodeName, { told, live }>>` | until router GC |
+| `createLiveRouteSource` | none (non-cached) | its last listener; `destroy()` is a no-op |
 | `createActiveRouteSource` | `WeakMap<Router, Map<compositeKey, src>>` | until router GC |
 | `getTransitionSource` | `WeakMap<Router, src>` | until router GC |
 | `getErrorSource` | `WeakMap<Router, src>` | until router GC |
@@ -47,13 +47,13 @@ Most factories return a cached instance keyed by router and, where applicable, b
 
 ## Two Subscription Patterns
 
-### 1. Lazy-Connection (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`)
+### 1. Lazy-Connection (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, the `createLive*` factories)
 
 The `BaseSource` invokes `onFirstSubscribe` when the first listener attaches and `onLastUnsubscribe` when the last one detaches. Inside those callbacks, the wrapping factory subscribes to / unsubscribes from the router. No router subscription exists while there are zero listeners.
 
 Because the subscription is driven by listener count, a mount/unmount/remount cycle doesn't leave a dangling subscription. Compatible with React's `useSyncExternalStore` and Strict Mode.
 
-These three sources and `createDismissableError` pass `reconcile` to `BaseSource`, which runs it on a read made while the source has no listener and, once `onFirstSubscribe` has connected the source, for its first listener. A source that missed navigations while disconnected — an Activity hide/show, a remount, a read outside a reactive context — therefore answers its first read with the router's current state, not with the snapshot it held at disconnect. `createDismissableError` works the same way over the eager error source: an error raised while it has no listener reaches the read and the first subscribe.
+These sources and `createDismissableError` pass `reconcile` to `BaseSource`, which runs it on a read made while the source has no listener and, once `onFirstSubscribe` has connected the source, for its first listener. A source that missed navigations while disconnected — an Activity hide/show, a remount, a read outside a reactive context — therefore answers its first read with the router's current state, not with the snapshot it held at disconnect. `createDismissableError` works the same way over the eager error source: an error raised while it has no listener reaches the read and the first subscribe.
 
 The route and node sources catch up through `catchUpSnapshot`: the route becomes the router's own state object and `previousRoute` becomes `undefined`. The route, node and active sources record the router state their snapshot was last computed against (`computedFor`), so a read repeated without a navigation returns the same snapshot.
 
@@ -68,34 +68,44 @@ For the non-cached `create*` variants, call `source.destroy()` to remove the rou
 ## BaseSource semantics
 
 - `subscribe(listener)` — adds to `#listeners` **before** `onFirstSubscribe` and the catch-up, so a snapshot they change reaches the just-added listener. The catch-up (`reconcile`, when the source has one) runs after `onFirstSubscribe`, on a connected source, and notifies only when it changes the snapshot (`Object.is`). A first subscribe that throws, in the connect or in the catch-up, is undone as an unsubscribe and rethrown.
-- `getSnapshot()` — with `reconcile`, no listener and not destroyed, stores and returns `reconcile(stored)`; otherwise returns the stored snapshot, so a connected source answers from what it was told.
+- `getSnapshot()` — with `reconcile`, no listener and not destroyed, stores and returns `reconcile(stored)`; otherwise returns the stored snapshot, so a connected source answers from what it was told (the `createLive*` factories wrap this read, see below).
 - `updateSnapshot(snapshot)` — stores the snapshot and calls every listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`): a listener's throw, and the rejection of a thenable it returns, are re-thrown in a microtask, so the remaining listeners still run and the host's error handlers see the failure. `createActiveNameSelector` calls its listeners the same way.
 - `destroy()` — idempotent. Sets `#destroyed = true`, calls `onDestroy`, clears listeners. For cached-wrapper sources, the wrapper overrides `destroy()` with a no-op so external calls do not tear down the shared instance.
 
-## Filtering & Dedup Pipeline
+## From a Router Event to the Listeners
 
 ### `createRouteSource`
 
 ```
 Router event
-  → stabilizeState per field (path-based ref stabilization)
-  → reference dedup guard
+  → isSameNotFoundPage: the not-found page over itself changes nothing
+  → a new snapshot of the announced route and previousRoute
   → listener notification
 ```
+
+No other field is compared with the snapshot held: a state at the path already shown can still differ in its name, its params, a search key the route keeps off its URL, or its `context`. The router announces a commit once, but a source can hold the state before the announcement reaches it: its last listener left and a new one came while the router was telling others. The announcement then brings the `previousRoute`.
 
 ### `createRouteNodeSource`
 
 ```
 Router event
   → router.shouldUpdateNode(nodeName) predicate
-  → computeSnapshot (stabilizeState + same-ref optimization)
-  → Object.is dedup guard
+  → isSameNotFoundPage, as above
+  → a new snapshot: nodeRoute(route, nodeName) and the announced previousRoute
   → listener notification
 ```
 
 `router.shouldUpdateNode(nodeName)` checks whether the navigation touches the named node. If not, the pipeline short-circuits and listeners are not called.
 
 The predicate is created once per source instance — safe, because `createRouteNodeSource` is itself per-`(router, nodeName)` cached, so the predicate is created at most once per logical source.
+
+### `createLiveRouteNodeSource` and `createLiveRouteSource`
+
+Router listeners run in the order they subscribed, so an earlier one can create a component that reads a source before the source has heard. The live `getSnapshot` answers that read with the snapshot the pipeline above is about to produce, the same object the listeners then get, and leaves the source as it is: `answerTo` keeps the answer for the state it was asked about last. One announcement never comes, and the read does not foretell it: a listener that calls `replace()` can commit a state equal to the one being announced, and core announces no such state (`isHeard`). `isHeard` asks the router's own `areStatesEqual`, and a router double without that method gets the plain read.
+
+`createLiveRouteNodeSource` is the source of `createRouteNodeSource` under another read: one router subscription and one cache entry serve both. `createLiveRouteSource` builds a source of the root node per call, because a shared one would hold its place in the router's list from its first reader on.
+
+Only an adapter that renders inside the announcement asks for them. Where the framework renders after it, a reader that is ahead of the others shows the next route beside components that still show the last one.
 
 ### `createActiveRouteSource`
 
@@ -115,15 +125,9 @@ Every router event asks core. A route that declares `forwardTo` or `defaultParam
 
 Manages a `Set` of listener functions. Exposes `subscribe`, `getSnapshot`, `updateSnapshot`, and `destroy`. See semantics above.
 
-### `computeSnapshot`
-
-Determines whether a node is active for a given route and builds the `{ route, previousRoute }` snapshot with `stabilizeState`-based reference preservation. Returns the input snapshot by reference if neither field changed — the common case for navigations that don't touch the node.
+### `routeSnapshot`
 
 `nodeRoute(state, nodeName)` is the route a node source shows on a router state: `state` while the node is active (the root `""` always is), otherwise `undefined`. `catchUpSnapshot(current, route)` is the catch-up the route and node sources share: `current` when it already shows `route` with no `previousRoute`, otherwise `{ route, previousRoute: undefined }`.
-
-### `stabilizeState`
-
-State reference stabilization keyed on `path` **+** `state.context.url.hash` **+** `state.transition.reload`. When all three match, returns `prev`; otherwise returns `next`. Reload navigations always bypass dedup (`next.transition.reload === true` returns `next` even on path-equal navs). Hash differences also surface as a fresh render so tab-style UIs (`/settings#profile` → `/settings#billing`) re-render. O(1) comparisons. Used by `computeSnapshot` and `createRouteSource`.
 
 ### `canonicalJson`
 
@@ -171,7 +175,6 @@ A name's answer is `verdict(name)`: `false` while the router has no state, `true
 | `getTransitionSource` / `getErrorSource` creation | O(1), WeakMap lookup                  |
 | Subscription notification          | O(k), k = number of listeners                     |
 | `router.shouldUpdateNode`          | O(1) per call; cached in core                     |
-| `computeSnapshot`                  | O(1) reference comparison                         |
 
 ## Code Conventions
 

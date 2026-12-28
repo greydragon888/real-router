@@ -1,5 +1,4 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { onDestroy } from "svelte";
 
 import { useRouter } from "./useRouter.svelte";
 
@@ -45,8 +44,8 @@ export type RouteExitHandler = (
  *     short-circuits the handler — query-only navigations skip the work.
  *     Opt out with `skipSameRoute: false`.
  *
- * Cleanup is bound to the component via `onDestroy`. Must be called
- * during component initialization (synchronous in `<script>`).
+ * The handler goes with the component. Must be called during component
+ * initialization (synchronous in `<script>`).
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -119,9 +118,10 @@ export function useRouteExit(
   // The same-route + reentrant-abort guards and the Promise passthrough live
   // in the shared listener (@real-router/sources, #1435); the handler is
   // captured at init (Svelte composables run once).
-  const off = router.subscribeLeave(
-    guardLeaveListener(handler, { skipSameRoute }),
+  //
+  // The effect's own cleanup, not `onDestroy`: Svelte calls no `onDestroy` of a
+  // page that an effect above it has taken away (#2946).
+  $effect.pre(() =>
+    router.subscribeLeave(guardLeaveListener(handler, { skipSameRoute })),
   );
-
-  onDestroy(off);
 }

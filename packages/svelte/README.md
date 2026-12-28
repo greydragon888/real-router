@@ -10,7 +10,7 @@
 npm install @real-router/svelte @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `svelte` >= 5.29.0
+**Peer dependencies:** `@real-router/core`, `svelte` >= 5.57.1
 
 ## Quick Start
 

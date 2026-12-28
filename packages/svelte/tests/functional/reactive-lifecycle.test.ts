@@ -8,11 +8,8 @@ import GatedRouteReader from "../helpers/GatedRouteReader.svelte";
 
 import type { Router } from "@real-router/core";
 
-// Reactive-lifecycle regression invariants (#778) — the gap the audit flagged.
-// This is the svelte P1 probe ported as a permanent guard: it locks the #765
-// reconnect-reconcile fix for the createSubscriber `{#if}`-gate case (the widest
-// reachability in the adapter series — a login-gate around all `.current`
-// readers).
+// Reactive-lifecycle regression invariants (#778): P1 locks what a reader finds
+// that an ordinary `{#if}`, a login-gate, hid while the router moved (#765).
 describe("reactive lifecycle (#778)", () => {
   let router: Router;
 
@@ -20,38 +17,44 @@ describe("reactive lifecycle (#778)", () => {
     router.stop();
   });
 
-  it("P1: a {#if}-gated route.current reader is fresh after off → navigate → on", async () => {
-    router = createTestRouterWithADefaultRouter();
+  // The provider keeps the route source connected, so `useRoute()` misses
+  // nothing. A node source loses its router subscription with its last reader:
+  // it answers the next one from the router, which says nothing of the previous
+  // route.
+  it.each([
+    { reader: "useRoute()", previous: "users.list" },
+    { reader: "useRouteNode()", previous: "none" },
+  ] as const)(
+    "P1: a {#if}-gated reader of $reader is fresh after off → navigate → on",
+    async ({ reader, previous }) => {
+      router = createTestRouterWithADefaultRouter();
 
-    await router.start();
-    await router.navigate("users.list");
-    flushSync();
+      await router.start();
+      await router.navigate("users.list");
+      flushSync();
 
-    const { rerender } = render(GatedRouteReader, {
-      props: { router, show: true },
-    });
+      const { rerender } = render(GatedRouteReader, {
+        props: { router, reader, show: true },
+      });
 
-    expect(screen.getByTestId("route-name").textContent).toBe("users.list");
+      expect(screen.getByTestId("route-name").textContent).toBe("users.list");
 
-    // Gate off — the ONLY `.current` reader unmounts, so the lazy
-    // createSubscriber drops its subscription and createRouteSource disconnects.
-    await rerender({ router, show: false });
-    flushSync();
+      await rerender({ router, reader, show: false });
+      flushSync();
 
-    expect(screen.getByTestId("off")).not.toBeNull();
-    expect(screen.queryByTestId("route-name")).toBeNull();
+      expect(screen.getByTestId("off")).not.toBeNull();
+      expect(screen.queryByTestId("route-name")).toBeNull();
 
-    // Navigate while no reader is subscribed.
-    await router.navigate("about");
-    flushSync();
+      await router.navigate("about");
+      flushSync();
 
-    // Gate on — a fresh reader re-subscribes → createRouteSource reconciles on
-    // first subscribe → the reader shows the current route, not the stale one.
-    await rerender({ router, show: true });
-    flushSync();
+      await rerender({ router, reader, show: true });
+      flushSync();
 
-    expect(screen.getByTestId("route-name").textContent).toBe("about");
-  });
+      expect(screen.getByTestId("route-name").textContent).toBe("about");
+      expect(screen.getByTestId("previous-route").textContent).toBe(previous);
+    },
+  );
 
   // #765 1.2 manifestation: a navigation error that fires BEFORE a
   // RouterErrorBoundary mounts (the ordinary load order — a lazy app shell, or a

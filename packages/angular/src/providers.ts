@@ -1,18 +1,20 @@
 import {
+  inject,
   makeEnvironmentProviders,
   provideEnvironmentInitializer,
   type EnvironmentProviders,
 } from "@angular/core";
 import { getNavigator, type Router } from "@real-router/core";
-import { createRouteSource, primeErrorSource } from "@real-router/sources";
+import { primeErrorSource } from "@real-router/sources";
 
 import {
   installHydrationCompletion,
+  installPages,
   installScrollRestoration,
   installScrollSpy,
   installViewTransitions,
 } from "./internal/install";
-import { sourceToSignal } from "./sourceToSignal";
+import { createPages, PAGES } from "./internal/pages";
 import { ROUTER, NAVIGATOR, ROUTE } from "./tokens";
 
 import type { ScrollRestorationOptions, ScrollSpyOptions } from "./dom-utils";
@@ -43,13 +45,15 @@ export function provideRealRouter(
   const providers: Parameters<typeof makeEnvironmentProviders>[0] = [
     { provide: ROUTER, useValue: router },
     { provide: NAVIGATOR, useValue: navigator },
+    { provide: PAGES, useFactory: () => createPages(router) },
     {
       provide: ROUTE,
       useFactory: (): RouteSignals => ({
-        routeState: sourceToSignal(createRouteSource(router)),
+        routeState: inject(PAGES).readRoute(),
         navigator,
       }),
     },
+    provideEnvironmentInitializer(installPages),
     // #778 P2: eagerly create the per-router error source at bootstrap so a
     // navigation error that fires BEFORE a RouterErrorBoundary is instantiated
     // (a lazily-rendered shell, a failed boot navigation) is still captured. The

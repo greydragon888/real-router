@@ -166,7 +166,7 @@ describe("useRouteNode", () => {
       expect(result().previousRoute?.params).toStrictEqual({ id: "1" });
     });
 
-    it("should fire a fresh snapshot on reload (#605, transition.reload bypasses dedupe)", async () => {
+    it("should fire a fresh snapshot on reload (#605)", async () => {
       const { result } = renderHook(() => useRouteNode("users"), {
         wrapper: wrapper(router),
       });

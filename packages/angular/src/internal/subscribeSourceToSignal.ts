@@ -1,3 +1,5 @@
+import { untracked } from "@angular/core";
+
 import type { RouterSource } from "@real-router/sources";
 
 /**
@@ -29,6 +31,8 @@ export function subscribeSourceToSignal<T>(
   onSnapshot(source.getSnapshot());
 
   return source.subscribe(() => {
-    onSnapshot(source.getSnapshot());
+    untracked(() => {
+      onSnapshot(source.getSnapshot());
+    });
   });
 }

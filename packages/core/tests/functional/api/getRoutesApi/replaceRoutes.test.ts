@@ -1167,6 +1167,27 @@ describe("core/routes/replaceRoutes — revalidation consults guards (#1201)", (
   });
 });
 
+describe("core/routes/replaceRoutes — surviving route keeps its transition (#2946)", () => {
+  it("a route that survives replace() is a new state of the transition that brought it", async () => {
+    const routes = [
+      { name: "home", path: "/" },
+      { name: "a", path: "/a" },
+    ];
+    const r = createRouter(routes);
+
+    await r.start("/");
+
+    const entered = await r.navigate("a");
+
+    getRoutesApi(r).replace(routes);
+
+    expect(r.getState()).not.toBe(entered);
+    expect(r.getState()?.transition).toBe(entered.transition);
+
+    r.dispose();
+  });
+});
+
 describe("core/routes/replaceRoutes — surviving route keeps plugin context (#1236)", () => {
   it("a route that survives replace() keeps its state.context", async () => {
     const r = createRouter([

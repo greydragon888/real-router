@@ -444,6 +444,8 @@ h(
 
 Use `<RouteView.Self>` (the dedicated marker for "this exact node") or set `segment` to the actual route name. The `Match` element with `segment=""` silently never renders — there is no warning at runtime.
 
+Nor is any `Match` active on a 404, whatever the `nodeName`: a view keyed by the section it shows, `:key="section" :nodeName="section"`, gets the 404's own name there and shows its `NotFound`.
+
 ### Async-Wrapped `Match` Is Not Detected
 
 `RouteView` walks `slots.default?.()` and checks `vnode.type === Match`. Wrapping `RouteView.Match` in an async component (`defineAsyncComponent(...)`) or rendering it as the child of a custom component breaks the marker check — `vnode.type` then points at the async wrapper, not at `Match`. The wrapped `Match` will not match, no fallback fires, and `<RouteView.NotFound>` may light up unexpectedly.

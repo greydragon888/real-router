@@ -14,9 +14,9 @@ export function useRouteNode(nodeName: string): RouteContext {
     [router, nodeName],
   );
 
-  // Use snapshot reference directly. createRouteNodeSource via stabilizeState
-  // returns the SAME snapshot when the node-relevant state did not change,
-  // so memoization on `[navigator, snapshot]` preserves identity for consumers.
+  // Use snapshot reference directly. The node source returns the SAME snapshot
+  // until the router announces a navigation that touches the node, so
+  // memoization on `[navigator, snapshot]` preserves identity for consumers.
   const snapshot = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,

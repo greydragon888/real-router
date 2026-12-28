@@ -5,7 +5,7 @@ import { createRouteEnterGate } from "../../src/createRouteEnterGate.js";
 
 import type { State } from "@real-router/core";
 
-// Pure over name / transition.from / reference identity — structural fakes.
+// Pure over name / transition.from / transition identity — structural fakes.
 const mkState = (name: string, from?: string): State =>
   ({ name, transition: { from } }) as unknown as State;
 
@@ -14,25 +14,33 @@ const PURE_RUNS = 1000;
 const arbName = fc.string({ minLength: 1, maxLength: 8 });
 
 describe("createRouteEnterGate — properties", () => {
-  test.prop([arbName, fc.integer({ min: 1, max: 12 })], {
-    numRuns: PURE_RUNS,
-  })(
-    "the same route reference dispatches at most once across N consecutive calls (StrictMode idempotence)",
-    (name, n) => {
+  test.prop(
+    [
+      arbName,
+      fc.array(fc.record({ again: fc.boolean(), hasPrev: fc.boolean() }), {
+        minLength: 1,
+        maxLength: 12,
+      }),
+    ],
+    { numRuns: PURE_RUNS },
+  )(
+    "one transition dispatches once across N consecutive calls, for the state it came with first and as soon as that has a previousRoute; its state again (StrictMode) and a new state that keeps it (replace()) do not dispatch",
+    (name, calls) => {
       const gate = createRouteEnterGate();
       // from !== name so the same-route arm never fires
       const route = mkState(name, `${name}~from`);
       const previousRoute = mkState("prev");
+      const states = calls.map(({ again }) => (again ? route : { ...route }));
 
-      let dispatches = 0;
+      const dispatched = calls.map(({ hasPrev }, index) =>
+        Boolean(gate(states[index], hasPrev ? previousRoute : undefined, true)),
+      );
 
-      for (let i = 0; i < n; i++) {
-        if (gate(route, previousRoute, true) !== null) {
-          dispatches += 1;
-        }
-      }
+      const due = calls.findIndex(
+        ({ hasPrev }, index) => hasPrev && states[index] === states[0],
+      );
 
-      expect(dispatches).toBe(1);
+      expect(dispatched).toStrictEqual(calls.map((_, index) => index === due));
     },
   );
 

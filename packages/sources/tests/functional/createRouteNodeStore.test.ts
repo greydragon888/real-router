@@ -229,75 +229,64 @@ describe("createRouteNodeSources", () => {
     unsubscribe();
   });
 
-  it("stabilizeState: each reload to same path produces a fresh snapshot ref (#605, transition.reload bypasses dedupe)", async () => {
+  // `users` is an ancestor of the page: `shouldUpdateNode` lets a reload
+  // through to it.
+  it("each reload of the page shown reaches the node above it (#605)", async () => {
     const source = createRouteNodeSource(router, "users");
+    const listener = vi.fn();
 
-    source.subscribe(() => {});
-
+    source.subscribe(listener);
     await router.navigate("users.view", { id: "42" });
-    await router.navigate("users.view", { id: "42" }, undefined, {
-      reload: true,
-    });
 
-    const snapshotAfterFirstReload = source.getSnapshot();
+    for (const expected of [1, 2]) {
+      listener.mockClear();
+      await router.navigate("users.view", { id: "42" }, undefined, {
+        reload: true,
+      });
 
-    await router.navigate("users.view", { id: "42" }, undefined, {
-      reload: true,
-    });
-
-    // Reload is the user's explicit non-idempotent signal — every reload
-    // emits a fresh snapshot so observers can see refreshed
-    // `state.context` (written by SSR loader plugins via `invalidate()`).
-    expect(source.getSnapshot()).not.toBe(snapshotAfterFirstReload);
-    expect(source.getSnapshot().route?.path).toBe(
-      snapshotAfterFirstReload.route?.path,
-    );
+      expect(listener, `reload ${expected}`).toHaveBeenCalledTimes(1);
+      expect(source.getSnapshot().route).toBe(router.getState());
+    }
   });
 
-  it("stabilizeState: non-reload same-path force nav keeps snapshot ref (false branch on Object.is check)", async () => {
-    // The node the navigation ends on: `shouldUpdateNode` turns a navigation
-    // that keeps the route and its params away from `users` before the
-    // snapshot is built, so a source there would pass with any stabilizeState.
+  // Neither path changes on the second one, the route's or the previous
+  // route's: it announces two other State objects.
+  it("the page's node takes a forced navigation that repeats the one before it, the node above it does not (#2946)", async () => {
     const source = createRouteNodeSource(router, "users.view");
+    const listener = vi.fn();
+    const aboveListener = vi.fn();
 
-    source.subscribe(() => {});
+    source.subscribe(listener);
+    createRouteNodeSource(router, "users").subscribe(aboveListener);
 
     await router.navigate("users.view", { id: "42" });
     await router.navigate("users.view", { id: "42" }, undefined, {
       force: true,
     });
 
-    const snapshotAfterFirstForce = source.getSnapshot();
+    const shown = router.getState();
 
+    listener.mockClear();
     await router.navigate("users.view", { id: "42" }, undefined, {
       force: true,
     });
 
-    // `force: true` bypasses SAME_STATES so the navigation pipeline runs,
-    // but `transition.reload` is unset → stabilization keeps prev refs →
-    // Object.is sees the same snapshot → updateSnapshot skipped.
-    expect(source.getSnapshot()).toBe(snapshotAfterFirstForce);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(source.getSnapshot().route).toBe(router.getState());
+    expect(source.getSnapshot().previousRoute).toBe(shown);
+    // Entering the page.
+    expect(aboveListener).toHaveBeenCalledTimes(1);
   });
 
-  it("stabilizeState: a same-path force nav that changes the hash produces a fresh snapshot ref (#532)", async () => {
+  it("the page's node takes a same-path navigation that changes the hash (#532)", async () => {
     publishUrlHash(router);
 
-    // A navigation that keeps the route and its params reaches the node it
-    // ends on and the root: `shouldUpdateNode` turns it away from `users`.
-    const source = createRouteNodeSource(router, "users.view");
-
-    source.subscribe(() => {});
-
     await router.navigate("users.view", { id: "42" }, undefined, withHash("a"));
-    await router.navigate(
-      "users.view",
-      { id: "42" },
-      undefined,
-      withHash("a", { force: true }),
-    );
 
-    const snapshotAfterFirstForce = source.getSnapshot();
+    const source = createRouteNodeSource(router, "users.view");
+    const listener = vi.fn();
 
+    source.subscribe(listener);
     await router.navigate(
       "users.view",
       { id: "42" },
@@ -305,9 +294,38 @@ describe("createRouteNodeSources", () => {
       withHash("b", { force: true }),
     );
 
-    // The path stays, the hash moves: the route no longer stabilizes to prev.
-    expect(source.getSnapshot()).not.toBe(snapshotAfterFirstForce);
+    expect(listener).toHaveBeenCalledTimes(1);
     expect(hashOf(source.getSnapshot().route)).toBe("b");
+  });
+
+  it("a node is not active for a route whose name merely begins with the node's", async () => {
+    const instance = createRouter([
+      { name: "home", path: "/" },
+      {
+        name: "users",
+        path: "/users",
+        children: [{ name: "list", path: "/list" }],
+      },
+      { name: "usersAdmin", path: "/users-admin" },
+    ]);
+
+    await instance.start("/users-admin");
+
+    const source = createRouteNodeSource(instance, "users");
+    const listener = vi.fn();
+
+    expect(source.getSnapshot().route).toBeUndefined();
+
+    source.subscribe(listener);
+    await instance.navigate("users.list");
+
+    // Leaving the node is announced to it, with a route that is not its own.
+    await instance.navigate("usersAdmin");
+
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(source.getSnapshot().route).toBeUndefined();
+
+    instance.stop();
   });
 
   it("a read before the first subscribe answers from the router, and the subscribe notifies nobody (#2909)", async () => {

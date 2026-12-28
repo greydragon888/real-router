@@ -1,12 +1,12 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
-import { render, screen, act } from "@testing-library/react";
-import { lazy, memo, useEffect, useReducer, useRef } from "react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
+import { lazy, memo, useEffect, useReducer, useRef, useState } from "react";
 import { jsx } from "react/jsx-runtime";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { RouteView, RouterProvider } from "@real-router/react";
+import { RouteView, RouterProvider, useRoute } from "@real-router/react";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -306,6 +306,74 @@ describe("RouteView", () => {
       expect(screen.queryByTestId("users")).not.toBeInTheDocument();
       expect(screen.getByTestId("not-found")).toBeInTheDocument();
     });
+
+    it("should render NotFound at the URL of the page that calls navigateToNotFound()", async () => {
+      await notFoundRouter.start("/users/list");
+
+      render(
+        <RouterProvider router={notFoundRouter}>
+          <RouteView nodeName="">
+            <RouteView.Match segment="users">
+              <div data-testid="users">Users</div>
+            </RouteView.Match>
+            <RouteView.NotFound>
+              <div data-testid="not-found">Not Found</div>
+            </RouteView.NotFound>
+          </RouteView>
+        </RouterProvider>,
+      );
+
+      expect(screen.getByTestId("users")).toBeInTheDocument();
+
+      act(() => {
+        notFoundRouter.navigateToNotFound();
+      });
+
+      expect(notFoundRouter.getState()?.path).toBe("/users/list");
+      expect(screen.queryByTestId("users")).not.toBeInTheDocument();
+      expect(screen.getByTestId("not-found")).toBeInTheDocument();
+    });
+
+    // The node of such a view is the 404's own, and no segment is under that one.
+    it.each([
+      { at: "the page's own URL", path: undefined },
+      { at: "an unknown URL", path: "/nowhere" },
+    ])(
+      "should render NotFound at $at in a view whose nodeName follows the route",
+      async ({ path }) => {
+        await notFoundRouter.start("/users/list");
+
+        const Section: FC = () => {
+          const { route } = useRoute();
+
+          return (
+            <RouteView nodeName={route.name.replace(/\..*/, "")}>
+              <RouteView.Match segment="list">
+                <div data-testid="list">List</div>
+              </RouteView.Match>
+              <RouteView.NotFound>
+                <div data-testid="not-found">Not Found</div>
+              </RouteView.NotFound>
+            </RouteView>
+          );
+        };
+
+        render(
+          <RouterProvider router={notFoundRouter}>
+            <Section />
+          </RouterProvider>,
+        );
+
+        expect(screen.getByTestId("list")).toBeInTheDocument();
+
+        act(() => {
+          notFoundRouter.navigateToNotFound(path);
+        });
+
+        expect(screen.queryByTestId("list")).not.toBeInTheDocument();
+        expect(screen.getByTestId("not-found")).toBeInTheDocument();
+      },
+    );
 
     it("should not render NotFound for regular routes without match", async () => {
       await router.start("/about");
@@ -850,6 +918,62 @@ describe("RouteView", () => {
 
       expect(screen.queryByTestId("list")).not.toBeInTheDocument();
     });
+  });
+
+  // Unmounting a root flushes every root, so a click that has changed state
+  // renders the application before its sources hear of the navigation.
+  it("shows a page for its own route when the click also closes a dialog in another root", async () => {
+    await router.start("/users/list");
+
+    const { unmount: closeDialog } = render(<p>dialog</p>);
+
+    router.subscribe(() => {
+      closeDialog();
+    });
+
+    const shown: unknown[] = [];
+    const ViewPage: FC = () => {
+      const { route } = useRoute<{ id: string }>();
+
+      shown.push(route.params.id);
+
+      return <p>user {route.params.id}</p>;
+    };
+
+    const App: FC = () => {
+      const [isMenuOpen, setIsMenuOpen] = useState(true);
+
+      return (
+        <>
+          {isMenuOpen && (
+            <button
+              onClick={() => {
+                setIsMenuOpen(false);
+                void router.navigate("users.view", { id: "7" });
+              }}
+            >
+              open
+            </button>
+          )}
+          <RouteView nodeName="users">
+            <RouteView.Match segment="view">
+              <ViewPage />
+            </RouteView.Match>
+          </RouteView>
+        </>
+      );
+    };
+
+    render(
+      <RouterProvider router={router}>
+        <App />
+      </RouterProvider>,
+    );
+
+    fireEvent.click(screen.getByText("open"));
+
+    expect(screen.getByText("user 7")).toBeInTheDocument();
+    expect(new Set(shown)).toStrictEqual(new Set(["7"]));
   });
 
   describe("keepAlive", () => {

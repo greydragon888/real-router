@@ -1,8 +1,14 @@
-import { Component } from "@angular/core";
+import {
+  Component,
+  createComponent,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { getTransitionSource } from "@real-router/sources";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
+import { RouteView } from "../../src/components/RouteView";
 import { injectRoute } from "../../src/functions/injectRoute";
 import { injectRouteNode } from "../../src/functions/injectRouteNode";
 import { injectRouterTransition } from "../../src/functions/injectRouterTransition";
@@ -43,7 +49,8 @@ describe("mount/unmount subscription lifecycle (Angular)", () => {
         provideRealRouter(router),
       ]);
 
-      expect(live()).toBe(1);
+      // The provider and the consumer's node source.
+      expect(live()).toBe(2);
 
       consumer.destroy();
     }
@@ -70,8 +77,8 @@ describe("mount/unmount subscription lifecycle (Angular)", () => {
         provideRealRouter(router),
       ]);
 
-      // The provider's ROUTE source and the consumer's sync-commit source.
-      expect(live()).toBe(2);
+      // The provider's, its ROUTE's and the consumer's sync-commit source.
+      expect(live()).toBe(3);
 
       consumer.destroy();
     }
@@ -109,6 +116,40 @@ describe("mount/unmount subscription lifecycle (Angular)", () => {
     // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
     // whole stress suite (root CLAUDE.md); the count above holds the release.
     expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+  });
+
+  // The application stays, as it does when a view nested in a page comes and
+  // goes with it.
+  it("mount/unmount route-view × 2000 in one application — nothing keeps a view that is gone", () => {
+    const live = countLiveSubscriptions(router);
+    const environmentInjector = createEnvironmentInjector(
+      [provideRealRouter(router)],
+      TestBed.inject(EnvironmentInjector),
+    );
+    const mounted = new Set<number>();
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 2000; i++) {
+      const view = createComponent(RouteView, { environmentInjector });
+
+      view.changeDetectorRef.detectChanges();
+      mounted.add(live());
+      view.destroy();
+    }
+
+    const heapAfter = takeHeapSnapshot();
+
+    // The provider's and the source of the view; the first of them stays.
+    expect([...mounted]).toStrictEqual([2]);
+    expect(live()).toBe(1);
+    // Catches a destroyed view that the provider's set of outlets keeps. The
+    // line sits between max(3× the healthy maximum, 256 KB) and a third of the
+    // delta with that leak in, over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(7 * MB);
+
+    environmentInjector.destroy();
+
+    expect(live()).toBe(0);
   });
 
   it("50 components mount → navigate x10 → unmount → remount → navigate x10", async () => {

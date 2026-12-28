@@ -1,17 +1,29 @@
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect, vi } from "vitest";
+import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
+import { getPluginApi, getRoutesApi } from "@real-router/core/api";
+import { describe, expect, it, vi } from "vitest";
 
-import { createRouteSource } from "../../src";
+import {
+  createLiveRouteNodeSource,
+  createRouteNodeSource,
+  createRouteSource,
+} from "../../src";
 import {
   avoidsSameStateNavigations,
   createStartedRouter,
   arbNavigation,
   arbNavigationSeq,
+  arbNodeName,
   arbListenerCount,
   arbDestroyCount,
   executeNavigations,
   NUM_RUNS,
+  ROUTES,
 } from "./helpers";
+
+import type { RouteNodeSnapshot } from "../../src";
+import type { NavigationAction } from "./helpers";
+import type { NavigationOptions, Router, State } from "@real-router/core";
 
 // ===
 
@@ -126,28 +138,6 @@ describe("snapshot tracking", () => {
     },
   );
 
-  test.prop([arbNavigationSeq], { numRuns: NUM_RUNS.async })(
-    "source listener is called at most once per navigation",
-    async (navigations) => {
-      fc.pre(avoidsSameStateNavigations(navigations));
-
-      const router = await createStartedRouter();
-      const source = createRouteSource(router);
-      const listener = vi.fn();
-      const unsub = source.subscribe(listener);
-
-      await executeNavigations(router, navigations);
-
-      expect(listener.mock.calls.length).toBeLessThanOrEqual(
-        navigations.length,
-      );
-      expect(listener.mock.calls.length).toBeGreaterThanOrEqual(1);
-
-      unsub();
-      router.stop();
-    },
-  );
-
   test.prop([arbNavigation], { numRuns: NUM_RUNS.async })(
     "destructured subscribe, getSnapshot, destroy work without this context",
     async (nav) => {
@@ -171,6 +161,215 @@ describe("snapshot tracking", () => {
 });
 
 // ===
+
+// Doors that bring a router to a new state, most of them at the path already
+// shown.
+const DOORS: Readonly<
+  Record<string, (router: Router, nav: NavigationAction) => unknown>
+> = {
+  navigate: (router, nav) => router.navigate(nav.name, nav.params, nav.search),
+  navigateToDefault: (router) => router.navigateToDefault({ force: true }),
+  force: (router) => repeatPage(router, { force: true }),
+  reload: (router) => repeatPage(router, { reload: true }),
+  "navigateToNotFound()": (router) => router.navigateToNotFound(),
+  "navigateToNotFound(path)": (router, nav) =>
+    router.navigateToNotFound(`/gone/${nav.name}`),
+  "reload of an address of no route": (router, nav) =>
+    getPluginApi(router)
+      .readPath(`/gone/${nav.name}`)
+      .navigate({ reload: true }),
+  "navigateToState with force": (router, nav) =>
+    getPluginApi(router).navigateToState(
+      getPluginApi(router).buildNavigationState(
+        nav.name,
+        nav.params,
+        nav.search,
+      )!,
+      { force: true },
+    ),
+  "readPath() and navigate()": (router, nav) =>
+    getPluginApi(router)
+      .readPath(router.buildPath(nav.name, nav.params, nav.search))
+      .navigate({ force: true }),
+  "replace()": (router) => {
+    getRoutesApi(router).replace(ROUTES);
+  },
+  "stop() and start()": (router) => {
+    const { path } = router.getState()!;
+
+    router.stop();
+
+    return router.start(path);
+  },
+};
+
+function repeatPage(router: Router, options: NavigationOptions): unknown {
+  const { name, params, search } = router.getState()!;
+
+  return router.navigate(name, params, search, options);
+}
+
+// A page the router already shows, and a repeat of the not-found page, which is
+// no route.
+const REFUSALS = new Set<unknown>([
+  errorCodes.SAME_STATES,
+  errorCodes.ROUTE_NOT_FOUND,
+]);
+
+// The one commit a connected source keeps back.
+const isNotFoundAgain = (shown: State | undefined, next: State): boolean =>
+  next.name === UNKNOWN_ROUTE &&
+  next.transition.reload !== true &&
+  shown?.name === next.name &&
+  shown.path === next.path;
+
+const createDoorsRouter = (): Router =>
+  createRouter(ROUTES, {
+    allowNotFound: true,
+    defaultRoute: "admin.settings",
+  });
+
+const arbSteps = fc.array(
+  fc.tuple(fc.constantFrom(...Object.keys(DOORS)), arbNavigation),
+  { minLength: 1, maxLength: 12 },
+);
+
+const takeStep = async (
+  router: Router,
+  [door, nav]: [string, NavigationAction],
+): Promise<void> => {
+  try {
+    await DOORS[door](router, nav);
+  } catch (error) {
+    if (!REFUSALS.has((error as { code?: unknown }).code)) {
+      throw error;
+    }
+  }
+};
+
+describe("a connected source shows what the router announced (#2946)", () => {
+  // The property reads a refusal as "nothing announced", so a door that never
+  // opens would leave it green.
+  it.each(Object.keys(DOORS))("%s announces a state", async (door) => {
+    const router = createDoorsRouter();
+
+    await router.start("/");
+
+    const listener = vi.fn();
+
+    router.subscribe(listener);
+    await DOORS[door](router, { name: "users", params: {}, search: {} });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    router.dispose();
+  });
+
+  test.prop([fc.constantFrom("/", "/nowhere"), arbSteps], {
+    numRuns: NUM_RUNS.standard,
+  })(
+    "from before start() the route source and the root node show each announced state, except the not-found page announced again",
+    async (firstPath, steps) => {
+      const router = createDoorsRouter();
+      let shown: RouteNodeSnapshot = {
+        route: undefined,
+        previousRoute: undefined,
+      };
+      let notifications = 0;
+
+      router.subscribe(({ route, previousRoute }) => {
+        if (!isNotFoundAgain(shown.route, route)) {
+          shown = { route, previousRoute };
+          notifications += 1;
+        }
+      });
+
+      const sources = [
+        createRouteSource(router),
+        createRouteNodeSource(router, ""),
+      ].map((source) => {
+        const listener = vi.fn();
+
+        source.subscribe(listener);
+
+        return { source, listener };
+      });
+
+      const compare = (): void => {
+        const { name, params, search, path } = router.getState()!;
+
+        for (const { source, listener } of sources) {
+          const { route, previousRoute } = source.getSnapshot();
+
+          expect(listener).toHaveBeenCalledTimes(notifications);
+          expect(route).toBe(shown.route);
+          expect(route).toMatchObject({ name, params, search, path });
+          expect(previousRoute).toBe(shown.previousRoute);
+        }
+      };
+
+      await router.start(firstPath);
+      compare();
+
+      for (const step of steps) {
+        await takeStep(router, step);
+        compare();
+      }
+
+      router.dispose();
+    },
+  );
+
+  test.prop([arbNodeName, arbSteps], { numRuns: NUM_RUNS.standard })(
+    "a listener ahead of a node source reads what it told last, and of its live twin what it then tells, a replace() that changes nothing aside",
+    async (node, steps) => {
+      const router = createDoorsRouter();
+
+      await router.start("/");
+
+      const source = createRouteNodeSource(router, node);
+      const live = createLiveRouteNodeSource(router, node);
+      const ahead = vi.fn(source.getSnapshot);
+      const liveAhead = vi.fn(live.getSnapshot);
+      const told = vi.fn(source.getSnapshot);
+
+      router.subscribe(() => {
+        ahead();
+        liveAhead();
+      });
+      source.subscribe(told);
+
+      for (const step of steps) {
+        const shown = source.getSnapshot();
+        const before = router.getState()!;
+
+        ahead.mockClear();
+        liveAhead.mockClear();
+        told.mockClear();
+        await takeStep(router, step);
+
+        const next = told.mock.results.at(0)?.value ?? shown;
+        const now = router.getState()!;
+        const changesNothing =
+          now.transition === before.transition &&
+          now.path === before.path &&
+          router.areStatesEqual(now, before, false);
+
+        for (const { value } of ahead.mock.results) {
+          expect(value).toBe(shown);
+        }
+        for (const { value } of liveAhead.mock.results) {
+          expect(value).toBe(changesNothing ? shown : next);
+        }
+
+        expect(source.getSnapshot()).toBe(next);
+        expect(live.getSnapshot()).toBe(next);
+      }
+
+      router.dispose();
+    },
+  );
+});
 
 describe("lazy-connection", () => {
   test.prop([arbNavigation], { numRuns: NUM_RUNS.standard })(
@@ -424,8 +623,7 @@ describe("reconnect reconcile (#765)", () => {
       expect(source.getSnapshot().route?.name).toBe(nav.name);
       expect(source.getSnapshot().route?.name).toBe(router.getState()?.name);
       // `previousRoute` resets to undefined on a catch-up reconcile — it is a
-      // snap to current state, not an observed navigation (mirrors
-      // createRouteNodeSource's `computeSnapshot(next?.previousRoute)`).
+      // snap to current state, not an observed navigation.
       expect(source.getSnapshot().previousRoute).toBeUndefined();
       // BaseSource registers the listener BEFORE onFirstSubscribe, so the
       // reconcile's updateSnapshot reaches the just-added listener.

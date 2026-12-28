@@ -223,9 +223,8 @@ export const arbDeepRecord: fc.Arbitrary<Record<string, unknown>> =
 
 /**
  * Frozen record — `arbExtendedRecord` post-processed through `Object.freeze`.
- * Route snapshots emitted by `@real-router/core` are always frozen
- * (`stabilizeState` returns frozen objects); Vue's `shallowRef` holds them as
- * opaque references. `shallowEqual` must treat frozen objects identically to
+ * The route states of `@real-router/core` are frozen; Vue's `shallowRef` holds
+ * them as opaque references. `shallowEqual` must treat frozen objects identically to
  * mutable ones — `Object.keys` and `Object.is` both work on frozen instances.
  *
  * Closes §2.4 gap: "Frozen objects — ⛔ LOW (route snapshots всегда frozen)".

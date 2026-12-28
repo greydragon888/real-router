@@ -50,41 +50,5 @@ describe(
         expect(ProfiledHook).toNotHaveRerendered();
       });
     });
-
-    describe("Route Stabilization", () => {
-      it("should stabilize route ref on reload to same route", async () => {
-        await router.start("/users/1");
-
-        const { result, ProfiledHook } = profileHook(
-          () => useRouteNode("users"),
-          { renderOptions: { wrapper } },
-        );
-
-        expect(ProfiledHook).toHaveRenderedTimes(1);
-
-        const initialRoute = result.current.route;
-        const initialSnapshot = {
-          routeName: initialRoute?.name,
-          routePath: initialRoute?.path,
-        };
-
-        ProfiledHook.snapshot();
-
-        await act(async () => {
-          await router.navigate("users.view", { id: "1" }, undefined, {
-            reload: true,
-          });
-        });
-
-        const reloadedRoute = result.current.route;
-        const reloadedSnapshot = {
-          routeName: reloadedRoute?.name,
-          routePath: reloadedRoute?.path,
-        };
-
-        expect(reloadedSnapshot).toStrictEqual(initialSnapshot);
-        expect(reloadedRoute?.path).toBe(initialRoute?.path);
-      });
-    });
   },
 );

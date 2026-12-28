@@ -443,6 +443,10 @@ const HOPS = new Map<string, string>([
   ["packages/ssr-utils/src/getStaticPaths.ts › pathForEntry()", CORES],
   ["packages/ssr-utils/src/hydrationScratchpad.ts", OWN],
   ["packages/svelte/src/attachments/link.ts › turns", OWN],
+  [
+    "packages/svelte/src/components/RouteView.helpers.ts › lookAgain().look",
+    OWN,
+  ],
   ["packages/validation-plugin/src", OWN],
   ["packages/vue/src/RouterProvider.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
@@ -487,6 +491,11 @@ const OWN_PROTOCOL = new Map<string, string>([
     "packages/angular/src/directives/RealLink.ts › onClick › then:catch",
     NAVIGATIONS,
   ],
+  [
+    "packages/angular/src/internal/pages.ts › createPages › then:Promise.resolve",
+    ITS_OWN,
+  ],
+  ["packages/angular/src/internal/pages.ts › createPages › then:then", ITS_OWN],
   [
     "packages/lifecycle-plugin/src/factory.ts › compileHook › then:catch",
     ADOPTED,

@@ -130,3 +130,9 @@ export function renderWithRouter(
 
   return result;
 }
+
+/** Where `MissingItemPage.svelte` looks its record up. */
+export type CheckPlace = "script" | "$effect.pre" | "$effect" | "onMount";
+
+/** What shows `MissingItemPage.svelte` in `MissingItemApp.svelte`. */
+export type ItemHost = "view" | "view of the item's node" | "own switch";

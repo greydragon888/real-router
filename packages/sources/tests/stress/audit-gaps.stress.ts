@@ -25,7 +25,7 @@ import type { Router } from "@real-router/core";
  * - S11.3 — createActiveNameSelector N names × M listeners (§7.3)
  * - S11.4 — BigInt-fallback heap-stability (§7.4, plus §5.A regression)
  * - S11.5 — TRANSITION_CANCEL during activate guard specifically (§7.5)
- * - S11.6 — stabilizeState reload-bypass storm (§7.6)
+ * - S11.6 — a storm of navigations to the page shown (§7.6)
  */
 
 describe("S11.1: destroy() concurrent with router-listener callback", () => {
@@ -471,7 +471,7 @@ describe("S11.5: TRANSITION_CANCEL during activate-guard (separate from deactiva
   // both directions).
 });
 
-describe("S11.6: stabilizeState reload-bypass storm", () => {
+describe("S11.6: a storm of navigations to the page shown", () => {
   let router: Router;
 
   beforeEach(async () => {
@@ -483,35 +483,40 @@ describe("S11.6: stabilizeState reload-bypass storm", () => {
     router.stop();
   });
 
-  it("10000 reload navigations to the same route fire the listener exactly 10000 times with fresh refs", async () => {
-    await router.navigate("admin.dashboard");
+  it.each([
+    ["reload", { reload: true }],
+    ["force", { force: true }],
+  ])(
+    "10000 navigations with %s call the listener exactly 10000 times, each with a new route",
+    async (_flag, options) => {
+      await router.navigate("admin.dashboard");
 
-    const source = createRouteSource(router);
-    let calls = 0;
-    let lastRouteRef: unknown = source.getSnapshot().route;
-    let identicalRefs = 0;
-    const unsub = source.subscribe(() => {
-      calls++;
-      const route = source.getSnapshot().route;
+      const source = createRouteSource(router);
+      let calls = 0;
+      let lastRouteRef: unknown = source.getSnapshot().route;
+      let identicalRefs = 0;
+      const unsub = source.subscribe(() => {
+        calls++;
+        const route = source.getSnapshot().route;
 
-      if (route === lastRouteRef) {
-        identicalRefs++;
+        if (route === lastRouteRef) {
+          identicalRefs++;
+        }
+
+        lastRouteRef = route;
+      });
+
+      const iterations = 10_000;
+
+      for (let i = 0; i < iterations; i++) {
+        await router.navigate("admin.dashboard", {}, undefined, options);
       }
 
-      lastRouteRef = route;
-    });
+      expect(calls).toBe(iterations);
+      // No two consecutive snapshots share the same route reference.
+      expect(identicalRefs).toBe(0);
 
-    const iterations = 10_000;
-
-    for (let i = 0; i < iterations; i++) {
-      await router.navigate("admin.dashboard", {}, undefined, { reload: true });
-    }
-
-    // Every reload navigation must surface as a fresh snapshot — no dedup.
-    expect(calls).toBe(iterations);
-    // No two consecutive snapshots share the same route reference.
-    expect(identicalRefs).toBe(0);
-
-    unsub();
-  });
+      unsub();
+    },
+  );
 });

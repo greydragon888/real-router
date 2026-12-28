@@ -13,8 +13,8 @@
   const data = $derived(route.current.context.data as HomeData | undefined);
 
   // Escape hatch: mark "data" stale, then trigger a same-route reload.
-  // Reload bypasses stabilizeState dedupe (#605), so useRoute() re-emits
-  // the fresh snapshot written by the plugin's subscribeLeave handler.
+  // The reload commits a new state, so useRoute() re-emits with the fresh
+  // data written by the plugin's subscribeLeave handler.
   function handleRefresh(): void {
     const current = route.current;
 

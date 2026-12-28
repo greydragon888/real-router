@@ -6,6 +6,7 @@ import {
 } from "@angular/core";
 import { createRouteSource } from "@real-router/sources";
 
+import { createRender, injectPage, injectPages } from "../internal/pages";
 import { ROUTE } from "../providers";
 import { injectOrThrow } from "./injectOrThrow";
 import { injectRouter } from "./injectRouter";
@@ -29,7 +30,16 @@ export function injectRoute<
 >(): NonNullRouteSignals<P> {
   assertInInjectionContext(injectRoute);
 
-  const signals = injectOrThrow(ROUTE, "injectRoute") as RouteSignals<P>;
+  const { navigator, routeState } = injectOrThrow(ROUTE, "injectRoute");
+  const pages = injectPages();
+  const page = injectPage(pages);
+
+  const signals = {
+    navigator,
+    // An application may give a component a route of its own.
+    routeState:
+      pages?.routeState === routeState ? pages.routeFor(page) : routeState,
+  } as RouteSignals<P>;
 
   // Read the snapshot once: the signal is reactive, but the throw-guard
   // and any future use of the snapshot within this call should observe the
@@ -59,12 +69,11 @@ export function injectRoute<
   const cdr = inject(ChangeDetectorRef, { optional: true });
 
   if (cdr) {
-    const source = createRouteSource(injectRouter());
-    const unsub = source.subscribe(() => {
-      cdr.detectChanges();
-    });
-
-    inject(DestroyRef).onDestroy(unsub);
+    inject(DestroyRef).onDestroy(
+      createRouteSource(injectRouter()).subscribe(
+        createRender(cdr, pages, page),
+      ),
+    );
   }
 
   return signals as NonNullRouteSignals<P>;

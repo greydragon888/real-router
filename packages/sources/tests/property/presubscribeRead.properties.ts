@@ -55,10 +55,6 @@ interface LazyRow {
   readonly takesEveryAnnouncement: (args: RowArgs) => boolean;
 }
 
-function sameRoute(a: State | undefined, b: State | undefined): boolean {
-  return a?.path === b?.path && a?.name === b?.name;
-}
-
 function nodeRouteOf(
   state: State | undefined,
   nodeName: string,
@@ -100,27 +96,39 @@ const arbArgsWithoutFragment: fc.Arbitrary<RowArgs> = arbArgs.map(
   }),
 );
 
+const NODE_ROW: Omit<LazyRow, "make"> = {
+  isCurrent: (router, snapshot, { nodeName }) =>
+    (snapshot as { route: State | undefined }).route ===
+    nodeRouteOf(router.getState(), nodeName),
+  hasPreviousRoute: true,
+  // A nested node's listener drops the navigations that do not touch it.
+  takesEveryAnnouncement: ({ nodeName }) => nodeName === "",
+};
+
+const ROUTE_ROW: Omit<LazyRow, "make"> = {
+  isCurrent: (router, snapshot) =>
+    (snapshot as { route: State | undefined }).route === router.getState(),
+  hasPreviousRoute: true,
+  takesEveryAnnouncement: () => true,
+};
+
 const LAZY: Readonly<Record<string, LazyRow>> = {
   createRouteNodeSource: {
+    ...NODE_ROW,
     make: (router, { nodeName }) => api.createRouteNodeSource(router, nodeName),
-    isCurrent: (router, snapshot, { nodeName }) =>
-      sameRoute(
-        (snapshot as { route: State | undefined }).route,
-        nodeRouteOf(router.getState(), nodeName),
-      ),
-    hasPreviousRoute: true,
-    // A nested node's listener drops the navigations that do not touch it.
-    takesEveryAnnouncement: ({ nodeName }) => nodeName === "",
+  },
+  createLiveRouteNodeSource: {
+    ...NODE_ROW,
+    make: (router, { nodeName }) =>
+      api.createLiveRouteNodeSource(router, nodeName),
   },
   createRouteSource: {
+    ...ROUTE_ROW,
     make: (router) => api.createRouteSource(router),
-    isCurrent: (router, snapshot) =>
-      sameRoute(
-        (snapshot as { route: State | undefined }).route,
-        router.getState(),
-      ),
-    hasPreviousRoute: true,
-    takesEveryAnnouncement: () => true,
+  },
+  createLiveRouteSource: {
+    ...ROUTE_ROW,
+    make: (router) => api.createLiveRouteSource(router),
   },
   createActiveRouteSource: {
     args: arbArgsWithoutFragment,
