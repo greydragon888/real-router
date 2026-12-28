@@ -18,7 +18,7 @@
 </script>
 
 <RouterProvider {router}>
-  <Layout title="Real-Router — Link Action" {links}>
+  <Layout title="Real-Router — Link Attachment" {links}>
     <RouteView nodeName="">
       {#snippet home()}
         <Home />

@@ -5070,7 +5070,7 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  web/svelte/link-action:
+  web/svelte/link-attachment:
     dependencies:
       '@real-router/browser-plugin':
         specifier: '*'
