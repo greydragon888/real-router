@@ -82,7 +82,7 @@ function installFakeIntersectionObserver(): void {
 const FRAME_MS = 16;
 // A frame plus the spy's trailing debounce, with room to spare.
 const EMIT_MS = 200;
-// The spy's mutation debounce, with room to spare.
+// The time in which the spy learns of a change of the page, with room to spare.
 const RECONCILE_MS = 260;
 // The cooldown's safety timeout.
 const COOLDOWN_MS = 500;
@@ -414,7 +414,7 @@ describe("RouterProvider — scrollSpy behaviour", () => {
   });
 
   describe("debouncing", () => {
-    it("asks for one animation frame for a burst of intersections", () => {
+    it("asks for one animation frame for a burst of intersections", async () => {
       const first = anchor("section-1");
       const second = anchor("section-2");
 
@@ -425,6 +425,8 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       for (let i = 0; i < 5; i++) {
         intersect([entry(first, 50 + i), entry(second, 300 + i)]);
       }
+
+      await advance(EMIT_MS);
 
       expect(frameLog.requests - before).toBe(1);
     });
@@ -452,7 +454,7 @@ describe("RouterProvider — scrollSpy behaviour", () => {
     });
   });
 
-  describe("cooldown after a hash navigation", () => {
+  describe("cooldown after a navigation", () => {
     it("emits soon after a scrollend on the window", async () => {
       const target = anchor("section-1");
 
@@ -577,7 +579,7 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       });
     });
 
-    it("does not cool down on a navigation that leaves the hash alone", async () => {
+    it("cools down on a navigation that leaves the hash alone, too: it may take the page to its top", async () => {
       const target = anchor("section-1");
 
       renderSpy(router, { selector: "[id]" });
@@ -589,9 +591,14 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       intersect([entry(target, 50)]);
       await advance(EMIT_MS);
 
-      const { pathname, hash } = globalThis.location;
+      const cooling = currentHash();
 
-      expect(`${pathname}${hash}`).toBe("/about#section-1");
+      await advance(COOLDOWN_MS);
+
+      expect({ cooling, after: currentHash() }).toStrictEqual({
+        cooling: "",
+        after: "#section-1",
+      });
     });
   });
 
@@ -675,30 +682,124 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       expect(latestIo().observed.has(late)).toBe(true);
     });
 
-    it("reconciles a burst of DOM changes once, after the last one", async () => {
-      const first = section("first");
-      const second = section("second");
-
+    it("goes over a page that keeps changing four times a second, and leaves out none of the anchors that come", async () => {
       renderSpy(router, { selector: "[id]" });
+      await advance(RECONCILE_MS);
 
-      await domChange(() => {
-        document.body.append(first);
-      });
-      await advance(200);
-      await domChange(() => {
-        document.body.append(second);
-      });
-      await advance(100);
+      const find = vi.spyOn(document, "querySelectorAll");
+      const come = Array.from({ length: 10 }, (_, n) => section(`come-${n}`));
 
-      const midway = latestIo().observed.has(first);
+      for (const element of come) {
+        await domChange(() => {
+          document.body.append(element);
+        });
+        await advance(100);
+      }
 
-      await advance(200);
+      const during = find.mock.calls.length;
+
+      await advance(RECONCILE_MS);
+
+      const missing = come.filter(
+        (element) => !latestIo().observed.has(element),
+      );
+
+      // A look at the page, which has not changed since.
+      find.mockClear();
+      intersect(come.map((element) => entry(element, 50)));
+      await advance(EMIT_MS);
 
       expect({
-        midway,
-        first: latestIo().observed.has(first),
-        second: latestIo().observed.has(second),
-      }).toStrictEqual({ midway: false, first: true, second: true });
+        during,
+        missing,
+        atRest: find.mock.calls.length,
+        hash: currentHash(),
+      }).toStrictEqual({ during: 3, missing: [], atRest: 0, hash: "#come-0" });
+    });
+
+    it("observes in the next frame what the page has become, when it is drawn anew while a look waits", async () => {
+      const first = section("first");
+      const second = section("second");
+      const third = section("third");
+
+      document.body.append(first);
+      renderSpy(router, { selector: "[id]" });
+      await advance(RECONCILE_MS);
+      intersect([entry(first, 50)]);
+      await domChange(() => {
+        first.replaceWith(second);
+      });
+      // The look, which finds an anchor that the browser has not reported yet.
+      await advance(FRAME_MS + 150);
+      await domChange(() => {
+        second.replaceWith(third);
+      });
+      await advance(FRAME_MS);
+
+      expect([...latestIo().observed]).toStrictEqual([third]);
+    });
+
+    it("waits two frames, and no longer, for the report of an anchor that has come", async () => {
+      renderSpy(router, { selector: "[id]" }, <h2 id="first" />);
+      intersect([entry(screen.getByRole("heading"), 50)]);
+      await domChange(() => {
+        anchor("late");
+      });
+      await advance(2 * FRAME_MS + 150);
+
+      const waiting = currentHash();
+
+      await advance(FRAME_MS);
+
+      expect([waiting, currentHash()]).toStrictEqual(["", "#first"]);
+    });
+
+    it("looks a while after a report again once a wait is over", async () => {
+      const first = anchor("first");
+      const late = section("late");
+
+      renderSpy(router, { selector: "[id]" });
+      intersect([entry(first, 50)]);
+      await domChange(() => {
+        document.body.append(late);
+      });
+      await advance(EMIT_MS);
+      intersect([entry(late, 20)]);
+
+      const atOnce = currentHash();
+
+      await advance(EMIT_MS);
+
+      expect([atOnce, currentHash()]).toStrictEqual(["#first", "#late"]);
+    });
+
+    it("waits once, and not for each report of a page that is drawn anew faster than the browser reports it", async () => {
+      const first = anchor("first");
+      const second = section("second");
+      const third = section("third");
+      const fourth = section("fourth");
+
+      renderSpy(router, { selector: "[id]" });
+      intersect([entry(first, 50)]);
+      await domChange(() => {
+        first.replaceWith(second);
+      });
+      await advance(FRAME_MS + 150);
+      // One goes into the zone from above it, and the other is below it.
+      entry(third, -50);
+      entry(fourth, 250);
+      await domChange(() => {
+        second.replaceWith(third, fourth);
+      });
+      intersect([
+        Object.assign(entry(second, 50), {
+          rootBounds: { top: 0, bottom: 200, left: 0, right: 800 },
+        }),
+      ]);
+
+      expect(currentHash()).toBe("#third");
+      // The report calls for a look of its own, and the wait is over.
+      expect(vi.getTimerCount()).toBe(1);
     });
 
     it("observes anchors added to a scroll container that mounted later", async () => {
@@ -761,6 +862,21 @@ describe("RouterProvider — scrollSpy behaviour", () => {
         afterRebuild: "",
         after: "#inside",
       });
+    });
+
+    it("takes no report of an anchor that has gone before it comes", async () => {
+      const gone = anchor("gone");
+      const next = anchor("next");
+
+      renderSpy(router, { selector: "[id]" });
+      await domChange(() => {
+        gone.remove();
+      });
+      await advance(RECONCILE_MS);
+      intersect([entry(gone, 50), entry(next, 100)]);
+      await advance(EMIT_MS);
+
+      expect(currentHash()).toBe("#next");
     });
 
     it("forgets an anchor removed while a transition held the emit", async () => {
@@ -886,6 +1002,24 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it("unmount ends a look that waits for the report of an anchor", async () => {
+      const first = anchor("first");
+      const view = renderSpy(router, { selector: "[id]" });
+
+      intersect([entry(first, 50)]);
+      await domChange(() => {
+        anchor("second");
+      });
+      await advance(FRAME_MS + 150);
+
+      // The frame that it waits for, and nothing of what the look has done.
+      expect(vi.getTimerCount()).toBe(1);
+
+      view.unmount();
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("an intersection delivered after unmount neither emits nor schedules", async () => {
       const target = anchor("section-1");
       const navigateSpy = vi.spyOn(router, "navigate");
@@ -945,6 +1079,20 @@ describe("RouterProvider — scrollSpy without a URL plugin", () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it("does not warn of an invalid selector once it has disabled itself", async () => {
+    await act(async () => {
+      await router.start("/docs");
+    });
+    renderSpy(router, { selector: "[" });
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("state.context.url is not claimed"),
+    );
+    expect(console.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("invalid selector"),
+    );
+  });
+
   it("does not emit when the router starts inside the debounce window", async () => {
     const navigateSpy = vi.spyOn(router, "navigate");
     const target = anchor("section-1");
@@ -975,6 +1123,18 @@ describe("RouterProvider — scrollSpy without a URL plugin", () => {
     intersect([entry(target, 50)]);
 
     expect(frameLog.requests - before).toBe(0);
+  });
+
+  it("schedules nothing for a change of the page once it has disabled itself", async () => {
+    await act(async () => {
+      await router.start("/docs");
+    });
+    renderSpy(router, { selector: "[id]" });
+    await domChange(() => {
+      anchor("late");
+    });
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("schedules nothing for navigations and scrolls once it has disabled itself", async () => {

@@ -254,6 +254,26 @@ describe("provideRealRouter — scrollSpy", () => {
       expect(hashOf()).toBe("section-1");
     });
 
+    it("names a section that comes to a page which never stops changing (#3428)", async () => {
+      const late = section("section-1", true);
+      const time = document.createElement("p");
+
+      installReportingObserver([late]);
+      late.element.remove();
+      document.body.append(time);
+      installSpy();
+
+      const clock = setInterval(() => {
+        time.textContent = String(Date.now());
+      }, 100);
+
+      document.body.append(late.element);
+      await vi.advanceTimersByTimeAsync(1000);
+      clearInterval(clock);
+
+      expect(hashOf()).toBe("section-1");
+    });
+
     it("keeps the section of a link until the reader scrolls (#3370)", async () => {
       const picked = section("section-1", false);
       const next = section("section-2", false);
