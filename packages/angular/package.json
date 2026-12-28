@@ -65,7 +65,7 @@
     "@angular/platform-browser": "~22.3.0",
     "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
-    "rimraf": "6.1.5",
+    "rimraf": "6.1.6",
     "typescript": "6.0.3"
   },
   "peerDependencies": {
