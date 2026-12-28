@@ -25,7 +25,7 @@ import { RouterError, lockSharedError } from "../../RouterError";
 export const CACHED_ALREADY_STARTED_ERROR = new RouterError(
   errorCodes.ROUTER_ALREADY_STARTED,
 );
-// One instance per process, handed to every `.catch()` on `start()`, so its own
-// fields are locked for the reason `NavigationNamespace/constants.ts` gives its
-// three, and it stays extensible for the same tools (#2775).
+// One instance per copy of core, handed to every `.catch()` on `start()`, so its
+// own fields are locked for the reason `NavigationNamespace/constants.ts` gives
+// its three, and it stays extensible for the same tools (#2775).
 lockSharedError(CACHED_ALREADY_STARTED_ERROR);

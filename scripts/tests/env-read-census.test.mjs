@@ -87,9 +87,15 @@ const ENV_SHARED = ["browser-env", "ssr"];
 /**
  * The places in isomorphic code that read the environment: a file, a name of
  * NAMES, and the member read off the name when the place allows that member
- * alone.
+ * alone, `null` when it allows none.
  */
 const NAMED = [
+  {
+    file: "packages/core/src/perBuild.ts",
+    name: "globalThis",
+    member: null,
+    why: "the object the copies of one build of core find each other on: every environment has it, and core reads nothing of an environment off it",
+  },
   {
     file: "packages/core/src/utils/logger/RouterLogger.ts",
     name: "console",
@@ -246,9 +252,9 @@ function layerOf(path, policy) {
   return undefined;
 }
 
-/** @param {{ name: string, member?: string }} read */
+/** @param {{ name: string, member?: string | null }} read */
 const spell = ({ name, member }) =>
-  member === undefined ? name : `${name}.${member}`;
+  member === undefined ? name : `${name}.${member ?? "(no member)"}`;
 
 /**
  * The census of the files under `packages/` and `shared/`.
@@ -279,7 +285,7 @@ function census(entries, policy) {
   const allows = (place, read) =>
     place.file === read.file &&
     place.name === read.name &&
-    (place.member === undefined || place.member === read.member);
+    (place.member === undefined || place.member === (read.member ?? null));
   const packages = entries.flatMap(
     ({ path }) => /^packages\/([^/]+)\/package\.json$/u.exec(path)?.[1] ?? [],
   );
@@ -501,6 +507,7 @@ test("fixture: the named places are written out", () => {
   assert.deepEqual(
     NAMED.map((place) => `${place.file} ${spell(place)}`),
     [
+      "packages/core/src/perBuild.ts globalThis.(no member)",
       "packages/core/src/utils/logger/RouterLogger.ts console",
       "packages/rx/src/RxObservable.ts console.error",
     ],
@@ -635,11 +642,12 @@ test("fixture: isomorphic code is red, an environment-specific place is allowed,
   ]);
 });
 
-test("fixture: a named place allows its name, and only its member when it names one", () => {
+test("fixture: a named place allows its name, only its member when it names one, and none at `null`", () => {
   const policy = {
     ...POLICY,
     named: [
       { file: "packages/core/src/log.ts", name: "console" },
+      { file: "packages/core/src/bare.ts", name: "globalThis", member: null },
       { file: "packages/rx/src/rx.ts", name: "console", member: "error" },
     ],
   };
@@ -650,6 +658,10 @@ test("fixture: a named place allows its name, and only its member when it names 
         "log.ts",
         "typeof console;\nconsole[level](m);\nwindow.x;\n",
       ),
+      {
+        path: "packages/core/src/bare.ts",
+        text: "globalThis[key];\nglobalThis.document.title;\n",
+      },
       ...pkg("rx", "rx.ts", "console.error(e);\nconsole.log(e);\n"),
       ...pkg("sources", "log.ts", "console.warn(w);\n"),
     ],
@@ -658,6 +670,7 @@ test("fixture: a named place allows its name, and only its member when it names 
 
   assert.deepEqual(offenders, [
     "packages/core/src/log.ts:3: reads window.x",
+    "packages/core/src/bare.ts:2: reads globalThis.document",
     "packages/rx/src/rx.ts:2: reads console.log",
     "packages/sources/src/log.ts:1: reads console.warn",
   ]);

@@ -2,6 +2,7 @@
 
 import { errorCodes, UNSAFE_KEY } from "./constants";
 import { recordConstruction } from "./navigationEnds";
+import { perBuildBase } from "./perBuild";
 import { putField } from "./utils/ingest";
 import { isPlainBag, shapeOf } from "./utils/plainBag";
 
@@ -140,7 +141,12 @@ export function lockSharedError(error: RouterError): void {
   }
 }
 
-export class RouterError extends Error {
+const RouterErrorBase = perBuildBase(
+  "RouterError",
+  class extends Error {},
+) as ErrorConstructor;
+
+export class RouterError extends RouterErrorBase {
   [key: string]: unknown;
 
   // Using public properties to ensure structural compatibility

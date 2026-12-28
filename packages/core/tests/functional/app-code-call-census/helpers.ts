@@ -909,17 +909,19 @@ export class PlaceCollector {
   }
 
   private visitUnresolved(call: CallNode): void {
-    // A class with no constructor of its own has no signature to resolve to.
-    const created = ts.isNewExpression(call)
-      ? this.checker.getTypeAtLocation(call.expression).getSymbol()
-      : undefined;
+    const callee = calleeOf(call);
+    // A class with no constructor of its own has no signature to resolve to,
+    // for a `new` of it or for the `super()` of a class that extends it.
+    const created =
+      ts.isNewExpression(call) || callee.kind === ts.SyntaxKind.SuperKeyword
+        ? this.checker.getTypeAtLocation(callee).getSymbol()
+        : undefined;
     const declaredHere = created?.declarations?.some(
-      (declaration) =>
-        ts.isClassDeclaration(declaration) && !isLibrary(declaration),
+      (declaration) => ts.isClassLike(declaration) && !isLibrary(declaration),
     );
 
     if (declaredHere !== true) {
-      this.unresolved.push(this.keyOf(call, calleeOf(call).getText()));
+      this.unresolved.push(this.keyOf(call, callee.getText()));
     }
   }
 

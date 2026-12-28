@@ -6,7 +6,7 @@
 
 `@real-router/core` is the **main package** — a facade over namespaces and stores, with FSM-driven lifecycle, plugin system, and tree-shakeable standalone API functions. All state transitions go through a finite state machine; all events flow through a typed event emitter.
 
-**Key role:** Router.ts is a thin facade that validates inputs and delegates to namespaces. No business logic in the facade. Standalone API functions (`getRoutesApi`, `getPluginApi`, etc.) access internals via a `WeakMap` registry — enabling tree-shaking without exposing private state.
+**Key role:** Router.ts is a thin facade that validates inputs and delegates to namespaces. No business logic in the facade. Standalone API functions (`getRoutesApi`, `getPluginApi`, etc.) access internals via a `WeakMap` registry, so a door nobody imports stays out of the bundle and the router carries no member that leads to its internals.
 
 ## Package Structure
 
@@ -20,6 +20,7 @@ core/
 │   ├── RouterError.ts               — Typed error class
 │   ├── constants.ts                 — Error codes, events, limits
 │   ├── internals.ts                 — WeakMap registry for API functions, plus the refusals the facade and the doors share
+│   ├── perBuild.ts                  — What the copies of one build of core hold in common: the registry, and what else knows an object by its identity
 │   ├── transitionPath.ts            — Transition path calculation (reads route param-source meta via a RouteMetaLookup callback → getMetaForState)
 │   ├── helpers.ts                   — Merge, comparison and state-freeze semantics
 │   ├── dependenciesStore.ts         — The dependency store: its record and the operations core runs on it
@@ -208,7 +209,7 @@ Standalone API functions need access to router internals without exposing them p
 
 ```typescript
 // internals.ts
-const internals = new WeakMap<object, RouterInternals>();
+const internals = perBuild("routers", new WeakMap<object, RouterInternals>());
 
 // Router constructor registers the internals bag
 registerInternals(this, {
@@ -227,7 +228,40 @@ export function getRoutesApi(router: Router): RoutesApi {
 }
 ```
 
-**Why WeakMap?** No public exposure of private state. GC-safe. Tree-shakeable.
+**Why WeakMap?** No member of the router leads to its internals. GC-safe. Tree-shakeable.
+
+### Copies of One Build
+
+One page or one process can load core twice though it is installed once. Vite's
+dev server pre-bundles the root entry and serves a subpath that an adapter
+imports as it is; Node loads one file for `import` and another for `require`.
+Each copy evaluates its modules anew, and core knows a router, a codec's answer
+or a navigation's end by the identity of an object.
+
+`perBuild(name, own)` answers with the value every copy of one build knows as
+`name`. The first copy to load puts a `Map` on `globalThis`, under a symbol that
+carries the name of the build, and the later ones take their collections from
+it. The name is the version and a fingerprint of the sources
+(`scripts/build-name.mjs`), one for the ES modules and the CommonJS files.
+
+- **A `WeakMap`, a `WeakSet` and a `Symbol()` go through it.** What a module
+  keeps for itself all the same is listed with a reason in
+  `tests/functional/per-build-authority-3399.test.ts`, which reads the sources
+  and fails on anything else.
+- **`Router` and `RouterError` answer `instanceof` for all copies.** Each extends
+  an empty base (`perBuildBase`), whose `Symbol.hasInstance` looks for the base
+  of any copy in a value's chain once the platform has said no. The copies share
+  the prototypes of the bases and no class: two copies can be compiled to
+  different syntax, and then one cannot extend a class of the other. The
+  prototypes are in a `WeakSet`, so a copy nothing uses is collected.
+  The method is not in `Router` itself: there it would keep what `Router` refers
+  to in a bundle that takes a door of `/api` and makes no router.
+- **Two builds share nothing**: a copy reads what another one wrote, so the two
+  have to agree on its shape. A door refuses a router of another build and names
+  the build of each. The router carries its own under a second symbol,
+  `Symbol.for("real-router.build")`; one that has none is of an older version.
+- **Core run from its sources names no build**, so its copies are separate.
+- **Any code on the page can reach a router's internals** through that record.
 
 ### Wiring System
 

@@ -33,6 +33,7 @@ import {
   registeredCodec,
   resetStore,
 } from "../namespaces/RoutesNamespace/routesStore";
+import { perBuild } from "../perBuild";
 import { raiser } from "../RouterError";
 import { getTransitionPath } from "../transitionPath";
 import { putField } from "../utils/ingest";
@@ -881,7 +882,7 @@ function getRoute<
 // capture `ctx`/`store`, both stable for the router's lifetime, so caching is safe.
 // Single cast site: the value is stored as `unknown` (RoutesApi is invariant in
 // Dependencies, so one typed map can't hold every instantiation) and cast on read.
-const cache = new WeakMap<object, unknown>();
+const cache = perBuild("routesApis", new WeakMap<object, unknown>());
 
 export function getRoutesApi<
   Dependencies extends DefaultDependencies = DefaultDependencies,

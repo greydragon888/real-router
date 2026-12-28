@@ -21,6 +21,7 @@ import {
   unresolvedAddress,
 } from "../namespaces/RoutesNamespace/readAddress";
 import { validateSetRootPath } from "../namespaces/RoutesNamespace/routeGuards";
+import { perBuild } from "../perBuild";
 import { buildURL, canonicalize, materialize } from "../pipeline";
 import { raiser } from "../RouterError";
 import { copyFields, emptyRecord, putField } from "../utils/ingest";
@@ -78,7 +79,7 @@ const objectKeys = Object.keys;
 // `tests/functional/plugin-api-stub-seam-authority-1805.test.ts` owns the sets
 // and measures the order-dependence, because naming them in prose has been
 // wrong twice.
-const cache = new WeakMap<object, PluginApi>();
+const cache = perBuild("pluginApis", new WeakMap<object, PluginApi>());
 
 export function getPluginApi<
   Dependencies extends DefaultDependencies = DefaultDependencies,

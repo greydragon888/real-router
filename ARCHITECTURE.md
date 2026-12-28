@@ -222,6 +222,7 @@ wiring/ (construction-time)
 types/         — public types: the @real-router/core/types subpath and the module-augmentation site
 routerFSM.ts   — the router's transition table, configured over utils/fsm
 internals.ts   — the WeakMap<Router, RouterInternals> registry + createInterceptable()
+perBuild.ts    — what the copies of one build of core hold in common, that registry among it
 validation.ts  — the @real-router/core/validation subpath: core's rules the plugins reuse; no door to the router
 ```
 
@@ -592,7 +593,8 @@ These are deliberately designed constraints. Violating them will break the syste
 ### Packages
 
 - **Shared sources are never imported by end users** — `shared/` is bundled into the packages that link it, at build time.
-- **`core` is isomorphic** — of the environment it reads only the host console, in the router's logger (see "A plugin is isomorphic by default" above). The `start(path)` method requires a path; browser-plugin makes it optional by injecting `browser.getLocation()` via interceptor.
+- **`core` is isomorphic** — of the environment it reads the host console, in the router's logger (see "A plugin is isomorphic by default" above), and the global object, on which the copies of one build find each other (below). The `start(path)` method requires a path; browser-plugin makes it optional by injecting `browser.getLocation()` via interceptor.
+- **Copies of one build of `core` are one core** — Vite's dev server, and a Node process that both imports and requires `core`, load it twice though it is installed once. What `core` knows an object by — a `WeakMap`, a `WeakSet`, a `Symbol()` — therefore comes from `perBuild()`, which keeps it on `globalThis` under the name of the build, the version with a fingerprint of the sources. One that a module kept for itself would split the copies, often without an error. Copies of two builds share nothing, and each refuses the routers of the other.
 
 ## Boundaries
 

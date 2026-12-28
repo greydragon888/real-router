@@ -679,7 +679,7 @@ describe("cached rejection errors lock their fields (#1606 backstop)", () => {
 
     expect(caught?.code).toBe(errorCodes.ROUTER_NOT_STARTED);
 
-    // The instance is a process-wide singleton: a strict-mode write must throw
+    // The instance is one per copy of core: a strict-mode write must throw
     // (sloppy-mode writes become silent no-ops) — either way the corruption
     // cannot reach the next consumer of the same error class.
     expect(() => {

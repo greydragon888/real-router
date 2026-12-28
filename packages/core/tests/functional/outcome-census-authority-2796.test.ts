@@ -286,6 +286,22 @@ function codeCheckOf(node: ts.Node): string | undefined {
   return undefined;
 }
 
+/**
+ * What a declaration holds: its initializer, or what `perBuild("…", own)`
+ * takes as this copy's own.
+ */
+function heldBy(
+  declaration: ts.VariableDeclaration,
+): ts.Expression | undefined {
+  const { initializer } = declaration;
+
+  return initializer !== undefined &&
+    ts.isCallExpression(initializer) &&
+    initializer.expression.getText() === "perBuild"
+    ? initializer.arguments[1]
+    : initializer;
+}
+
 /** Does `identifier` name a module-level variable holding `new WeakSet(…)`? */
 function isModuleWeakSet(identifier: ts.Identifier): boolean {
   const sourceFile = identifier.getSourceFile();
@@ -297,11 +313,13 @@ function isModuleWeakSet(identifier: ts.Identifier): boolean {
     }
 
     for (const declaration of statement.declarationList.declarations) {
+      const held = heldBy(declaration);
+
       found ||=
         declaration.name.getText() === identifier.text &&
-        declaration.initializer !== undefined &&
-        ts.isNewExpression(declaration.initializer) &&
-        declaration.initializer.expression.getText() === "WeakSet";
+        held !== undefined &&
+        ts.isNewExpression(held) &&
+        held.expression.getText() === "WeakSet";
     }
   }
 

@@ -12,6 +12,7 @@ import {
 } from "../../engine";
 import { assertRouteNameIsString } from "../../guards";
 import { copyOwnData } from "../../helpers";
+import { perBuild } from "../../perBuild";
 import { raiser } from "../../RouterError";
 import { putField } from "../../utils/ingest";
 import { adoptThenable, ignoreRejection } from "../../utils/thenable";
@@ -428,7 +429,10 @@ function assertForwardTargetExists(
  * `registered-codec-2348.test.ts` holds `add` and `cloneRouter`, the doors
  * that copy a config.
  */
-const registeredCodecs = new WeakMap<object, unknown>();
+const registeredCodecs = perBuild(
+  "registeredCodecs",
+  new WeakMap<object, unknown>(),
+);
 
 /** The codec the application registered behind one of the store's wrappers. */
 export function registeredCodec<Codec extends object>(wrapper: Codec): Codec {

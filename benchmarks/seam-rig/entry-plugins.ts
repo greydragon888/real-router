@@ -1,7 +1,7 @@
 // Core PLUS the two first-party plugins that sit on the injection seams.
 // ⚠ The `@real-router/core*` aliases in `build.sh` are what keep this to ONE
-// copy of core; without them the plugins resolve their own and every router
-// fails the internals lookup.
+// copy of core; without them the plugins resolve their own, whose doors refuse
+// every router.
 export { createRouter } from "./packages/core/src/index";
 
 export { getPluginApi } from "./packages/core/src/api/index";

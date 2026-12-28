@@ -628,6 +628,17 @@ declaration, because the call site of an imported one holds only the name.
 Neither authority asks which calls REACH a site;
 `log-site-channel-2821.test.ts` pins the sites #2821 found, call by call.
 
+**A module keeps nothing for itself.** A `WeakMap`, a `WeakSet` and a `Symbol()`
+go through `perBuild("<name>", …)` (`src/perBuild.ts`), and a class that a caller
+or core asks `instanceof` about extends a `perBuildBase("<name>", …)`, as
+`RouterError` does: one page can load two copies of one build, and a collection
+of a module's own splits them, often without an error (#3399). What a module has
+to keep all the same — a `let`, a filled collection, an object that core compares
+by identity — needs a line in `OWN` of
+`tests/functional/per-build-authority-3399.test.ts`, with the reason why a
+second copy gives the same answer. The operations two copies are held to are in
+`two-copies-3399.test.ts`, one at least per function of `/api`.
+
 ### Modifying Existing Methods
 
 Validation changes go in `@real-router/validation-plugin`'s

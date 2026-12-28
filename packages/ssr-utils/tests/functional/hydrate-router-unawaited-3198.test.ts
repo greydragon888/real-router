@@ -34,7 +34,7 @@ import type { HydrateRouterOptions } from "@real-router/ssr-utils";
  *   logged once by the router's logger when dropped, not when handled, and
  *   is never unhandled;
  * - an awaiting caller still gets the rejection;
- * - a value that is not a router of this copy of core is refused
+ * - a value that is not a router of this build of core is refused
  *   synchronously: the net reports to that router's logger, and a programmer
  *   error is not an outcome a `.catch()` written for hydration should take.
  */
@@ -462,7 +462,7 @@ describe("a value that is not a router of this core is refused synchronously (#3
     [
       "a Proxy over a router",
       (router: Router): unknown => new Proxy(router, {}),
-      /^TypeError: \[real-router\] This IS a router, but not one this copy/,
+      /^TypeError: \[real-router\] This is not the router itself but a stand-in/,
     ],
     [
       "an object that is not a router",

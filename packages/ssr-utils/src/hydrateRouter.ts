@@ -101,8 +101,8 @@ export function hydrateRouter(
   source: string | { path: string },
   options?: HydrateRouterOptions,
 ): Promise<State> {
-  // ⚑ Refuses a non-router, a Proxy over one and a router built by another
-  // copy of core with core's own message (#2294), synchronously: the net below
+  // ⚑ Refuses a non-router, a Proxy over one and a router of another build of
+  // core with core's own message (#2294), synchronously: the net below
   // reports to this router's logger (#3198). The scratchpad is keyed by
   // identity and a plugin reads it with the router it was installed on, so
   // without this a wrapper would hydrate a key nothing reads.

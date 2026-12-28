@@ -12167,6 +12167,8 @@ the config and comparing the task hash:
 
 > **Updated (2026-12-27).** One input for both entries, the `solid` condition and the guard stay. `dist/cjs` is gone, and `import` and `require` are one key, `default`. `dist/esm` is compiled by `@solidjs/compiler`, and the plugin that reads `solid` is `@solidjs/vite-plugin`. See "The Solid adapter runs on Solid 2 and ships ES modules only".
 
+> **Updated (2026-12-27, #3399).** The `solid` condition also keeps the package out of the pre-bundle of Vite's dev server, and there an application got a second copy of core. See "Copies of one build of core are one core".
+
 ### Problem
 
 Two defects in what `@real-router/solid` published, both invisible inside the
@@ -12305,6 +12307,8 @@ No `turbo.json` change was needed: with `turbo run --dry=json`, reordering the
   shape, not that they execute.
 
 ## One refusal, three causes — core says which (#2294, 2026-09-13)
+
+> **Superseded in part (2026-12-27, #3399).** A router of another copy of the same build is served: the copies of one build share the registry. The third cause is a router of another build. A second symbol, `Symbol.for("real-router.build")`, tells it from a stand-in for a router of this one, and each of the two has a message of its own. See "Copies of one build of core are one core".
 
 Core identifies a router by object IDENTITY in a module-level `WeakMap`
 (`internals.ts`). The lookup therefore misses for three unrelated things, and it
@@ -12933,6 +12937,8 @@ All five are style rules — ESLint `meta.type` `suggestion`, or `layout` for th
 
 ## Hydration scratchpad moves to `ssr-utils`, and the loader plugins take it as a dependency (2026-09-17)
 
+> **Updated (2026-12-27, #3399).** What core refuses is a router of another build; a copy of its own build it serves. And core keeps its registry in a record on `globalThis` now, past the bar that "Why a plain dependency, not a peer" quotes. The scratchpad stays a `WeakMap` of each copy of `ssr-utils`. See "Copies of one build of core are one core".
+
 ### Problem
 
 `RouterInternals.hydrationState` was state core never read — core only initialised the slot. `ssr-utils`' `hydrateRouter` wrote it and `shared/ssr`'s loader read it, both through `getInternals` on `@real-router/core/validation`. That kept a writable member on the internals bag, one of the two that stop it being frozen, and a reader of the door #2386 retires.
@@ -13449,6 +13455,9 @@ The two periods built different trees, so this is not an A/B. Nothing in it pays
 > ⚠ Superseded later on 2026-09-27 in one respect: the manifests declare
 > `@real-router/*` as `*`, and the lockfile records the release. See "The
 > examples declare `@real-router/*` as `*`".
+
+> **Updated (2026-12-27, #3399).** The control that forces core into Vite's SSR
+> graph renders the page now: the two copies are of one build of core.
 
 **Problem.** The 145 example packages were members of the root workspace and took `@real-router/*` as `workspace:^`, so the root reached into all of them:
 
@@ -16944,6 +16953,8 @@ After step 6, `RouterValidator` declared no member and core read `ctx.validator`
 
 ## Isomorphic code reads no environment, and a census holds it (#2970, 2026-11-22)
 
+> **Updated (2026-12-27, #3399).** The census names a third place: `perBuild.ts` of core reads `globalThis`, on which the copies of one build find each other.
+
 **Problem.** The rule that a plugin works the same in every environment and reads none of it was written nowhere a check could read. `ARCHITECTURE.md` › Layer Rules named `shared/browser-env` the only place that touches `window`, `history` and `addEventListener`. The URL plugins read `globalThis.location` in their own `src/`, `preload-plugin` calls `document.addEventListener`, and `shared/dom-utils` calls `globalThis.addEventListener`. Nothing stopped isomorphic code from reading the environment: `validation-plugin` and `search-schema-plugin` wrote their diagnostics to `console` themselves until the #2975 fix moved them to the router's logger.
 
 **Solution.**
@@ -18033,6 +18044,8 @@ Of 169 solving runs from 2026-09-07 to 2026-12-10, 58 (34 %) ran while a related
 
 ## `start()`'s net and the predicate it asks are published from `@real-router/core/utils` (#3196, 2026-12-10)
 
+> **Updated (2026-12-27, #3399).** Phase 5 of the smoke test holds the opposite now. The ES modules and the CommonJS files of a release are one build, the predicate knows the errors of both, and the control is a copy whose build has another name.
+
 > **Superseded in part (2026-12-23, #3088).** A console that throws on an argument it cannot print, as Node's does, does not end the report: `RouterLogger.ts` writes the line again with what the console threw in place of its arguments. A console that throws on that line too still leaves its throw unhandled. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
 
 ### Problem
@@ -18245,6 +18258,8 @@ A battery of 62 mutants (`.claude/prompts/mutants.mjs`, 25 tests) met its expect
 The check reads `#` headings, fenced code blocks and pipe tables. Options written as a paragraph or a list inside a section pass it, as do a setext heading and an HTML table: the rule holds those.
 
 ## `hydrateRouter` hands back `start()`'s net over its body (#3198, 2026-12-11)
+
+> **Updated (2026-12-27, #3399).** The router `getPluginApi` refuses is one of another build of core, not one of another copy of the same build.
 
 > **Superseded in part (2026-12-22, #3088).** A start's navigation passes `#settle` by, through `bootToState`, so the rejection of the `onStart` example under "Why" gives one line and not two: the line of the net, and only when nobody awaits the call. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
 
@@ -19879,6 +19894,8 @@ const failure = await router.navigate("admin").catch((error) => error);
 
 ## An address is read in one place of core, a codec can say that a URL is not its route's, and a matched state prints (#3017, 2026-12-24)
 
+> **Updated (2026-12-27, #3399).** The `WeakSet` that `isNoMatch` asks is one per build of core, not one per copy.
+
 **Problem.**
 
 - **Each door read its address itself.** `start()`, a popstate, a `hashchange`, the `navigate` event of navigation-plugin, the step of `completeHydration()` and `traverseToLast()` each called `matchPath` and decided what its answer meant. The rule for an address no route matches had four copies. One throw of a route's `decodeParams` ended in a rejected `start()`, in a console line of the popstate handler that no observer heard, or in an error on `window`; for a link under navigation-plugin the browser then loaded the address as a new document.
@@ -20845,3 +20862,49 @@ To lower a dependency on purpose, change its range or add an override. Both chan
 - `scrollContainer` is taken as the spy is made, and a page that brings a scroll box of its own is watched through the box of the page left (#3346).
 
 **The guard.** `tests/property/dom-utils/scrollSpy.properties.ts` in React runs links, opened addresses, new queries and the reader's scrolls in any order over pages of sections of any height, against a model of the page. The cells are in `RouterProvider.scroll-spy-reader.test.tsx`, one for each thing named above; the other adapters have a cell for each of the two issues, and Solid has those of a page that waits in `RouterProvider.waiting-page.test.tsx`.
+
+## Copies of one build of core are one core (#3399, 2026-12-27)
+
+### Problem
+
+On Vite's dev server a Solid application ran on two copies of core, with one installed. Vite pre-bundles what the application imports, core's root entry among it. Its Solid plugin keeps a package whose `exports` have a `solid` condition out of the pre-bundle, so what `@real-router/solid` imports, `@real-router/core/api` and `/utils`, came as raw files: a second copy of every module they share with the root entry. A production build had one.
+
+Core knows a router by its identity, in a `WeakMap` of `internals.ts`. The map of the second copy was empty, and each of its doors refused the router. `useRouterTransition()`, `useRouteUtils()`, `<RouterErrorBoundary>`, `createDirectionTracker()` and the `scrollSpy` option threw. With no URL plugin every `<Link>` logged an error, and a link to a route with `forwardTo` showed that route's own address. The error blamed a `Proxy` over the router or two copies of core in the dependency tree, and there was neither. All this came with `@real-router/solid` 0.26.0, the first release with the `solid` condition (#2583).
+
+Two more ways lead there, both measured: Svelte with `prebundleSvelteLibraries: false`, and a Node process in which one package imports core and another requires it.
+
+### Solution
+
+- **`perBuild(name, own)`** in `packages/core/src/perBuild.ts` answers with the value that every copy of one build knows as `name`. The values are in a `Map` on `globalThis`, under `Symbol.for("@real-router/core@<build>")`: the first copy to load puts it there, and the others take from it. A `WeakMap`, a `WeakSet` and a `Symbol()` of core go through it. What a module keeps all the same is listed with its reason in `per-build-authority-3399.test.ts`.
+- **A build is the version and a fingerprint of the sources.** `packages/core/scripts/build-name.mjs` makes the name, and the bundler writes it in as `__CORE_BUILD__`. The ES modules and the CommonJS files of one release are one build. Core that runs from its sources names none and shares nothing.
+- **`instanceof Router` and `instanceof RouterError`** give one answer, whichever copy's class is asked. Each class extends an empty base, `perBuildBase(name, own)`. The copies share the prototypes of their bases, and once the platform has said no, `Symbol.hasInstance` of the base looks for any of them in the value's chain.
+- **A refusal names its cause.** A router carries a second symbol, `Symbol.for("real-router.build")`. By it a door tells a stand-in for a router of its own build, a `Proxy` for one, from a router of another copy, and names the build of each. A router of 0.192.0 has no such symbol, and the door calls its copy an older version.
+
+```ts
+// Before: each copy has a registry of its own
+const internals = new WeakMap<object, RouterInternals>();
+
+// After: one per build
+const internals = perBuild("routers", new WeakMap<object, RouterInternals>());
+```
+
+### Why
+
+- **In core, not in the application's config.** `optimizeDeps: { include: ["@real-router/core/api"] }` repairs the page, and every application would have to know of it. `resolve.dedupe` changes nothing: both copies come from one directory. Without the `solid` condition the adapter cannot be rendered on a server (#2583).
+- **Not one copy, by way of the root entry.** `/api` could take its five functions from `@real-router/core` by name. That repairs the page as well. It puts all five into the root entry, and a Node process that both imports and requires core is left with two copies.
+- **Every collection, not the registry alone.** With the registry shared and the rest left as it was, the doors open and fourteen of the nineteen operations in `two-copies-3399.test.ts` stay split: a clone loses its codecs, a page read from the address loses its not-found answer, `isExpectedRejection()` and `instanceof RouterError` say `false`.
+- **The fingerprint, not the version alone.** Two builds can carry one version: a canary, a local build, the release. Under one key the second takes a collection of another shape, and `createRouter()` throws though no router has crossed over.
+- **Nothing is shared between two builds, `RouterError` included.** Recognising the error of another build looked harmless. With it, on a page with two builds, a Back that a guard refused took an entry out of the history, and the refusal was no longer logged.
+- **No class is shared.** Were it `Router` itself, it would come out of a call and be a variable, and a plugin's `declare module` cannot add a member to a variable. Were it one base for all copies, a class of one copy would extend a class of another, and two bundles on a page can compile core to different syntax. Eight forms of the code were loaded in pairs: native, ES2015, the preset of React Native, and five to ES5 by TypeScript, Babel and SWC. In 26 of the 64 ordered pairs a copy behaved otherwise than alone, and in six of these the second did not load. With a base per copy each behaves as alone in all 64.
+- **The prototypes are in a `WeakSet`, not the bases in a list.** A list answers the same and keeps every copy that has loaded, since a class holds the scope of its module. A development server that runs the server's code through Vite's module runner, with core in `noExternal`, evaluates core anew on each save. With the list, 40 saves left 40 cores alive, 4.4 MB a save; with the set, one core and 15 kB, as with 0.192.0. Among 200 copies `instanceof` took 1.7 µs with the list, and takes less than 0.1 µs with the set.
+- **The methods of a navigation's end are read off the class.** The ends are shared, so a copy re-codes an error that another one built, and TypeScript's ES5 output leaves an error with none of the methods of `RouterError`. Called on such an error, `toJSON()` threw, and a navigation whose leave listener waited on a router of the other copy never settled.
+- **`Symbol.hasInstance` is on the base, not in the class.** Three forms in the class were built and measured. A static block that registers the prototype of each copy fails to compile under the Babel preset of React Native. With it, or with a statement after the class, a bundle that takes `getPluginApi` alone keeps all of `Router`: 32.5 kB of brotli under esbuild, where 0.192.0 has 7.9 kB. A static method keeps the classes that `Router` refers to, 28.5 kB under webpack with one pass of terser, where 0.192.0 has 7.1 kB, and compiled to ES5 it throws as core loads. With the base these are 8.3 kB and 7.5 kB, and core loads.
+- **Two prices, accepted by the owner (2026-12-27).** Any code on the page can reach a router's internals through the record. This goes past the bar that #2294 set for its symbol, a better error and never access. And a second copy of core in a production bundle, 15 kB of brotli, no longer shows itself by an error.
+- **A test that reads the sources, not a permanent run on two copies.** The suite of core on two copies is what found the collections that a list made by hand had missed. On every pull request it would take about half of that suite's time again. `per-build-authority-3399.test.ts` finds the same places in the sources: a collection, a symbol, a brand, a class, an object that core compares by identity.
+
+### Checked
+
+- **In Chromium**, on the releases from npm and on the fix: the page of the issue on Solid 1 and Solid 2 and a Svelte page without the pre-bundle, on the dev server and in a production build; fourteen cases that use the adapter's components, hooks and options one by one; a router handed between a page and an iframe, whose copies stay apart as before. On the dev server of Solid 2 with core forced into the server's graph the page renders, where the release throws. The pages of React, Preact, Vue, Svelte with its defaults, and Angular under its CLI and under Analog load one core on the dev server and are the same as on the release.
+- **The functional suite of core on two copies**, the root entry from one and the subpaths from another, differs from the run on one copy in seven cells. Four of `revalidation-marker-3181.test.ts` compare a constant that core never compares, and three of `two-copies-3399.test.ts` load a core that shares nothing, so that its doors refuse its own router there. The suites of the other 22 packages do not differ.
+- **The sizes**, brotli, by `size-limit`: the root entry 30.4 → 30.8 kB, `/api` 35.1 → 35.4 kB, `/utils` 2.5 → 2.8 kB, `/validation` 5.7 → 6.0 kB.
+- **`two-copies-3399.test.ts`** runs nineteen operations on two copies, one at least per function of `/api`. The smoke test packs core, looks for the name of its sources in both outputs, and hands a router and the errors of each to the doors of the other.

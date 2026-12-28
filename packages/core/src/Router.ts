@@ -63,6 +63,7 @@ import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamesp
 import { isEncoderThrow } from "./namespaces/RoutesNamespace/encoderThrows";
 import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
 import { recordNavigationEnd } from "./navigationEnds";
+import { perBuildBase } from "./perBuild";
 import { buildURL, canonicalize, materialize } from "./pipeline";
 import { raiser, RouterError, markThrownError } from "./RouterError";
 import { createRouterFSM } from "./routerFSM";
@@ -98,6 +99,9 @@ import type {
 } from "./types";
 import type { Limits, RouterEventMap } from "./types/internal";
 
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- it is there for `instanceof` alone
+const RouterBase = perBuildBase("Router", class {});
+
 /** One binding per door this module refuses behind (#2487). */
 const atNavigateToNotFound = raiser("router", "navigateToNotFound");
 
@@ -127,7 +131,10 @@ const START_CONTEXT = "router.start";
  */
 export class Router<
   Dependencies extends DefaultDependencies = DefaultDependencies,
-> implements RouterInterface<Dependencies> {
+>
+  extends RouterBase
+  implements RouterInterface<Dependencies>
+{
   [key: string]: unknown;
 
   // ============================================================================
@@ -220,6 +227,8 @@ export class Router<
     options: Partial<Options<Dependencies>> = {},
     dependencies: Dependencies = {} as Dependencies,
   ) {
+    super();
+
     // Extract the logger config WITHOUT mutating the caller's `options` object
     // (#724). `routerOptions` is the logger-stripped view handed to the options
     // pipeline so `logger` never lands in the frozen router options.

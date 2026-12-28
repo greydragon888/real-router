@@ -176,10 +176,13 @@ describe("surface census (#2303)", () => {
     );
   });
 
-  it("the facade's own SYMBOL — the member no string census can see (#2294)", () => {
+  it("the facade's own SYMBOLS — the members no string census can see (#2294, #3399)", () => {
     const r = make();
 
-    expect(Object.getOwnPropertySymbols(r)).toHaveLength(1);
+    expect(Object.getOwnPropertySymbols(r)).toStrictEqual([
+      Symbol.for("real-router.router"),
+      Symbol.for("real-router.build"),
+    ]);
 
     for (const surface of [
       getInternals(r),

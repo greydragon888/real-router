@@ -6,35 +6,28 @@ import { getPluginApi } from "@real-router/core/api";
 import type { Route, Router } from "@real-router/core";
 
 /**
- * A router core cannot find in its registry is one of THREE things, and until
- * #2294 the refusal called all three the same (#2294).
+ * A router core cannot find in its registry is one of THREE things, and the
+ * refusal says which (#2294, #3399).
  *
- * Core identifies a router by object IDENTITY in a module-level `WeakMap`, so
+ * Core identifies a router by object IDENTITY in a `WeakMap`, so
  * `getInternals` misses for:
  *
  * 1. **an object that is not a router** — a test double, a wrong argument.
- *    `buildHref` accepts a `Router`-SHAPED object by contract, so this one must
- *    stay exactly as it was;
- * 2. **a PROXY over a real router** — `reactive()` / Pinia wrap it, and the
- *    proxy is a different key. Documented in `packages/vue/CLAUDE.md` with its
- *    remedy (`markRaw`), and the message never mentioned it;
- * 3. **a router built by ANOTHER COPY of `@real-router/core`** — two copies in
- *    one dependency tree, each with its own `WeakMap`. Reachable by ordinary
- *    resolution: core is a plain `dependency` of every adapter and plugin, so a
- *    caret range on a `0.x` version pins to the MINOR and an application that
- *    updates core without its adapter gets two.
+ *    `buildHref` accepts a `Router`-SHAPED object by contract;
+ * 2. **a stand-in for a real router** — the PROXY `reactive()` / Pinia wrap it
+ *    in, or an object that inherits from it: a different key.
+ *    `packages/vue/CLAUDE.md` has the remedy (`markRaw`);
+ * 3. **a router of another build of `@real-router/core`** — one page can hold
+ *    two versions, each with its own registry. `two-copies-3399.test.ts` holds
+ *    this one, and the copies of one build beside it.
  *
- * ⚑ **Cases 2 and 3 are REAL routers and case 1 is not, and that is the whole
- * split.** `[Symbol.for("real-router.router")]` answers it: a global symbol
- * crosses the module boundary, so a router from another copy carries it, and a
- * transparent proxy forwards the read — measured, both true. Nothing else on
- * the object does: `instanceof` and `#private in` are per-class and two copies
- * have two classes.
+ * ⚑ **A REAL router is behind cases 2 and 3, and none behind case 1.**
+ * `[Symbol.for("real-router.router")]` answers that, since a global symbol
+ * crosses the module boundary and a transparent proxy forwards the read;
+ * `[Symbol.for("real-router.build")]` tells 2 from 3.
  *
- * ⚠ **The brand picks a MESSAGE, it does not gate behaviour.** That is why
- * `Symbol.for` is acceptable here where `packages/solid/.../components.tsx`
- * chose a local symbol against spoofing: forging this one buys a more helpful
- * error, not access. The WeakMap still decides who is served.
+ * ⚠ **The symbols pick a MESSAGE, they do not gate behaviour.** The WeakMap
+ * decides who is served.
  */
 const ROUTES: readonly Route[] = [
   { name: "home", path: "/" },
@@ -50,46 +43,78 @@ async function started(): Promise<Router> {
   return router;
 }
 
-/** The message a call refused with, or `"ACCEPTED"`. */
+/** What a call refused with, by its class and its message, or `"ACCEPTED"`. */
 function refusal(run: () => unknown): string {
   try {
     run();
 
     return "ACCEPTED";
   } catch (error) {
-    return (error as Error).message;
+    return String(error);
   }
 }
 
-describe("a router core cannot find says WHY (#2294)", () => {
-  it("a PROXY over a real router is told it is a proxy, not an invalid object", async () => {
-    const router = await started();
-    const message = refusal(() => getPluginApi(new Proxy(router, {})));
+/** What stands in for a router, by what it is. */
+const STAND_INS: readonly (readonly [string, (router: Router) => Router])[] = [
+  ["a Proxy over a router", (router) => new Proxy(router, {})],
+  [
+    "an object that inherits from a router",
+    (router) => Object.create(router) as Router,
+  ],
+];
 
-    expect(message, "it refuses").not.toBe("ACCEPTED");
-    expect(
-      message,
-      "the two reachable causes are named, so the reader can act",
-    ).toMatch(/proxy|copies of/i);
+/** What has a router's members and is none. */
+const DOUBLES: readonly (readonly [string, (router: Router) => object])[] = [
+  ["an object of one method", () => ({ buildPath: () => "/" })],
+  [
+    "a spread of a router's own properties",
+    (router) => ({
+      ...(router as unknown as Record<string, unknown>),
+      navigate: () => undefined,
+    }),
+  ],
+];
+
+/** The symbols the refusal reads off the caller's object. */
+const MARKS = ["real-router.router", "real-router.build"] as const;
+
+describe("a router core cannot find says WHY (#2294)", () => {
+  it("the tables have every row", () => {
+    expect(STAND_INS).toHaveLength(2);
+    expect(DOUBLES).toHaveLength(2);
+    expect(MARKS).toHaveLength(2);
+  });
+
+  it.each(STAND_INS)("%s is told it is a stand-in", async (_, over) => {
+    const router = await started();
+
+    expect(refusal(() => getPluginApi(over(router)))).toBe(
+      "TypeError: [real-router] This is not the router itself but a stand-in, such as a Proxy over it (Vue `reactive()` / Pinia). Core knows a router by object identity — store the router with `markRaw`.",
+    );
 
     router.stop();
   });
 
-  it("CONTROL — an object that is NOT a router keeps the message it had", async () => {
-    // The contract `buildHref` depends on: a `Router`-shaped double is not a
-    // router, and core must go on saying exactly that. Changing this message
-    // would be a different change with different consumers.
-    const message = refusal(() =>
-      getPluginApi({ buildPath: () => "/" } as unknown as Router),
-    );
+  // The contract `buildHref` depends on: a `Router`-shaped double is not a
+  // router, and core must go on saying exactly that. Changing this message
+  // would be a different change with different consumers.
+  it.each(DOUBLES)(
+    "CONTROL — %s is no router, and keeps the message it had",
+    async (_, double) => {
+      const router = await started();
 
-    expect(message).toBe(
-      "[real-router] Invalid router instance — not found in internals registry",
-    );
-  });
+      expect(
+        refusal(() => getPluginApi(double(router) as unknown as Router)),
+      ).toBe(
+        "TypeError: [real-router] Invalid router instance — not found in internals registry",
+      );
+
+      router.stop();
+    },
+  );
 
   it("CONTROL — a registered router is still accepted", async () => {
-    // Without this the two cells above are equally true of a core that refuses
+    // Without this the cells above are equally true of a core that refuses
     // everything.
     const router = await started();
 
@@ -98,28 +123,56 @@ describe("a router core cannot find says WHY (#2294)", () => {
     router.stop();
   });
 
-  it("a candidate whose BRAND read throws is refused by core, not by the trap", async () => {
-    // ⚠ The #1572 class: this diagnostic reads the caller's object, so it can
-    // throw — and then the error comes FROM the diagnostic rather than from
-    // core, which is the defect, not the report. The trap is selective because a
-    // blanket one would throw before the WeakMap is even consulted.
-    const router = await started();
-    const hostile = new Proxy(router, {
-      get(target, key, receiver) {
-        if (key === Symbol.for("real-router.router")) {
-          throw new Error("hostile get trap");
-        }
+  it("the marks of a router are not listed and cannot be changed", () => {
+    const router = createRouter([...ROUTES]);
+    const fixed = { writable: false, enumerable: false, configurable: false };
 
-        return Reflect.get(target, key, receiver) as unknown;
-      },
-    });
-
-    expect(refusal(() => getPluginApi(hostile))).toBe(
-      "[real-router] Invalid router instance — not found in internals registry",
-    );
-
-    router.stop();
+    expect(
+      MARKS.map((mark) =>
+        Object.getOwnPropertyDescriptor(router, Symbol.for(mark)),
+      ),
+    ).toStrictEqual([
+      { value: true, ...fixed },
+      { value: expect.any(Symbol), ...fixed },
+    ]);
   });
+
+  it("a router of a release that names no build is told it is an older one", () => {
+    // What such a release puts on a router: the brand alone.
+    const older = Object.defineProperty({}, Symbol.for("real-router.router"), {
+      value: true,
+    }) as Router;
+
+    expect(refusal(() => getPluginApi(older))).toBe(
+      "TypeError: [real-router] This router belongs to another copy of @real-router/core: an older version built it, and this copy is a source checkout. Copies share routers when they are of one build and on one global object — dedupe @real-router/core to one version.",
+    );
+  });
+
+  // ⚠ The #1572 class: this diagnostic reads the caller's object, so it can
+  // throw — and then the error comes FROM the diagnostic rather than from
+  // core, which is the defect, not the report. The trap is selective because a
+  // blanket one would throw before the WeakMap is even consulted.
+  it.each(MARKS)(
+    "a candidate whose read of `%s` throws is refused by core, not by the trap",
+    async (mark) => {
+      const router = await started();
+      const hostile = new Proxy(router, {
+        get(target, key, receiver) {
+          if (key === Symbol.for(mark)) {
+            throw new Error("hostile get trap");
+          }
+
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+
+      expect(refusal(() => getPluginApi(hostile))).toBe(
+        "TypeError: [real-router] Invalid router instance — not found in internals registry",
+      );
+
+      router.stop();
+    },
+  );
 
   it("the two refusals are DISTINGUISHABLE, which is the point", async () => {
     const router = await started();

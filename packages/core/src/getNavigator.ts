@@ -1,9 +1,11 @@
+import { perBuild } from "./perBuild";
+
 import type { Navigator, DefaultDependencies, Router } from "./types";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;
 
-const cache = new WeakMap<Router, Navigator>();
+const cache = perBuild("navigators", new WeakMap<Router, Navigator>());
 
 export const getNavigator = <
   Dependencies extends DefaultDependencies = DefaultDependencies,

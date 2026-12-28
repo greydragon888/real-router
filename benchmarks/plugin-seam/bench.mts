@@ -140,15 +140,11 @@ export async function run(): Promise<void> {
   //
   // ⚠ **The composite is spelled out here rather than imported from
   // `shared/dom-utils/link-utils`, and that is a measurement decision, not a
-  // layering one.** Measured: under this bench's resolution — `@real-router/*`
-  // from `dist`, which is what `bench:seam` and the CodSpeed entry both use — a
-  // `getPluginApi` call made from a module under `shared/` throws
-  // `Invalid router instance — not found in internals registry`, `buildHref`'s
-  // inner `catch` swallows it, and the arm silently prices the FALLBACK path
-  // plus one thrown exception per call: 4031 ns against the 754 ns the real
-  // composite costs, and ZERO of the second seam pass it exists to measure. The
-  // same import under `--conditions=@real-router/internal-source` resolves and
-  // runs the real arm, so the trap is invisible to a local source-mode check.
+  // layering one.** Under this bench's resolution — `@real-router/*` from
+  // `dist`, which is what `bench:seam` and the CodSpeed entry both use — a
+  // module under `shared/` is CommonJS (`shared/package.json`) and loads the
+  // CommonJS files of core, so the import would put a second copy of core into
+  // the measured process, beside the ES modules this file runs.
   // `seam-door-authority-2123` records this pair as a composite and pins what it
   // composes.
   for (const arm of ["none", "schema", "persistent", "both"] as const) {

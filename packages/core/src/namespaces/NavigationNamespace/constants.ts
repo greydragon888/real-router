@@ -56,9 +56,10 @@ export const CACHED_PRE_BOOT_COMMIT_ERROR = new RouterError(
   },
 );
 
-// One instance per process, handed to every router and to every consumer of
-// it (every `.catch()`, `onTransitionError`), so its own fields are locked: a
-// write to one would reach them all, across routers and SSR requests (#1606).
+// One instance per copy of core, handed to every router it builds and to every
+// consumer of one (every `.catch()`, `onTransitionError`), so its own fields are
+// locked: a write to one would reach them all, across routers and SSR requests
+// (#1606).
 // It stays extensible for the platform tools that write into an error they
 // handle (#2775).
 lockSharedError(CACHED_NOT_STARTED_ERROR);
@@ -148,12 +149,12 @@ const SUPPRESSED_ERROR_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Whether core treats `error` as an expected, caller-owned outcome rather than
- * a fault: a `RouterError` of this copy of core whose code is one of them — a
+ * a fault: a `RouterError` of this build of core whose code is one of them — a
  * cancelled navigation, a guard's refusal, the state already current, and
  * others. Core's nets do not log such a rejection; a package that classifies a
  * rejection of its own asks this function rather than comparing codes.
  *
- * ⚠ A `RouterError` from another copy of core answers `false`, and so does an
+ * ⚠ A `RouterError` of another build of core answers `false`, and so does an
  * object that only carries a matching `code`.
  */
 export function isExpectedRejection(error: unknown): boolean {
