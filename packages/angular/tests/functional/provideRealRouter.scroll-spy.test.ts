@@ -74,6 +74,68 @@ function installFakeIntersectionObserver(): void {
   vi.stubGlobal("IntersectionObserver", FakeIO);
 }
 
+interface Section {
+  element: HTMLElement;
+  inZone: boolean;
+}
+
+// What a browser reports: every section once, soon after `observe()`, and again
+// when it is observed anew, enters the zone or leaves it — a cell tells of the
+// last two by `report`.
+function installReportingObserver(sections: Section[]): {
+  report: (section: Section) => void;
+} {
+  const reporter = {
+    report: (_section: Section): void => {
+      throw new Error("no IntersectionObserver was created");
+    },
+  };
+
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      readonly #observed = new Set<Element>();
+
+      constructor(callback: (entries: object[]) => void) {
+        reporter.report = ({ element, inZone }) => {
+          callback([
+            {
+              target: element,
+              isIntersecting: inZone,
+              boundingClientRect: { top: 130 },
+              rootBounds: { top: 120, bottom: 240, left: 0, right: 100 },
+            },
+          ]);
+        };
+      }
+
+      public observe(target: Element): void {
+        const section = sections.find(({ element }) => element === target) ?? {
+          element: target as HTMLElement,
+          inZone: false,
+        };
+
+        if (!this.#observed.has(target)) {
+          this.#observed.add(target);
+          setTimeout(() => {
+            reporter.report(section);
+          }, 0);
+        }
+      }
+
+      public unobserve(target: Element): void {
+        this.#observed.delete(target);
+      }
+
+      public disconnect(): void {
+        this.#observed.clear();
+      }
+    },
+  );
+
+  return reporter;
+}
+
 describe("provideRealRouter — scrollSpy", () => {
   let router: ReturnType<typeof createRouter>;
 
@@ -135,5 +197,101 @@ describe("provideRealRouter — scrollSpy", () => {
     TestBed.resetTestingModule();
 
     expect(disconnect).toHaveBeenCalled();
+  });
+
+  describe("until the reader scrolls", () => {
+    const hashOf = (): string | undefined =>
+      (router.getState()?.context as { url?: { hash: string } } | undefined)
+        ?.url?.hash;
+
+    async function pickHash(hash: string): Promise<void> {
+      await router.navigate("docs", {}, undefined, {
+        hash,
+        force: true,
+        hashChange: true,
+      } as object);
+    }
+
+    function installSpy(): void {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRealRouter(router, { scrollSpy: { selector: "section" } }),
+        ],
+      });
+      TestBed.inject(EnvironmentInjector);
+    }
+
+    function section(id: string, inZone: boolean): Section {
+      const element = document.createElement("section");
+
+      element.id = id;
+      document.body.append(element);
+
+      return { element, inZone };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("names the section in the zone after a link that leaves none in the address (#3369)", async () => {
+      installReportingObserver([
+        section("section-1", true),
+        section("section-2", false),
+      ]);
+      installSpy();
+      await vi.runAllTimersAsync();
+
+      expect(hashOf()).toBe("section-1");
+
+      await pickHash("");
+      await vi.runAllTimersAsync();
+
+      expect(hashOf()).toBe("section-1");
+    });
+
+    it("keeps the section of a link until the reader scrolls (#3370)", async () => {
+      const picked = section("section-1", false);
+      const next = section("section-2", false);
+      const reporter = installReportingObserver([picked, next]);
+      let scrolled = 0;
+
+      for (const [{ element }, y] of [
+        [picked, 0],
+        [next, 180],
+      ] as const) {
+        element.getBoundingClientRect = () =>
+          ({
+            top: y - scrolled,
+            bottom: y + 40 - scrolled,
+            left: 0,
+            right: 100,
+          }) as DOMRect;
+      }
+
+      vi.spyOn(document.documentElement, "scrollTop", "get").mockImplementation(
+        () => scrolled,
+      );
+      installSpy();
+      await pickHash("section-1");
+      // The page comes to the section, and the next one comes into the zone.
+      document.dispatchEvent(new Event("scroll"));
+      next.inZone = true;
+      reporter.report(next);
+      document.dispatchEvent(new Event("scrollend", { bubbles: true }));
+      await vi.runAllTimersAsync();
+
+      expect(hashOf()).toBe("section-1");
+
+      scrolled = 10;
+      document.dispatchEvent(new Event("scroll"));
+      await vi.runAllTimersAsync();
+
+      expect(hashOf()).toBe("section-2");
+    });
   });
 });

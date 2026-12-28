@@ -8087,6 +8087,8 @@ Routing through `router.navigate(...)` keeps the entire transition pipeline awar
 2. **`coolingDown` gate** — set on a user-driven hash transition (e.g. `<Link hash>` click + smooth `scrollIntoView`). Cleared on the `scrollend` event (Baseline 2026: Chrome 114+, Firefox 109+, Safari 17+) or a 500 ms safety timeout. IO events during the smooth animation are silenced.
 3. **`selfEmitting` guard** — set synchronously around the spy's own `router.navigate(...)` call. Without it the spy's own `router.subscribe` callback would see `hashChanged: true` and re-enter the cooldown setup, rate-limiting the spy to ≤ 2 emits/s and contradicting the ≤ 10 emits/s acceptance target.
 
+> **Updated (2026-12-27).** The topmost visible anchor is no longer the whole choice, and the cooldown no longer ends at the `scrollend`: "The scroll spy: until the reader scrolls, the address decides" at the end of this file has both. Safari ships `scrollend` since 26.2, not 17.
+
 ### Why `createScrollSpy`, not `useScrollSpy`
 
 A hook would require six adapter-specific surfaces; the utility shape requires zero adapter API and slots into the existing `RouterProvider` prop pattern used by `scrollRestoration` / `viewTransitions` / `announceNavigation`. Hash-plugin / memory-plugin / no-URL-plugin runtimes detect missing `state.context.url` at init (or via a one-shot subscriber if the router isn't started yet) and degrade to a `NOOP_INSTANCE` with a single dev-only warn — same defensive shape as `createScrollRestoration` under non-DOM runtimes.
@@ -20764,3 +20766,82 @@ To lower a dependency on purpose, change its range or add an override. Both chan
 - `resolve-dependabot.sh` on #3395, with pnpm and git real and the builds left out: the same two packages. Before the change it left all 16 lower.
 - `lockfile-downgrades.test.mjs`, `dependabot-dedupe.test.mjs`, which runs the step's own text, and two cells of `resolve-dependabot.test.mjs`. 48 mutants of the four files were killed.
 - **The first run on GitHub** comes with the next Dependabot pull request that changes a lockfile.
+
+## The scroll spy: until the reader scrolls, the address decides (#3369, #3370, 2026-12-27)
+
+**Problem.** The spy took the heading in its zone for the current one at every look, whatever the address said. Two faults of one moment, the end of a navigation.
+
+- **The address names a section, and the spy puts another in its place (#3370).** A link and an opened address bring the heading to the top of the window, above the default zone, which is the band from 20 % to 40 % of its height. When sections are shorter than that, the next heading stands in the zone. The last sections of a page never reach the zone at all.
+- **The address names none, and the spy is silent (#3369).** After `<Link hash="">`, or a link with a hash that no element has, the reports of the observer came during the cooldown, when the spy does not look, and nobody called for a look when it ended. An observer reports changes only, so no entry was active until the reader had scrolled to the next section. A guard that held a link lost the reader's scroll in the same way.
+
+**Solution.** One rule in `scroll-spy.ts`: the element that the address names is the current one until the reader scrolls (`createNamedPlace`), and when it names none, the first section in the zone is (`pick()`).
+
+- **The element counts, whether the spy watches it or not.** `selector` says which headings the reader can come to. The address may name any other.
+- **Whose a scroll is, no event tells.** So it is taken for the navigation's until the page has come to rest, and for the reader's from then on. `Whereabouts` is what the spy knows of that, and its docblock lists the states.
+- **At rest** is 150 ms after a `scrollend`, or 500 ms without a scroll. The spy then looks at the page of itself, which is what #3369 lacked.
+- **What the browser makes up for is no scroll.** An image that loads above the place moves everything, and the browser scrolls to keep the text where it was. `hasStayed()` tells it from the reader's by the size of the page and the place in it.
+- **When the reader has scrolled, two looks decide.** `pick()` compares what the spy sees with what it saw the last time, and keeps nothing else. A section that has come into the zone since takes over. If none has, the current one goes on while it is in the zone, and once it has left, the next one takes over, of those in the zone and those that have gone by above it. So a section longer than the window goes on when its heading has left through the top, and a press of End names the section it ends at, not one that has flown by.
+- **Three things take nothing over then:** what has stood still while the page scrolled (the title of a sidebar), a box around the current section, and a column beside the text that starts above it and goes on.
+- **While the next page is on its way, the spy waits for its headings.** They are reported a while after it is drawn: `reconcile` waits 250 ms for the last change of the DOM. A look before that sees nothing in the zone but what both pages have, a box around them (`#root` under `[id]`) or a title beside them, and would put it into the URL for a quarter of a second. So with no current section and nothing new in the zone, `pick()` names nothing while the page has an anchor that `reconcile` is about to observe (`isReportDue()`). The report of that anchor brings the next look. A wait that ends without one is what #3369 was.
+- **An address may name what is no heading of the spy's:** a paragraph of a section, or the box around all of them, as a "Skip to content" link does. At the reader's first scroll the section around it, or the first one in it, takes over.
+- **An element that gets a new `id` is a new heading.** A framework that draws the next page into the elements of this one keeps them, and their reports with them: the page would open at the number that the reader has left. So the spy forgets the report of such an element, and asks for a new one.
+- **What a transition holds back** is asked for when it is over.
+- **On Solid the address counts from the frame that shows its page.** A page there can wait for its data while the router has committed ("On Solid the helpers of the provider follow the page, not the router"). So the place of the new address, and the wait for its scroll, begin in `onShown`, and what the spy has held back until then is asked for, as after a transition: an app that replaces the query as the reader stops would lose the reader's section otherwise.
+- **A click on a link to the address itself** names the place anew. The router refuses such a link with `SAME_STATES` and no subscriber hears of it, and the page goes there all the same: the browser takes it, or a handler of the app does. Hence the listener of `click`.
+- **A hash that the spy has written, or that the reader has left, names nothing.** `spent` keeps it for each router: an adapter makes the spy anew for new options, and React's StrictMode does at every mount.
+- **The commit that ends hydration belongs to the opening of the page** (#3234). Under navigation-plugin it reads as a link to another page otherwise.
+- **A hash that one spy writes is no navigation for another** of the same router: an app may have two providers on one page. `selfEmitting` is one for all of them.
+- **A scroll is one down or up.** A deck of slides that goes sideways, slides that a transform moves and a scroll inside a shadow tree, of which no event tells, count once the place has left the screen.
+
+**Why.**
+
+- **Rejected: the last heading above the zone.** It mends the short sections and not the last ones, which the page cannot scroll to the top. And a heading that sticks to the window, or the title of a fixed sidebar, is above the zone always.
+- **Rejected: marks that the reports leave** — which headings have been in the zone, which are news. A heading that a link had scrolled past, or one that came and went between two looks, kept its mark, and the next scroll of the reader paid for it. Two looks have no such memory.
+- **Rejected: the events of the reader** (`wheel`, `touchmove`, `keydown`). A drag of the scrollbar has none, nor has find in page, and a screen reader scrolls by itself.
+- **Rejected: the end of the wait at the `scrollend` itself.** An app that animates the scroll, frame by frame, ends one at every step, in the three engines. The first frame would have been the end of the navigation, and the second one the reader's.
+- **Rejected: a wait for an element that is not there yet, longer than 500 ms.** A link with `hash=""` and an old address wait as long, and no entry is active in that time. An app whose content comes later brings the page to it by itself.
+- **Rejected: a wait for as long as the old headings are known to the spy.** Nobody asks again when they have gone. Under `[id]` a sign of loading that leaves the page right before the look would silence the spy until the reader scrolls.
+- **Rejected: `:target`.** The history API does not move it, so after a `<Link hash>` it is the element of the last document load.
+- **The name is worth nothing without an element.** An address may name what is no element, a dialog of the app say. The spy can not tell it from an old address, and replaces both, as it did when a page opened. The `id` on the dialog keeps the hash.
+
+**Measured** on Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), React, both URL plugins, before and after.
+
+| What is done | Wrong before | Now |
+| --- | --- | --- |
+| a click on each of 12 entries, blocks of 100, 180 or 220 px | 10 of 12 | 0 |
+| each of the 12 addresses opened, the same blocks | 11 of 12 | 0 |
+| `<section>` anchors of 300 px, a click or an address | 1 of 12 | 0 |
+| a click with a smooth scroll, blocks of 180 px | 10 of 12 in WebKit, 6 in Chromium, 0 or 1 in Firefox | 0 |
+| the `Scroll-Spy` page of the wiki, 23 headings: a click | 6 of 23 | 0 |
+| the same page, each address opened | 7 of 23 | 0 |
+| the same page under a header of 80 px, a click or an address | 5 of 23 | 0 |
+| the same page with `rootMargin: "0px 0px -60% 0px"`, a click | 6 of 23 in Chromium and WebKit, 1 in Firefox | 0 |
+| `rootMargin: "0px 0px -20% 0px"`, blocks of 300 px, a click | 2 of 12 | 0 |
+| `scroll-margin-top: 21vh`, blocks of 180 px, a click and an address | 1 and 2 of 12 | 0 |
+| the address of section 3 handed on five times, blocks of 180 px | section 8 | section 3 |
+
+| What is done | Active before | Now |
+| --- | --- | --- |
+| `<Link hash="">` to the page itself, at its top | none | section 1 |
+| the same from section 6, and nothing scrolls the page | none | section 6 |
+| `<Link hash="">` to the other page | none | section 1 |
+| `<Link hash="renamed">` to the other page | none, `/api#renamed` stays | section 1, `/api#api-1` |
+| `<a href>` without a fragment, under navigation-plugin | none | section 1 |
+| a link to a page that keeps the headings of this one and gives them new ids | none | the section in the zone |
+| sections of 1200 px, `<Link hash="">` to the other page: how far the reader scrolls until an entry is active | 960 px, and it is section 2 | 0 px, section 1 |
+| the reader scrolls to section 6 while a guard holds a link for 1.2 s and refuses it | section 1 | section 6 |
+| `<Link hash="guide-4">`, and nothing scrolls the page | section 4 | section 4 |
+
+**What it leaves.**
+
+- While the wait lasts a scroll is the navigation's. One that leaves the place on the screen, or ends at the very top, changes the hash at the next scroll only. A scroll that begins in the wait and goes on, right after a page has opened say, changes the hash when it ends, and so does one that a new query comes in the middle of.
+- An app that brings the page to the section later than 500 ms after the navigation, smoothly or by steps, reads as the reader, and so does one that corrects its own scroll by the height of a header more than 150 ms after it. `scroll-margin-top` in px says the same to the browser in time.
+- With two boxes that scroll each on its own, a scroll of either is the reader's once the page is at rest.
+- `isRightAt()` reads `scroll-margin-top` and `scroll-padding-top` in px. A percentage of `scroll-padding-top` counts as none.
+- With no section in the zone, a watched title that stays there, or a box around the page, is named, as on a page opened at that address. A page that still waits for its data has none, too.
+- A heading is where a section starts, and tells nothing of its end. On the way up over sections longer than the window the hash stays at the lower one until the next heading comes; `section[id]` anchors have no such gap.
+- Headings that all stick at the top of the window, one over another, look alike to the spy. A jump past several of them names the first, or none.
+- An app that takes the section of the address off the page, when no anchor enters the zone or leaves it by that, leaves its hash until the reader comes to the next one. The observer has nothing to report. So it is with a jump over several headings on a page where none has been the current one yet.
+- `scrollContainer` is taken as the spy is made, and a page that brings a scroll box of its own is watched through the box of the page left (#3346).
+
+**The guard.** `tests/property/dom-utils/scrollSpy.properties.ts` in React runs links, opened addresses, new queries and the reader's scrolls in any order over pages of sections of any height, against a model of the page. The cells are in `RouterProvider.scroll-spy-reader.test.tsx`, one for each thing named above; the other adapters have a cell for each of the two issues, and Solid has those of a page that waits in `RouterProvider.waiting-page.test.tsx`.

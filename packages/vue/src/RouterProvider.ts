@@ -154,9 +154,7 @@ export const RouterProvider = defineComponent({
     );
 
     // The options object itself is a source here, so each new one makes a new
-    // spy. The spy keeps the function it was created with (#3346), and a new one
-    // reports the anchors of a page that Vue has patched in place, which the old
-    // one does only as the user scrolls.
+    // spy: the spy keeps the function it was created with (#3346).
     watchToggleableUtility(
       [
         () => props.router,

@@ -8,6 +8,7 @@
  */
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
+import { getLifecycleApi } from "@real-router/core/api";
 import { memoryPluginFactory } from "@real-router/memory-plugin";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +86,8 @@ const EMIT_MS = 200;
 const RECONCILE_MS = 260;
 // The cooldown's safety timeout.
 const COOLDOWN_MS = 500;
+// What is left of the cooldown once the page has stopped.
+const STOP_MS = 150;
 
 const frameLog = { requests: 0 };
 
@@ -122,7 +125,15 @@ function entry(
   top: number,
   zoneTop: number | null = null,
 ): IntersectionObserverEntry {
-  const rect = { top, bottom: top + 100, height: 100 } as DOMRectReadOnly;
+  const rect = {
+    top,
+    bottom: top + 100,
+    left: 0,
+    right: 100,
+    height: 100,
+  } as DOMRect;
+
+  target.getBoundingClientRect = () => rect;
 
   return {
     target,
@@ -191,10 +202,37 @@ async function domChange(change: () => void): Promise<void> {
   });
 }
 
-function scrollend(target: EventTarget): void {
+// The document's bubbles to the window, a box's does not.
+function scrollend(target: Node): void {
   act(() => {
-    target.dispatchEvent(new Event("scrollend"));
+    target.dispatchEvent(
+      new Event("scrollend", { bubbles: target === document }),
+    );
   });
+}
+
+// A scroll of the page or of a box in it: no navigation takes a page away from
+// the section that its address names.
+function readerScrolls(box: Element = document.documentElement): void {
+  box.scrollTop += 100;
+  act(() => {
+    (box === document.documentElement ? document : box).dispatchEvent(
+      new Event("scroll"),
+    );
+  });
+}
+
+/** A click on a link of the browser to `href`, which goes nowhere. */
+function clickNativeLink(href: string): void {
+  const link = document.createElement("a");
+
+  link.href = href;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+  });
+  document.body.append(link);
+  fireEvent.click(link);
+  link.remove();
 }
 
 function renderSpy(
@@ -225,6 +263,22 @@ function currentHash(): string {
   return globalThis.location.hash;
 }
 
+// Starts a navigation that waits for its guard, and gives the way to refuse it.
+function startHeldNavigation(router: Router): () => void {
+  let answer: (allowed: boolean) => void = () => {};
+
+  getLifecycleApi(router).addActivateGuard("home", () => () => {
+    return new Promise<boolean>((resolve) => {
+      answer = resolve;
+    });
+  });
+  router.navigate("home").catch(() => {});
+
+  return () => {
+    answer(false);
+  };
+}
+
 describe("RouterProvider — scrollSpy behaviour", () => {
   let router: Router;
 
@@ -246,6 +300,7 @@ describe("RouterProvider — scrollSpy behaviour", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+    document.documentElement.scrollTop = 0;
   });
 
   describe("which anchor it picks", () => {
@@ -398,21 +453,23 @@ describe("RouterProvider — scrollSpy behaviour", () => {
   });
 
   describe("cooldown after a hash navigation", () => {
-    it("emits right after scrollend on the window ends the cooldown", async () => {
+    it("emits soon after a scrollend on the window", async () => {
       const target = anchor("section-1");
 
       anchor("section-2");
       renderSpy(router, { selector: "[id]" }, hashLinks("section-2"));
 
       clickLink("section-2");
-      scrollend(globalThis);
+      scrollend(document);
+      await advance(STOP_MS);
+      readerScrolls();
       intersect([entry(target, 50)]);
       await advance(EMIT_MS);
 
       expect(currentHash()).toBe("#section-1");
     });
 
-    it("emits right after scrollend on the scroll container ends the cooldown", async () => {
+    it("emits soon after a scrollend on the scroll container", async () => {
       const container = document.createElement("div");
 
       document.body.append(container);
@@ -428,37 +485,22 @@ describe("RouterProvider — scrollSpy behaviour", () => {
 
       clickLink("section-2");
       scrollend(container);
+      await advance(STOP_MS);
+      readerScrolls(container);
       intersect([entry(target, 50)]);
       await advance(EMIT_MS);
 
       expect(currentHash()).toBe("#section-1");
     });
 
-    it("holds through a scrollend on the window once the cooldown listens on the container", async () => {
-      let container: HTMLElement | null = null;
+    it("holds through a scrollend that comes before the section does", async () => {
+      const target = anchor("section-1");
 
-      renderSpy(
-        router,
-        { selector: "[id]", scrollContainer: () => container },
-        hashLinks("section-1", "section-2"),
-      );
-
-      // A cooldown on the window ends by its timeout.
-      clickLink("section-1");
-      await advance(COOLDOWN_MS + 10);
-
-      // The scroll container mounts and the spy rebuilds around it.
-      const mounted = document.createElement("div");
-      const target = anchor("section-3", mounted);
-
-      await domChange(() => {
-        document.body.append(mounted);
-      });
-      container = mounted;
-      await advance(RECONCILE_MS);
+      renderSpy(router, { selector: "[id]" }, hashLinks("section-2"));
 
       clickLink("section-2");
-      scrollend(globalThis);
+      // An app may bring a page to its top first.
+      scrollend(document);
       intersect([entry(target, 50)]);
       await advance(EMIT_MS);
 
@@ -579,6 +621,21 @@ describe("RouterProvider — scrollSpy behaviour", () => {
         inside: latestIo().observed.has(inside),
         outside: latestIo().observed.has(outside),
       }).toStrictEqual({ inside: true, outside: false });
+    });
+
+    it("schedules nothing for an invalid selector on a page opened at a section", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      await act(async () => {
+        await router.navigate("test", {}, undefined, {
+          hash: "intro",
+          force: true,
+          hashChange: true,
+        });
+      });
+
+      renderSpy(router, { selector: "[" });
+
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it("reports a duplicate id once, also across later DOM changes", async () => {
@@ -706,14 +763,14 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       });
     });
 
-    it("forgets an anchor removed while a cooldown held the emit", async () => {
+    it("forgets an anchor removed while a transition held the emit", async () => {
       const removed = anchor("section-1");
       const kept = anchor("section-2");
-      const later = anchor("section-3");
 
-      renderSpy(router, { selector: "[id]" }, hashLinks("section-4"));
+      renderSpy(router, { selector: "[id]" });
 
-      clickLink("section-4");
+      const refuse = startHeldNavigation(router);
+
       intersect([entry(removed, 10), entry(kept, 100)]);
       await advance(EMIT_MS);
 
@@ -722,8 +779,7 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       });
       await advance(RECONCILE_MS);
 
-      scrollend(globalThis);
-      intersect([entry(later, 400)]);
+      refuse();
       await advance(EMIT_MS);
 
       expect(currentHash()).toBe("#section-2");
@@ -763,6 +819,32 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it("unmount takes every listener off the window", async () => {
+      const add = vi.spyOn(globalThis, "addEventListener");
+      const remove = vi.spyOn(globalThis, "removeEventListener");
+      const added = () =>
+        add.mock.calls.filter(([type]) =>
+          ["click", "scroll", "scrollend"].includes(type),
+        );
+
+      anchor("section-1");
+
+      const view = renderSpy(
+        router,
+        { selector: "[id]" },
+        hashLinks("section-1"),
+      );
+
+      clickLink("section-1");
+      await advance(0);
+
+      expect(new Set(added().map(([type]) => type)).size).toBe(3);
+
+      view.unmount();
+
+      expect(remove.mock.calls).toStrictEqual(expect.arrayContaining(added()));
+    });
+
     it("after unmount, DOM changes schedule nothing", async () => {
       const view = renderSpy(router, { selector: "[id]" });
 
@@ -786,6 +868,20 @@ describe("RouterProvider — scrollSpy behaviour", () => {
       clickLink("section-1");
       await advance(0);
       view.unmount();
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("unmount forgets an emit that a transition has held back", async () => {
+      const target = anchor("section-1");
+      const view = renderSpy(router, { selector: "[id]" });
+      const refuse = startHeldNavigation(router);
+
+      intersect([entry(target, 50)]);
+      await advance(EMIT_MS);
+      view.unmount();
+      refuse();
+      await advance(0);
 
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -834,6 +930,7 @@ describe("RouterProvider — scrollSpy without a URL plugin", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+    document.documentElement.scrollTop = 0;
   });
 
   it("stays silent for a provider unmounted before the router starts", async () => {
@@ -878,5 +975,21 @@ describe("RouterProvider — scrollSpy without a URL plugin", () => {
     intersect([entry(target, 50)]);
 
     expect(frameLog.requests - before).toBe(0);
+  });
+
+  it("schedules nothing for navigations and scrolls once it has disabled itself", async () => {
+    await act(async () => {
+      await router.start("/docs");
+    });
+    anchor("section-1");
+    renderSpy(router, { selector: "[id]" });
+
+    await act(async () => {
+      await router.navigate("home");
+    });
+    readerScrolls();
+    clickNativeLink(globalThis.location.href);
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

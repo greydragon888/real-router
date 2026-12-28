@@ -95,6 +95,7 @@ describe("RouterProvider and a page that waits for its data", () => {
           {(name) => (
             <main id={`box-of-${name}`}>
               <h1 id={`top-of-${name}`}>{name}</h1>
+              <h2 id={`end-of-${name}`}>end</h2>
             </main>
           )}
         </Show>
@@ -118,6 +119,28 @@ describe("RouterProvider and a page that waits for its data", () => {
       },
     };
   }
+
+  /**
+   * An app that leaves the page `SHORT` for `WAITS`. Its effect is ahead of the
+   * provider's: its navigation comes between the page and what the provider does
+   * for it.
+   */
+  const Redirects = (props: ParentProps): JSX.Element => {
+    const [name, setName] = createSignal("", { ownedWrite: true });
+
+    onCleanup(
+      router.subscribe(({ route }) => {
+        setName(route.name);
+      }),
+    );
+    createEffect(name, (shown) => {
+      if (shown === SHORT) {
+        void router.navigate(WAITS);
+      }
+    });
+
+    return props.children;
+  };
 
   /** Navigates, and lets the page and its frames come. */
   async function open(
@@ -324,25 +347,7 @@ describe("RouterProvider and a page that waits for its data", () => {
       expect(announced()).toBe(SHORT);
     });
 
-    // The effect of the app is ahead of the provider's: its navigation comes between
-    // the page and what the provider does for it.
     it("announces a page that a redirect has left, and the next once it is there", async () => {
-      const Redirects = (props: ParentProps): JSX.Element => {
-        const [name, setName] = createSignal("", { ownedWrite: true });
-
-        onCleanup(
-          router.subscribe(({ route }) => {
-            setName(route.name);
-          }),
-        );
-        createEffect(name, (shown) => {
-          if (shown === SHORT) {
-            void router.navigate(WAITS);
-          }
-        });
-
-        return props.children;
-      };
       const said: string[] = [];
       const { finish } = mountApp(
         {
@@ -489,6 +494,17 @@ describe("RouterProvider and a page that waits for its data", () => {
       expect(address()).toBe("/about");
     });
 
+    it("writes no anchor of a page that a redirect has left into the address of the next", async () => {
+      mountApp({ scrollSpy }, Redirects);
+      await open(SHORT);
+
+      expect(titleOnScreen()).toBe(SHORT);
+
+      await seeHeading();
+
+      expect(address()).toBe("/about");
+    });
+
     // A link to an anchor of the page: its scroll passes other anchors on the way.
     it("lets the scroll to an anchor end once its page is there", async () => {
       const { finish } = mountApp({ scrollSpy });
@@ -505,6 +521,74 @@ describe("RouterProvider and a page that waits for its data", () => {
       await seeHeading();
 
       expect(address()).toBe("/about#top-of-about");
+    });
+
+    it("keeps the section of a link to a page that comes late, until the user scrolls (#3370)", async () => {
+      let scrolled = 0;
+      const place = (selector: string, top: number): Element => {
+        const element = document.querySelector(selector)!;
+
+        element.getBoundingClientRect = () =>
+          ({
+            top: top - scrolled,
+            bottom: top + 40 - scrolled,
+            left: 0,
+            right: 100,
+          }) as DOMRect;
+
+        return element;
+      };
+      const scrollTo = (top: number): void => {
+        const box = document.querySelector("main")!;
+
+        scrolled = top;
+        box.scrollTop = top;
+        box.dispatchEvent(new Event("scroll"));
+      };
+      const { finish } = mountApp({
+        scrollSpy: { ...scrollSpy, selector: "h1[id], h2[id]" },
+      });
+
+      await open(WAITS, { hash: "top-of-about" });
+      scrollTo(300);
+      vi.advanceTimersByTime(1000);
+      await finish();
+      runFrames();
+      // The page comes to the section, and the next one comes into the zone.
+      place("h1", 0);
+      scrollTo(0);
+      observers.at(-1)?.see(place("h2", 60));
+      document.querySelector("main")!.dispatchEvent(new Event("scrollend"));
+      runFrames();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(address()).toBe("/about#top-of-about");
+
+      scrollTo(50);
+      runFrames();
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(address()).toBe("/about#end-of-about");
+    });
+
+    it("names the section the user has come to before the app rewrites the address", async () => {
+      mountApp({ scrollSpy });
+      observers.at(-1)?.see(document.querySelector("h1")!);
+      runFrames();
+      await router.navigate(LONG, {}, undefined, {
+        replace: true,
+        force: true,
+      });
+      flush();
+      // The spy looks before it has heard that the page of the commit is there.
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(address()).toBe("/home");
+
+      runFrames();
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(address()).toBe("/home#top-of-home");
     });
 
     it("does nothing for a page that has come as the app is taken down", async () => {
