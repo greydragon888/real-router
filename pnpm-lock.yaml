@@ -5919,8 +5919,8 @@ packages:
     resolution: {integrity: sha512-Z3lTE9pLaJF47NyMhd4ww1yFTAP8YhYI8SleJiHzM46Fgpm5cnNzSl9XfzFNqbaz+VlJrIj3fXQ4DeN1Rjm6cw==}
     engines: {node: '>=18'}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.4.6:
+    resolution: {integrity: sha512-TfSckJ2cQVc0278DYavJwgd0CZPs7RJQa+2C4djhAgfkw7WFUnSN6XxappCOylq55VBJKKI+7sHM5IdolkXjDg==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build-optional-packages@5.2.2:
@@ -9972,7 +9972,7 @@ snapshots:
       axios: 1.23.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       commander: 15.0.0
       hpagent: 1.2.0
-      node-forge: 1.4.4
+      node-forge: 1.4.6
       properties-file: 5.0.7
       proxy-from-env: 2.1.0
       semver: 7.8.6
@@ -12289,7 +12289,7 @@ snapshots:
       emojilib: 2.4.0
       skin-tone: 2.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.4.6: {}
 
   node-gyp-build-optional-packages@5.2.2:
     dependencies:
