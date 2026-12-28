@@ -1,5 +1,13 @@
 # @real-router/svelte
 
+## 0.27.4
+
+### Patch Changes
+
+- [#3429](https://github.com/greydragon888/real-router/pull/3429) [`e3b0dad`](https://github.com/greydragon888/real-router/commit/e3b0dadd8940ced14ff23b4261dea849dd3d479a) Thanks [@greydragon888](https://github.com/greydragon888)! - Type the result of the link action without Svelte's deprecated `ActionReturn` ([#3423](https://github.com/greydragon888/real-router/issues/3423))
+
+  Svelte 5.62 deprecated actions and the types of `svelte/action`. The function that `createLinkAction()` returns now declares its result, an object with `update` and `destroy`, with a type of the adapter's own. The shape is the same, so an application changes nothing.
+
 ## 0.27.3
 
 ### Patch Changes
