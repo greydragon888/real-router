@@ -78,7 +78,7 @@
     "svelte-check": "4.8.1"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.192.0",
+    "@real-router/core": "workspace:>=0.193.0",
     "svelte": ">=5.7.0"
   }
 }
