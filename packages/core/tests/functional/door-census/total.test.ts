@@ -1340,9 +1340,13 @@ describe("door total (#2303)", () => {
   });
 
   it("a fixed constant on a surface is no door", () => {
-    // ⚑ The router's brand takes no value and hands out `true` to every
-    // reader; the census reads it off the live object and leaves it out.
-    expect(constants).toStrictEqual(["Router.Symbol(real-router.router)"]);
+    // ⚑ The router's brand and the name of its build take no value and hand
+    // out one primitive to every reader; the census reads them off the live
+    // object and leaves them out.
+    expect(constants).toStrictEqual([
+      "Router.Symbol(real-router.router)",
+      "Router.Symbol(real-router.build)",
+    ]);
 
     // Controls, one per term of the rule.
     const probe = Object.defineProperties(

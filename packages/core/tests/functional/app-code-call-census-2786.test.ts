@@ -385,6 +385,14 @@ const OWN_PROTOCOL = new Map([
     "`Date.prototype.getTime` called on a value",
   ],
   [
+    "perBuild.ts › hasInstance › then:call",
+    "`Function.prototype[Symbol.hasInstance]` called on a class",
+  ],
+  [
+    "namespaces/NavigationNamespace/transition/errorHandling.ts › recodedCopy › then:call",
+    "two methods of `RouterError` called on errors core built",
+  ],
+  [
     `${EBN} › settleLeavePromises › then:Promise.allSettled`,
     "the promises `adoptThenable` returned for the leave listeners",
   ],
@@ -1291,13 +1299,14 @@ describe("the census reads every spelling (#2786)", () => {
     import { Emitter } from "./emitter";
     import type { Options, Watcher } from "./types";
     interface Deps { readonly fire: () => void }
-    export class Machine {
+    const Base = class {};
+    export class Machine extends Base {
       #depth = 0;
       #busy = false;
       readonly #emitter = new Emitter();
       readonly #options: Options;
       readonly #deps: Deps = { fire: () => { this.#options.hooks[1]?.(); } };
-      constructor(options: Options) { this.#options = options; }
+      constructor(options: Options) { super(); this.#options = options; }
       isDispatching(): boolean { return this.#depth > 0; }
       isBusy(): boolean { return this.#busy; }
       #assertNotReentrant(): void { if (this.isDispatching() || this.isBusy()) { throw new Error("reentrant"); } }

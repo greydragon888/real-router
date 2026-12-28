@@ -457,11 +457,12 @@ function offenders(root: string = SRC): Offender[] {
 /**
  * Offenders the rule sees and a decision elsewhere owns, one row per message.
  *
- * ⚠ `internals.ts` names the npm package, `[real-router]`, once per arm of the
- * ternary that chooses its message. The receiver it should name waits on #2339
- * retiring `getInternals`, so #2489 moves the prefix then; the row goes with it.
+ * ⚠ `internals.ts` names the npm package, `[real-router]`, in each message of
+ * its `refusal`. The receiver it should name waits on #2339 retiring
+ * `getInternals`, so #2489 moves the prefix then; the rows go with it.
  */
 const DEFERRED_OFFENDERS: readonly Offender[] = [
+  { file: "internals.ts", prefix: "[real-router]" },
   { file: "internals.ts", prefix: "[real-router]" },
   { file: "internals.ts", prefix: "[real-router]" },
 ];

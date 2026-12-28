@@ -252,7 +252,7 @@ describe("hydrateRouter", () => {
       // synchronously (#3198).
       expect(() =>
         hydrateRouter(new Proxy(router, {}), { path: "/users/list" }),
-      ).toThrow(/This IS a router, but not one this copy/);
+      ).toThrow(/This is not the router itself but a stand-in/);
 
       // CONTROL: the same call with the router itself hydrates.
       await expect(

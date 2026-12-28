@@ -222,16 +222,21 @@ export function leaveFailure(error: unknown): Error {
  * A marked copy of `error` carrying `errorCode` — never `error` itself, which
  * core does not own at this point (#1606): it is what another navigation's
  * caller, its observers and its signal hold.
+ *
+ * ⚠ The methods are read off the class. `error` can come from another copy of
+ * core, and an instance of a class that extends `Error` has none of its own
+ * once TypeScript has compiled the class to ES5.
  */
 function recodedCopy(error: RouterError, errorCode: string): RouterError {
-  const { code, message, ...meta } = error.toJSON();
+  const { toJSON, setCode } = RouterError.prototype;
+  const { code, message, ...meta } = toJSON.call(error);
 
   const copy = new RouterError(code as string, {
     ...meta,
     message: message as string,
   });
 
-  copy.setCode(errorCode);
+  setCode.call(copy, errorCode);
   copy.stack = error.stack ?? "";
 
   return markThrownError(copy);

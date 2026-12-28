@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Smoke test: pack all public packages, install from tarballs into
 # an isolated temp project, verify that every export resolves, check the
-# loader errors of @real-router/ssr-utils in its builds and copies and core's
-# `isExpectedRejection` in its builds, check that every CommonJS file runs as
-# strict code, and run the legacy entries of @real-router/react on React 18.
+# loader errors of @real-router/ssr-utils in its builds and copies, check that
+# the ES modules and the CommonJS files of core are one core, check that every
+# CommonJS file runs as strict code, and run the legacy entries of
+# @real-router/react on React 18.
 #
 # Catches:
 # - Private packages leaking into dependencies (#413)
@@ -13,8 +14,8 @@ set -euo pipefail
 # - Broken export paths, missing dist files
 # - Loader errors of @real-router/ssr-utils that go wrong in its builds and
 #   copies or behind the SSR plugins' `./errors` (Phase 4)
-# - `isExpectedRejection` of @real-router/core/utils that does not recognise
-#   the RouterError of its own build's root entry (Phase 5)
+# - Copies of @real-router/core that do not know each other's routers and
+#   errors, or an output without the name of its sources (Phase 5)
 # - A CommonJS file that `require()` runs as sloppy code (Phase 6)
 # - A legacy entry of @real-router/react that needs React 19 (Phase 7)
 #
@@ -301,52 +302,99 @@ if ! (cd "$PROJECT_DIR" && CHECK="$REPO_ROOT/scripts/loader-error-identity.mjs" 
 fi
 
 echo ""
-echo "=== Phase 5: isExpectedRejection of @real-router/core/utils in its builds ==="
+echo "=== Phase 5: The ES modules and the CommonJS files of core are one core ==="
 
-# `isExpectedRejection` asks `instanceof RouterError`, so it recognises core's
-# refusals only where `./utils` and the root entry share one class. A vitest
-# run resolves both to `src` and cannot see two; this phase loads the packed
-# builds. The RouterError of the other build is the CONTROL: it answers false,
-# which shows the check can fail.
-if ! (cd "$PROJECT_DIR" && node --input-type=module -e "
+# `import` and `require` load two copies of core. They share what core knows by
+# identity under the name of their build, which the bundler writes in
+# (`packages/core/scripts/build-name.mjs`): a vitest run loads `src`, where
+# there is none, and cannot see it missing or wrong. This phase looks for the
+# name of the sources in both outputs, and hands a router and the errors of each
+# copy to the doors of both. A copy renamed to another build is the CONTROL: it
+# refuses the router and takes none of the errors for its own.
+if ! (cd "$PROJECT_DIR" && SOURCES="$REPO_ROOT/packages/core" node --input-type=module -e "
+  import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
   import { createRequire } from 'node:module';
+  import { join } from 'node:path';
+  import { pathToFileURL } from 'node:url';
 
+  const { buildName } = await import(pathToFileURL(join(process.env.SOURCES, 'scripts/build-name.mjs')).href);
   const require = createRequire(process.cwd() + '/');
-  const builds = {
-    import: {
-      core: await import('@real-router/core'),
-      utils: await import('@real-router/core/utils'),
-    },
-    require: {
-      core: require('@real-router/core'),
-      utils: require('@real-router/core/utils'),
-    },
-  };
+  const CORE = 'node_modules/@real-router/core';
+  const name = buildName(process.env.SOURCES);
   const failures = [];
-  for (const [build, { core, utils }] of Object.entries(builds)) {
-    const other = build === 'import' ? builds.require.core : builds.import.core;
-    const cases = [
-      ['a RouterError of an expected code', new core.RouterError(core.errorCodes.TRANSITION_CANCELLED), true],
-      ['a RouterError of another code', new core.RouterError(core.errorCodes.TRANSITION_ERR), false],
-      ['a RouterError of the other build (CONTROL)', new other.RouterError(other.errorCodes.TRANSITION_CANCELLED), false],
-    ];
-    for (const [what, error, expected] of cases) {
-      const answer = utils.isExpectedRejection(error);
-      if (answer !== expected) {
-        failures.push(build + ': ' + what + ' answered ' + answer);
-      }
+
+  for (const dir of ['dist/esm', 'dist/cjs']) {
+    const files = readdirSync(join(CORE, dir)).filter((file) => file.endsWith('js'));
+    if (!files.some((file) => readFileSync(join(CORE, dir, file), 'utf8').includes(name))) {
+      failures.push('no file of ' + dir + ' carries the name of the sources, ' + name);
     }
   }
+
+  const RENAMED = 'renamed-core';
+  cpSync(join(CORE, 'dist/esm'), RENAMED, { recursive: true });
+  for (const file of readdirSync(RENAMED).filter((file) => file.endsWith('.mjs'))) {
+    const code = readFileSync(join(RENAMED, file), 'utf8');
+    writeFileSync(join(RENAMED, file), code.replaceAll(name, '0.0.0+renamed'));
+  }
+
+  const ENTRIES = ['index', 'api', 'utils'];
+  const load = async (take) => Object.assign({}, ...(await Promise.all(ENTRIES.map(take))));
+  const spec = (entry) => '@real-router/core' + (entry === 'index' ? '' : '/' + entry);
+  const copies = {
+    import: await load((entry) => import(spec(entry))),
+    require: await load(async (entry) => require(spec(entry))),
+  };
+  const renamed = await load((entry) => import(pathToFileURL(join(RENAMED, entry + '.mjs')).href));
+
+  if (copies.import.createRouter === copies.require.createRouter) {
+    failures.push('import and require load one copy, so nothing here is compared');
+  }
+
+  for (const [of, copy] of Object.entries(copies)) {
+    const router = copy.createRouter([{ name: 'home', path: '/' }]);
+    await router.start('/');
+    const expected = new copy.RouterError(copy.errorCodes.TRANSITION_CANCELLED);
+    const other = new copy.RouterError(copy.errorCodes.TRANSITION_ERR);
+
+    for (const [by, door] of Object.entries(copies)) {
+      const say = (what) => failures.push(what + ' (made by ' + of + ', asked of ' + by + ')');
+      try {
+        if (door.getPluginApi(router).matchPath('/')?.name !== 'home') {
+          say('getPluginApi answers for another router');
+        }
+      } catch (error) {
+        say('getPluginApi refuses the router: ' + error.message);
+      }
+      if (!(router instanceof door.Router)) say('the router is no Router');
+      if (!(expected instanceof door.RouterError)) say('the error is no RouterError');
+      if (!door.isExpectedRejection(expected)) say('isExpectedRejection does not know an expected code');
+      if (door.isExpectedRejection(other)) say('isExpectedRejection takes another code for an expected one');
+    }
+
+    let refusal = 'none';
+    try {
+      renamed.getPluginApi(router);
+    } catch (error) {
+      refusal = error.message;
+    }
+    if (!refusal.includes(name + ' built it, and this copy is 0.0.0+renamed')) {
+      failures.push('CONTROL: another build does not refuse the router of ' + of + ' by both names: ' + refusal);
+    }
+    if (renamed.isExpectedRejection(expected)) {
+      failures.push('CONTROL: another build takes the error of ' + of + ' for its own');
+    }
+  }
+
   for (const failure of failures) {
     console.log('  FAIL: ' + failure);
   }
   if (failures.length > 0) {
     process.exit(1);
   }
-  console.log('  2 builds: ./utils recognises the RouterError of its own build alone');
+  console.log('  import and require are one core, ' + name);
 "); then
   echo ""
-  echo "Smoke test FAILED — isExpectedRejection of core failed Phase 5"
+  echo "Smoke test FAILED — two copies of core do not know each other (Phase 5)"
   exit 1
 fi
 

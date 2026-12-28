@@ -395,10 +395,10 @@
       "8838e0b5d4ea",
       "6f0c01503cfb",
       "83135548fdab",
-      "ef9a49feeffb",
-      "be3cb74df5c0",
-      "ad2354b29941",
-      "a5da1b558633",
+      "617d448f9b26",
+      "37b2575458fb",
+      "79c392415d04",
+      "ff08fec7ad5d",
       "83487cb4104d",
       "1eab44c13ba1",
       "4139636540c2",
@@ -466,7 +466,7 @@
     ],
     "packages/core/src/namespaces/NavigationNamespace/constants.ts": [
       "d88d601163fc",
-      "72d86959bf50"
+      "4f1188351a3c"
     ],
     "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts": [
       "b00e0915c287",
@@ -501,7 +501,8 @@
       "74ffa8e90321",
       "518088e70cd4",
       "34104f6faf44",
-      "690ac7cc245c"
+      "690ac7cc245c",
+      "ccc3055de848"
     ],
     "packages/core/src/namespaces/NavigationNamespace/transition/executeNavigation.ts": [
       "c8977e4f42bd",
@@ -665,7 +666,7 @@
       "290d810dad34"
     ],
     "packages/core/src/namespaces/RoutesNamespace/noMatch.ts": [
-      "c6dcc3154241"
+      "d16d156fe416"
     ],
     "packages/core/src/namespaces/RoutesNamespace/routeGuards.ts": [
       "361390229897",
@@ -768,6 +769,13 @@
     "packages/core/src/navigationEnds.ts": [
       "e65bb59f64ef",
       "ae40a744ea8b"
+    ],
+    "packages/core/src/perBuild.ts": [
+      "605aeb3312bf",
+      "20c16bd70ef6",
+      "7c114d44d3db",
+      "909941bd3d90",
+      "196d91bb9412"
     ],
     "packages/core/src/pipeline/canonicalize.ts": [
       "1a9864dfed80",
@@ -1222,7 +1230,7 @@
       "041abef4cb04"
     ],
     "packages/ssr-utils/src/hydrateRouter.ts": [
-      "e0b9a200d3b2",
+      "7a5b5d421d6a",
       "e7a5f108ea24"
     ],
     "packages/ssr-utils/src/hydrationScratchpad.ts": [
@@ -2303,7 +2311,7 @@
       "d0562eb5cd02",
       "59c72bd0d106",
       "be9c5b15b4c6",
-      "a5656f564e2f",
+      "16a871c2cd88",
       "22fae87ff043",
       "fd510d6f5692",
       "91dc61f70b55"
@@ -2363,7 +2371,7 @@
       "6c43793526e7"
     ],
     "packages/vue/CLAUDE.md": [
-      "cca8d4dcc837"
+      "1b27210e0b87"
     ],
     "shared/dom-utils/CLAUDE.md": []
   }

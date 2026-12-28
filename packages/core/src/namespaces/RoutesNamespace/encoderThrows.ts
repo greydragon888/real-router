@@ -1,7 +1,9 @@
 // packages/core/src/namespaces/RoutesNamespace/encoderThrows.ts
 
+import { perBuild } from "../../perBuild";
+
 /** What the routes' `encodeParams` threw, by identity. */
-const thrown = new WeakSet<object>();
+const thrown = perBuild("encoderThrows", new WeakSet<object>());
 
 const isObject = (value: unknown): value is object =>
   (typeof value === "object" && value !== null) || typeof value === "function";

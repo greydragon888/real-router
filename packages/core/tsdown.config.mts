@@ -2,6 +2,7 @@ import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { createIsomorphicConfig } from "../../tsdown.base.js";
+import { buildName } from "./scripts/build-name.mjs";
 
 // Core builds in TWO PASSES, selected by `RR_DTS_PASS` and sequenced by the
 // `bundle` script — never both at once, which is the whole point (see below).
@@ -91,4 +92,11 @@ export default process.env.RR_DTS_PASS
         },
       },
     })
-  : createIsomorphicConfig({ custom: { entry, dts: false, clean: false } });
+  : createIsomorphicConfig({
+      custom: {
+        entry,
+        define: { __CORE_BUILD__: JSON.stringify(buildName(".")) },
+        dts: false,
+        clean: false,
+      },
+    });

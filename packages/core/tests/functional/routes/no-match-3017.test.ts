@@ -391,7 +391,7 @@ describe("noMatch(): the URL is not the codec's route's (#3017)", () => {
       expect(asked).toStrictEqual([]);
     });
 
-    it("the answer of another copy of core", async () => {
+    it("the answer of a copy of core that shares nothing with this one", async () => {
       vi.resetModules();
 
       const other = await import("@real-router/core");

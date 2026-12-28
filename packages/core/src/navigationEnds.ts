@@ -1,5 +1,7 @@
 // packages/core/src/navigationEnds.ts
 
+import { perBuild } from "./perBuild";
+
 import type { RouterError } from "./RouterError";
 
 /**
@@ -26,8 +28,8 @@ import type { RouterError } from "./RouterError";
  * bound to it rejects with. Every raw abort of a navigation's controller
  * records it — `abort-dispatch-authority-2778.test.ts` holds that.
  */
-const built = new WeakSet<object>();
-const ends = new WeakSet<object>();
+const built = perBuild("builtErrors", new WeakSet<object>());
+const ends = perBuild("navigationEnds", new WeakSet<object>());
 
 export function recordConstruction(error: object): void {
   built.add(error);

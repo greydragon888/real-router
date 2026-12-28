@@ -39,8 +39,7 @@ bundle () {                # $1 = source root (for the aliases), $2 = ABSOLUTE e
 # the source tree. The WORKTREE side is the repo itself, and writing an entry
 # there leaves stray untracked files behind — which it did, once. Absolute paths
 # also keep each side pointing at its OWN core: a relative entry resolved from
-# the wrong root pulls in a second copy, the internals WeakMap stops matching,
-# and every router fails with `Invalid router instance`.
+# the wrong root pulls in a second copy, and its doors refuse every router.
 prepare () {               # $1 = source root, $2 = side name
   sed "s#\./packages/#$1/packages/#g" "$HERE/entry-core.ts" \
     > "$OUT/$2-entry-core.ts"

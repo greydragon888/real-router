@@ -17,9 +17,9 @@
 // scans judge `src` instead: no call closes a value typed `RouterError`, and
 // every error a module holds is locked.
 //
-// ⚑ The cached errors are SHARED: one instance per process, handed to every
-// router. Their own fields refuse a write, so a write to `code` cannot travel to
-// every consumer in the process (#1606), and they stay extensible for the reason
+// ⚑ The cached errors are SHARED: one instance per copy of core, handed to every
+// router it builds. Their own fields refuse a write, so a write to `code` cannot
+// travel to every consumer of it (#1606), and they stay extensible for the reason
 // above: an addition to one is read by every later consumer of it.
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

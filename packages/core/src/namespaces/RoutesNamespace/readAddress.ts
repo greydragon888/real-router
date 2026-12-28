@@ -1,6 +1,7 @@
 // packages/core/src/namespaces/RoutesNamespace/readAddress.ts
 
 import { errorCodes } from "../../constants";
+import { perBuild } from "../../perBuild";
 import { markThrownError, RouterError } from "../../RouterError";
 
 import type { State } from "../../types";
@@ -31,7 +32,7 @@ export interface UnresolvedAddress {
  * State a plugin hands the same door without reading that State, whose reads
  * are application code.
  */
-const unresolved = new WeakSet<object>();
+const unresolved = perBuild("unresolvedAddresses", new WeakSet<object>());
 
 /**
  * Reads the address a door brings: `start()` and `PluginApi.readPath`. A throw

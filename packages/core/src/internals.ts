@@ -1,5 +1,6 @@
 import { assertChannelCorrect } from "./channels";
 import { errorCodes } from "./constants";
+import { BUILD, perBuild } from "./perBuild";
 import { RouterError, markThrownError, raiser } from "./RouterError";
 import { adoptThenable, ignoreRejection } from "./utils/thenable";
 
@@ -298,51 +299,71 @@ export interface RouterInternals<
   readonly contextClaimRecords: Map<string, ContextNamespaceClaim>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- existential type: stores RouterInternals for all Dependencies types
-const internals = new WeakMap<object, RouterInternals<any>>();
+const internals = perBuild(
+  "routers",
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- existential type: stores RouterInternals for all Dependencies types
+  new WeakMap<object, RouterInternals<any>>(),
+);
 
 /**
- * "I am a router" — readable from OUTSIDE this module instance (#2294).
+ * "I am a router", and which build of core made me — readable from OUTSIDE this
+ * module instance (#2294).
  *
  * ⚑ The registry above keys on object IDENTITY, so it misses for three
  * different things and the refusal has to say WHICH: an object that is not a
  * router, a PROXY over one (`reactive()` / Pinia — `packages/vue/CLAUDE.md`
- * documents the trap and its `markRaw` remedy), and a router built by ANOTHER
- * COPY of this package. The last is reachable by ordinary resolution: core is a
- * plain `dependency` of every adapter and plugin, a caret range on a `0.x`
- * version pins to the MINOR, and an application that updates core without its
- * adapter gets two copies with two registries.
+ * documents the trap and its `markRaw` remedy), and a router of a copy of this
+ * package that shares nothing with this one (`perBuild.ts`): another build, or
+ * one with a global object of its own, an iframe's for one. The last is
+ * reachable by ordinary resolution: one page can hold more than one release of
+ * core.
  *
- * ⚑ `Symbol.for`, because nothing else answers across a module boundary.
- * `instanceof` and `#private in` are per-class and two copies have two classes;
- * a local symbol is per-module by construction. Measured: a real router carries
- * this, a transparent proxy forwards the read, a plain object does not.
+ * ⚑ `Symbol.for`, because nothing else answers across a module boundary, so the
+ * two strings are a contract between versions. The adapters read the brand as
+ * `=== true` (`shared/dom-utils/link-utils.ts`).
  *
- * ⚠ It picks a MESSAGE and gates NOTHING, which is why a global symbol is
- * acceptable here where `packages/solid/src/components/RouteView/components.tsx`
- * chose a local one against spoofing — forging this buys a better error, not
- * access. The WeakMap still decides who is served.
+ * ⚠ They pick a MESSAGE and gate NOTHING: the WeakMap decides who is served.
  */
 const ROUTER_BRAND = Symbol.for("real-router.router");
+const ROUTER_BUILD = Symbol.for("real-router.build");
 
 /**
- * Is this a real router, just not one THIS copy of core registered?
+ * Why a door refuses `candidate`, which the registry does not hold.
  *
- * ⚠ Read defensively: the argument is the caller's object and may be a `Proxy`
- * whose `get` trap throws — and a diagnostic that throws would change where the
- * error comes FROM, which is the #1572 class. A throwing read means "cannot
- * tell", and the generic message is the right answer then.
+ * ⚑ Copies share the registry and the symbol together, so an object that
+ * carries this copy's symbol and is not in its registry is a stand-in for a
+ * router: a `Proxy` over one, or an object that inherits from one.
  */
-function isForeignRouter(candidate: unknown): boolean {
+function refusal(candidate: unknown): TypeError {
+  let brand: unknown;
+  let build: unknown;
+
   try {
-    return (
-      (candidate as Record<symbol, unknown> | null | undefined)?.[
-        ROUTER_BRAND
-      ] === true
-    );
+    const marks = candidate as Record<symbol, unknown>;
+
+    build = marks[ROUTER_BUILD];
+    brand = marks[ROUTER_BRAND];
   } catch {
-    return false;
+    // The caller's object may be a `Proxy` whose `get` trap throws, and a
+    // diagnostic that throws would change where the error comes FROM (#1572).
+    // It cannot be told, so the generic message is the answer.
   }
+
+  if (brand !== true) {
+    return new TypeError(
+      "[real-router] Invalid router instance — not found in internals registry",
+    );
+  }
+
+  if (build === BUILD) {
+    return new TypeError(
+      "[real-router] This is not the router itself but a stand-in, such as a Proxy over it (Vue `reactive()` / Pinia). Core knows a router by object identity — store the router with `markRaw`.",
+    );
+  }
+
+  return new TypeError(
+    `[real-router] This router belongs to another copy of @real-router/core: ${typeof build === "symbol" ? build.description : "an older version"} built it, and this copy is ${BUILD.description}. Copies share routers when they are of one build and on one global object — dedupe @real-router/core to one version.`,
+  );
 }
 
 export function getInternals<D extends DefaultDependencies>(
@@ -351,14 +372,7 @@ export function getInternals<D extends DefaultDependencies>(
   const ctx = internals.get(router);
 
   if (!ctx) {
-    throw new TypeError(
-      isForeignRouter(router)
-        ? "[real-router] This IS a router, but not one this copy of @real-router/core built. " +
-            "Core identifies a router by object identity, so it is either wrapped in a Proxy " +
-            "(Vue `reactive()` / Pinia — store it with `markRaw`), or your dependency tree holds " +
-            "two copies of @real-router/core — dedupe it to one."
-        : "[real-router] Invalid router instance — not found in internals registry",
-    );
+    throw refusal(router);
   }
 
   return ctx as RouterInternals<D>;
@@ -436,9 +450,11 @@ export function registerInternals<D extends DefaultDependencies>(
 
   // On the INSTANCE rather than the prototype: this module holds `Router` as a
   // type only, and importing the class to brand its prototype would close a
-  // cycle. Non-enumerable by `defineProperty`'s defaults, so no surface census
-  // sees it.
-  Object.defineProperty(router, ROUTER_BRAND, { value: true });
+  // cycle. Non-enumerable by the defaults, so no surface census sees them.
+  Object.defineProperties(router, {
+    [ROUTER_BRAND]: { value: true },
+    [ROUTER_BUILD]: { value: BUILD },
+  });
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- internal chain and check execution: type safety enforced at the public API boundary (`PluginApi.addInterceptor` / `PluginApi.addCheck`) */

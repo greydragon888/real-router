@@ -1,11 +1,12 @@
 // packages/core/src/namespaces/RoutesNamespace/noMatch.ts
 
+import { perBuild } from "../../perBuild";
 import { raiser } from "../../RouterError";
 
 const atRouter = raiser("router");
 
 /** The answers {@link noMatch} handed out, by identity. */
-const answers = new WeakSet<object>();
+const answers = perBuild("noMatches", new WeakSet<object>());
 
 /**
  * A codec's answer that the URL is not its route's: `throw noMatch()` from
@@ -22,18 +23,18 @@ const answers = new WeakSet<object>();
  * }
  * ```
  *
- * ⚠ Any other throw refuses the URL, and so does an answer another copy of
+ * ⚠ Any other throw refuses the URL, and so does an answer another version of
  * core made.
  */
 export function noMatch(): Error {
-  const answer = atRouter.plain`noMatch() is an answer for a route's decodeParams to throw: the URL is not the route's. It surfaces as an error when something else throws it, or when another copy of @real-router/core made it.`;
+  const answer = atRouter.plain`noMatch() is an answer for a route's decodeParams to throw: the URL is not the route's. It surfaces as an error when something else throws it, or when another version of @real-router/core made it.`;
 
   answers.add(answer);
 
   return answer;
 }
 
-/** Whether `thrown` is an answer {@link noMatch} of this copy of core made. */
+/** Whether `thrown` is an answer {@link noMatch} of this build made. */
 export function isNoMatch(thrown: unknown): boolean {
   return answers.has(thrown as object);
 }

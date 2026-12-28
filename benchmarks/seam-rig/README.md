@@ -46,9 +46,8 @@ here runs ±0.5–1.7 %; a delta inside it is not a direction.
 
 ⚠ **One copy of core per process.** The `@real-router/core*` aliases in
 `build.sh` are load-bearing: without them the plugin packages resolve their own
-copy, the internals `WeakMap` stops matching, and every router fails with
-`Invalid router instance` — the dual-package trap, arriving as a wrong error
-rather than a wrong number.
+copy, and its doors refuse every router. The rig bundles core from its sources,
+which name no build, so two copies share nothing.
 
 ⚠ **zod comes from `benchmarks/node_modules`**, the only workspace that depends
 on it. The schema is three optional keys — a floor, not a worst case. Re-measure
