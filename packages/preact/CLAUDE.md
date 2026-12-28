@@ -491,7 +491,8 @@ throw, not Preact's async error-logging path).
 
 The name of the 404, `@@router/UNKNOWN_ROUTE`, holds such characters too, and a
 view whose `nodeName` follows the route gets it there. On that route no `<Match>`
-is active and no segment is checked: such a view shows its `<NotFound>`.
+is active and no segment is checked: such a view shows its `<Self>`, or its
+`<NotFound>` when it has none.
 
 ### `shallowEqual` Treats Explicit `undefined` as a Present Key
 

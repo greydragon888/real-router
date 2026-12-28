@@ -444,7 +444,7 @@ h(
 
 Use `<RouteView.Self>` (the dedicated marker for "this exact node") or set `segment` to the actual route name. The `Match` element with `segment=""` silently never renders — there is no warning at runtime.
 
-Nor is any `Match` active on a 404, whatever the `nodeName`: a view keyed by the section it shows, `:key="section" :nodeName="section"`, gets the 404's own name there and shows its `NotFound`.
+Nor is any `Match` active on a 404, whatever the `nodeName`: a view keyed by the section it shows, `:key="section" :nodeName="section"`, gets the 404's own name there and shows its `Self`, or its `NotFound` when it has none.
 
 ### Async-Wrapped `Match` Is Not Detected
 

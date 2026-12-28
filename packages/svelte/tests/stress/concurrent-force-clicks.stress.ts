@@ -134,9 +134,10 @@ describe("Stress: concurrent Link clicks with force:true", () => {
 
     // Throughput guard: the router lives across the loop, but what a Link
     // could leave on it per cycle is too small for the reading to resolve at
-    // this count. tests/functional/createReactiveSource.test.ts holds the
-    // release of its active-state subscription. The bound is max(8–10× the
-    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    // this count. tests/functional/useRouteNode.test.ts holds the release in
+    // `createReactiveSource`, which its active state comes through. The bound
+    // is max(8–10× the healthy maximum, 256 KB) over the whole stress suite
+    // (root CLAUDE.md).
     expect(finalHeap - baseline).toBeLessThan(1.75 * MB);
     expect(consoleError).not.toHaveBeenCalled();
 

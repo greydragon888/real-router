@@ -51,9 +51,9 @@
   // Svelte does not run a block again for a change made during its first run,
   // and a page makes one when its script shows the 404 at the URL the app opens
   // at (#2946). So the blocks run once more if the router is on another route
-  // than the one they began with.
+  // than the one they have run for.
   let again = $state.raw({});
-  let began: State | undefined;
+  let ranFor: State | undefined;
   let drawn: Snippet | undefined;
 
   const page = $derived.by((): Snippet | undefined => {
@@ -62,7 +62,7 @@
     const route = routeContext.route.current;
 
     beginRun(router);
-    began ??= route;
+    ranFor = route;
 
     const next = route && pageOf(route);
 
@@ -78,13 +78,11 @@
   // page computed here is past the count of `isOneTooMany`.
   $effect.pre(() => {
     $effect(() => {
-      // A look is to run this effect too: on Svelte 5.58 to 5.60 it does not reach
-      // the outer block otherwise, which reads the route alone.
-      void again;
-
       const route = routeContext.route.current;
 
-      if (began !== route) {
+      // The two differ once the route has left the node as well. The blocks have closed
+      // then, and one more run matters only where Svelte has broken a loop of pages off.
+      if (ranFor !== route) {
         // In a microtask. Svelte runs a block that an effect marks right after
         // that effect, ahead of the app's own blocks around the view, and the next
         // page would open in a layout that is about to go.
@@ -97,19 +95,14 @@
           }
         });
       }
-
-      began = undefined;
     });
   });
 </script>
 
-<!-- The first page opens with the outer block, so it plays no `in:`. -->
+<!-- The first page opens with the outer block, so it plays no `in:`. Then a block for
+     each page. An `{#if page}` around them all would have a page on its way out play
+     its `in:` again as the next one opens, and would leave the page that comes after
+     one of the server on the screen. -->
 {#if routeContext.route.current}
-  {#if page}
-    <!-- workaround: revisit:2027-06-28 -->
-    <!-- A branch that begins with a `{@render}` takes the server's page for its
-         start, and once another page has taken that one's place, it closes without
-         the page on screen. The empty block is a start of its own. -->
-    {#key null}{/key}{@render page()}
-  {/if}
+  {#key page}{@render page?.()}{/key}
 {/if}

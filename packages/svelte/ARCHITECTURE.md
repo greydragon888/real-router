@@ -16,11 +16,11 @@
 Two entry points via `package.json` `exports` — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). Svelte has no equivalent of React's `<Activity>` API, so no modern/legacy split is needed.
 
 ```
-@real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.57.1+)
+@real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.63.0+)
 @real-router/svelte/ssr    →  src/ssr.ts    →  SSR-feature surface (8 exports)
 ```
 
-The minimum peer dependency is Svelte 5.57.1. `RouteView` depends on when Svelte runs a block again, which has changed several times within Svelte 5, and its page switch is written for that release and later.
+The minimum peer dependency is Svelte 5.63.0. `RouteView` depends on when Svelte runs a block again, which has changed several times within Svelte 5, and its page switch is written for that release and later.
 
 **Build output** (`svelte-package` via `@sveltejs/package`):
 
@@ -128,7 +128,7 @@ src/
 | Components                  | JSX (.tsx)                                                                      | `defineComponent` + `h()` (.ts)                  | JSX (.tsx)                                          | `.svelte` SFC                             |
 | Composable files            | .tsx                                                                            | .ts                                              | .tsx                                                | `.svelte.ts`                              |
 | Build tool                  | tsdown                                                                          | tsdown                                           | rollup + `@solidjs/compiler`                        | svelte-package                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.57.1                        |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 10.28.0 or ^11.0.0-0 | `vue` >= 3.3.0                                   | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.63.0                        |
 | RouteView children          | Element type markers                                                            | `vnode.type === Match`                           | Symbol `$$type` markers                             | Named snippets (rest `$props()`)          |
 
 ### createReactiveSource
@@ -139,6 +139,7 @@ Svelte 5 has no `useSyncExternalStore`. The bridge in `src/createReactiveSource.
 2. The returned `subscribe()` function is lazy — it only subscribes when `.current` is read inside a reactive context (a template, `$derived`, or `$effect`)
 3. When the source emits, `update()` notifies Svelte's scheduler, which re-evaluates any reactive expressions that read `.current`
 4. Cleanup is automatic — `createSubscriber` handles unsubscription when the reactive scope disposes
+5. `.current` reads the source ahead of `subscribe()`. A source that nobody listened to catches up with its router as it is read; subscribed to first, it would tell this reader of what it has just read, and Svelte would run its blocks a second time
 
 ```typescript
 export function createReactiveSource<T>(source: RouterSource<T>): {
@@ -152,8 +153,9 @@ export function createReactiveSource<T>(source: RouterSource<T>): {
 
   return {
     get current(): T {
+      const snapshot = source.getSnapshot(); // a source without listeners catches up here
       subscribe(); // registers dependency when read in reactive context
-      return source.getSnapshot();
+      return snapshot;
     },
   };
 }
@@ -244,11 +246,11 @@ RouteView (.svelte)
 ├── useRouteNode(nodeName) — { route: { current }, ... }
 ├── rest $props() — all props but nodeName, self and notFound are treated as named snippets
 ├── page = $derived — the snippet of the active route: getActiveSegment(routeName, nodeName, snippets) finds the first matching segment key, else self on the node itself, else notFound on UNKNOWN_ROUTE, else none
-├── again = $state.raw({}) — page reads it. An $effect behind the blocks has a microtask write it when the router is on another route than the one they began with, which is so after a page that navigates while it renders. It has its turn ahead of the effects of the page, so a page that throws as it mounts does not take it away
+├── again = $state.raw({}) — page reads it. An $effect behind the blocks has a microtask write it when the router is on another route than the one they have run for, which is so after a page that navigates while it renders, and after a route that has left the node: the blocks have closed then, and the write draws nothing. It has its turn ahead of the effects of the page, so a page that throws as it mounts does not take it away
 ├── lookAgain / beginRun / isOneTooMany — that write, and the count of the pages that Svelte draws for it, one after another. Past a hundred the view opens none until the next navigation. The count is one for all views of a router. It goes from the run of the blocks at the route the write has found until Svelte has drawn, so an ordinary navigation is not in it, one that comes ahead of that run included. Svelte draws in its own time: a flush of the view's own that a page throws in would stop every component on the document
 └── {#if the node is active}
-        {#if there is a page}
-            {@render page()}
+        {#key page}
+            {@render page?.()}
 ```
 
 **Named snippets for RouteView:** Unlike React/Preact (element type markers) or Solid (Symbol `$$type` markers), Svelte's `RouteView` uses named snippets passed as rest props. The snippet name must match the route segment name. `self` and `notFound` are reserved prop names for the fallback snippets.

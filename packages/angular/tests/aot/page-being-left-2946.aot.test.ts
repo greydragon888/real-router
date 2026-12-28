@@ -35,6 +35,7 @@ import { injectRouteEnter } from "../../src/functions/injectRouteEnter";
 import { injectRouteNode } from "../../src/functions/injectRouteNode";
 import { injectRouter } from "../../src/functions/injectRouter";
 import { provideRealRouter } from "../../src/providers";
+import { ROUTER } from "../../src/tokens";
 
 import type { Params, Router } from "@real-router/core";
 
@@ -1862,6 +1863,46 @@ describe("a page being left (#2946)", () => {
       await expect(settled()).resolves.toBe("closed");
       await expect(go("home")).resolves.toBe("closed");
       expect([handled, rethrown]).toStrictEqual([[], ["no page to create"]]);
+    });
+
+    // The application gives the component one token, the router itself.
+    it("of its constructor, in a view on a router of its own: the host hears of it, and the next page is shown", async () => {
+      const steps = createRouter([
+        { name: "first", path: "/" },
+        { name: "second", path: "/second" },
+        { name: "third", path: "/third" },
+      ]);
+
+      await steps.start("/");
+
+      @Component({
+        imports: [...VIEW, BrokenPage],
+        template: `
+          <route-view>
+            <ng-template routeMatch="first">one</ng-template>
+            <ng-template routeMatch="second"><broken-page /></ng-template>
+            <ng-template routeMatch="third">three</ng-template>
+          </route-view>
+        `,
+        providers: [{ provide: ROUTER, useValue: steps }],
+      })
+      class StepList {}
+
+      const { settled } = await open(StepList, "/");
+
+      await expect(settled()).resolves.toBe("one");
+
+      await steps.navigate("second");
+
+      await expect(settled()).resolves.toBe("");
+      expect(made).toStrictEqual(["broken"]);
+      expect([handled, rethrown]).toStrictEqual([[], ["no page to create"]]);
+
+      await steps.navigate("third");
+
+      await expect(settled()).resolves.toBe("three");
+
+      steps.stop();
     });
 
     it("of its ngOnDestroy: both views show their next pages, and the host hears of it", async () => {

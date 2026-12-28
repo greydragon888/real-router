@@ -11,8 +11,10 @@ import LayoutEffectApp from "../helpers/LayoutEffectApp.svelte";
 import RouteViewBasicTest from "../helpers/RouteViewBasicTest.svelte";
 import RouteViewBoundaryTest from "../helpers/RouteViewBoundaryTest.svelte";
 import RouteViewLayoutsTest from "../helpers/RouteViewLayoutsTest.svelte";
+import RouteViewNeighboursTest from "../helpers/RouteViewNeighboursTest.svelte";
 import RouteViewNestedTest from "../helpers/RouteViewNestedTest.svelte";
 import RouteViewNoNotFoundTest from "../helpers/RouteViewNoNotFoundTest.svelte";
+import RouteViewOneSnippetTest from "../helpers/RouteViewOneSnippetTest.svelte";
 import RouteViewPagesTest from "../helpers/RouteViewPagesTest.svelte";
 import RouteViewSectionTest from "../helpers/RouteViewSectionTest.svelte";
 import RouteViewSelfTest from "../helpers/RouteViewSelfTest.svelte";
@@ -185,6 +187,29 @@ describe("RouteView", () => {
     });
   });
 
+  it("one snippet for self and for two segments keeps its page between them", async () => {
+    const moments: string[] = [];
+
+    await router.start("/users");
+    render(RouteViewOneSnippetTest, {
+      props: {
+        router,
+        at: (moment: string) => {
+          moments.push(moment);
+        },
+      },
+    });
+
+    for (const name of ["users.list", "users.view", "users"]) {
+      await router.navigate(name, { id: "1" });
+      flushSync();
+
+      expect(document.body.textContent.trim()).toBe("[users]");
+    }
+
+    expect(moments).toStrictEqual(["script of users", "onMount of users"]);
+  });
+
   // RouteView hands the walk its segment snippets alone: `nodeName`, `self`
   // and `notFound` are named props, so neither reserved snippet is a segment,
   // whatever the routes are called.
@@ -270,6 +295,9 @@ describe("RouteView", () => {
   // A page may send the visitor on before Svelte has done showing it, and the
   // page after it may do the same (#2946).
   describe("pages that send the visitor on", () => {
+    /** More microtasks than any of these cells is to ask for: a view without an end stops here. */
+    const NO_END = 20_000;
+
     let thrown: string[];
 
     const shows = (): string => document.body.textContent.replaceAll(/\s/g, "");
@@ -288,6 +316,10 @@ describe("RouteView", () => {
       // take it for a failure, as that of an application does.
       vi.spyOn(globalThis, "queueMicrotask").mockImplementation(
         (callback: VoidFunction) => {
+          if (vi.mocked(queueMicrotask).mock.calls.length > NO_END) {
+            return;
+          }
+
           void Promise.resolve().then(() => {
             try {
               callback();
@@ -519,9 +551,55 @@ describe("RouteView", () => {
       },
     );
 
+    // On a later visit the view of the section is a new one, over a source that
+    // nobody has listened to meanwhile.
+    it("a page of a section mounts on every visit, and runs its clean-up", async () => {
+      const visits: string[][] = [];
+      let moments: string[] = [];
+
+      await router.start("/home");
+      render(RouteViewPagesTest, {
+        props: {
+          router,
+          at: (moment: string) => {
+            moments.push(moment);
+
+            if (moment === "script of list") {
+              void router.navigate("home");
+            }
+          },
+        },
+      });
+
+      for (let visit = 1; visit <= 3; visit++) {
+        moments = [];
+        visits.push(moments);
+        await router.navigate("users.list");
+        await rest();
+
+        expect(shows()).toBe("[home]");
+      }
+
+      const each = [
+        "script of users",
+        "script of list",
+        "onDestroy of home",
+        "onMount of list",
+        "onMount of users",
+        "script of home",
+        "onDestroy of list",
+        "onDestroy of users",
+        "onMount of home",
+      ];
+
+      expect(visits).toStrictEqual([each, each, each]);
+    });
+
     describe("to each other", () => {
       /** More redirects than any of these cells is to make: a view without an end stops here. */
       const TOO_MANY = 500;
+
+      type Destination = [name: string, params?: { id: string }];
 
       let sent: number;
       let onScreen: string[];
@@ -758,6 +836,71 @@ describe("RouteView", () => {
         await rest();
 
         expect(shows()).toBe("home");
+      });
+
+      // Svelte breaks this loop off by itself. A view asks for no more runs of its
+      // blocks then, and its page opens with the next link.
+      it.each<{
+        what: string;
+        opens: Destination;
+        ring: Record<string, Destination>;
+      }>([
+        {
+          what: "two pages",
+          opens: ["users"],
+          ring: {
+            "onMount of users": ["items"],
+            "onMount of items": ["users"],
+          },
+        },
+        {
+          what: "three pages",
+          opens: ["items.item", { id: "1" }],
+          ring: {
+            "onMount of item": ["items"],
+            "script of items": ["users"],
+            "onMount of users": ["items.item", { id: "1" }],
+          },
+        },
+        {
+          what: "four pages",
+          opens: ["users"],
+          ring: {
+            "onMount of users": ["users.list"],
+            "script of list": ["items"],
+            "onMount of items": ["items.item", { id: "1" }],
+            "script of item": ["users"],
+          },
+        },
+      ])("$what of two views side by side come to rest", async (row) => {
+        const { opens, ring } = row;
+        let isOn = true;
+
+        await router.start("/home");
+        render(RouteViewNeighboursTest, {
+          props: {
+            router,
+            at: (moment: string) => {
+              if (isOn && moment in ring) {
+                void router.navigate(...ring[moment]);
+              }
+            },
+          },
+        });
+        await router.navigate(...opens);
+        await rest();
+
+        expect(vi.mocked(queueMicrotask).mock.calls.length).toBeLessThan(
+          NO_END,
+        );
+        expect(thrown).toHaveLength(1);
+
+        isOn = false;
+        await router.navigate("home");
+        await router.navigate("items");
+        await rest();
+
+        expect(shows()).toBe("[items]");
       });
 
       it("a hundred times in a row are not too many", async () => {
@@ -1044,6 +1187,37 @@ describe("RouteView", () => {
 
         expect(screen()).toContain("Home");
       });
+
+      // `test` has no page.
+      it.each([
+        { next: "users", open: () => void router.navigate("users") },
+        {
+          next: "404",
+          open: () => {
+            router.navigateToNotFound();
+          },
+        },
+      ])(
+        "and plays nothing more as $next opens in its turn behind test",
+        async ({ next, open }) => {
+          const played: string[] = [];
+
+          await router.start("/home");
+          render(RouteViewTransitionsTest, {
+            props: { router, played, duration: 1 },
+          });
+          await router.navigate("test");
+          flushSync();
+
+          expect(played.splice(0)).toStrictEqual(["out home"]);
+
+          open();
+          flushSync();
+
+          expect(played).toStrictEqual([`in ${next}`]);
+          expect(screen()).toContain("Home");
+        },
+      );
 
       it("when it shows the 404 as it mounts", async () => {
         await router.start("/home");

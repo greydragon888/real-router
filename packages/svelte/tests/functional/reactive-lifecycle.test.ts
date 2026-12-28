@@ -4,6 +4,7 @@ import { describe, afterEach, it, expect } from "vitest";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import GatedErrorBoundary from "../helpers/GatedErrorBoundary.svelte";
+import GatedRouteNodeEffect from "../helpers/GatedRouteNodeEffect.svelte";
 import GatedRouteReader from "../helpers/GatedRouteReader.svelte";
 
 import type { Router } from "@real-router/core";
@@ -55,6 +56,33 @@ describe("reactive lifecycle (#778)", () => {
       expect(screen.getByTestId("previous-route").textContent).toBe(previous);
     },
   );
+
+  // The source of the node catches up as the gate opens again. The effect reads the
+  // route that this has brought, so it is not told of it.
+  it("P1: a {#if}-gated effect of useRouteNode() runs once each time the gate opens", async () => {
+    const seen: (string | undefined)[] = [];
+    const props = {
+      nodeName: "users",
+      onRoute: (name: string | undefined) => {
+        seen.push(name);
+      },
+    };
+
+    router = createTestRouterWithADefaultRouter();
+
+    await router.start("/users/list");
+
+    const { rerender } = render(GatedRouteNodeEffect, {
+      props: { router, show: true, ...props },
+    });
+
+    await rerender({ show: false });
+    await router.navigate("users.view", { id: "1" });
+    await rerender({ show: true });
+    flushSync();
+
+    expect(seen).toStrictEqual(["users.list", "users.view"]);
+  });
 
   // #765 1.2 manifestation: a navigation error that fires BEFORE a
   // RouterErrorBoundary mounts (the ordinary load order — a lazy app shell, or a

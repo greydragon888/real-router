@@ -239,9 +239,10 @@ describe("Stress: useRouteEnter", () => {
 
     // Throughput guard: the router lives across the loop, but what a cycle
     // could leave on it is too small for the reading to resolve at this count.
-    // tests/functional/createReactiveSource.test.ts holds the release of the
-    // route subscription. The bound is max(8–10× the healthy maximum, 256 KB)
-    // over the whole stress suite (root CLAUDE.md).
+    // tests/functional/useRouteNode.test.ts holds the release in
+    // `createReactiveSource`, which the route comes through. The bound is
+    // max(8–10× the healthy maximum, 256 KB) over the whole stress suite (root
+    // CLAUDE.md).
     expect(finalHeap - baseline).toBeLessThan(1.125 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });

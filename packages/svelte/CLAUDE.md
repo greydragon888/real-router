@@ -23,7 +23,7 @@ import {
 } from "@real-router/svelte/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `svelte` >= 5.57.1 — the page switch of `RouteView` is written for it and later, and its cells hold from there on
+**Peer dependencies:** `@real-router/core`, `svelte` >= 5.63.0 — the page switch of `RouteView` is written for it and later, and its cells hold from there on
 
 **Architecture:** Primarily flat structure (one `utils/` subdir for `createHttpStatusSink`). All code lives in `src/`. **Two entry points** — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). RouteView included but without `keepAlive` (Svelte has no equivalent).
 
@@ -386,10 +386,11 @@ reactive context, by `tests/functional/untracked-read-2909.test.ts`.
 
 A page may find that its record is missing in its `<script>` or in an
 `$effect.pre`, and call `router.navigateToNotFound()` there. Svelte does not run a
-block again for a change made during the block's first run, and at the URL the
-application opens at the page renders inside that run. `RouteView` looks at the route
-again once its blocks have run, and shows the 404 a few microtasks after them. The
-cells: `tests/functional/not-found-from-the-page-2946.test.ts` and "pages that send the
+block again for a change made during the block's first run, and the page renders
+inside that run at the URL the application opens at, and in a section that a link has
+just opened. `RouteView` looks at the route again once its blocks have run, and shows
+the 404 a few microtasks after them. The cells:
+`tests/functional/not-found-from-the-page-2946.test.ts` and "pages that send the
 visitor on" in `tests/functional/RouteView.test.ts`.
 
 - **A test waits for the page a visitor is sent to**, with `findBy…` or
@@ -399,17 +400,19 @@ visitor on" in `tests/functional/RouteView.test.ts`.
   the application opens at, a page that it shows itself stays, and a layout that it
   puts around `RouteView` by the route is still the one of the first page when the next
   one opens in it. There, call the router from `$effect` or `onMount`, or in a guard.
-- **The page goes once it has mounted**, so its clean-up runs. An `$effect.pre` of the
-  page that reads the route runs once more before that, for the route the visitor has
-  been sent to.
+- **The page goes once it has mounted**, so its clean-up runs. The exception, after a
+  link, is a page that calls the router from an `$effect.pre` which reads the route:
+  that effect runs again for the next route, and Svelte runs the blocks with it. The page
+  goes unmounted, as under an `{#if}` of the application's own, and no `onDestroy` of it
+  runs. What an `$effect.pre` returns always runs.
 - **Write `onDestroy` above an effect that navigates.** Svelte takes the page away from
   under that effect, and calls no `onDestroy` that stands below it. The handler of
   `useRouteExit` goes with the page wherever it stands.
 - **Two pages that send the visitor to each other as they open** come to rest where
   `RouteView` is what opens one after the other: after a hundred in a row it shows neither
   until the next navigation, and an error names the route they stopped at. A loop that
-  Svelte carries by itself, as between the `$effect`s of two pages, is left to Svelte:
-  a recent one ends it with `effect_update_depth_exceeded`. When one of the two waits
+  Svelte carries by itself, after a link or between the `$effect`s of two pages, is left
+  to Svelte, which ends it with `effect_update_depth_exceeded`. When one of the two waits
   first, for an `await` or an `async` guard, nothing counts them, and they go on without
   end.
 
@@ -612,7 +615,7 @@ An anchor's `target` names the browsing context the URL should load into. Three 
 
 `self` renders when the active route name equals `nodeName`, and `notFound` is the fallback for `UNKNOWN_ROUTE`. Both are named props of `RouteView`, so the rest of its props — the segment snippets the walk reads — never holds them: even with a literal route named `self` or `notFound` (or `notFound.detail`), the snippet is **never** picked as a regular segment match. Use a different snippet name if you need to render a route literally called `self` or `notFound`.
 
-On a 404 no segment snippet matches, whatever the `nodeName`: a view in `{#key section}` with `nodeName={section}` gets the 404's own name there and shows its `notFound`.
+On a 404 no segment snippet matches, whatever the `nodeName`: a view in `{#key section}` with `nodeName={section}` gets the 404's own name there and shows its `self`, or its `notFound` when it has none.
 
 ### `RouterErrorBoundary.onError` Throws Are Swallowed
 
