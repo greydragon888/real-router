@@ -17,7 +17,7 @@
     "@real-router/ssr-data-plugin": "*",
     "@real-router/ssr-utils": "*",
     "@real-router/svelte": "*",
-    "svelte": "~5.62.0"
+    "svelte": "~5.63.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
