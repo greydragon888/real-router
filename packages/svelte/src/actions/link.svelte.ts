@@ -9,7 +9,6 @@ import {
 } from "../dom-utils";
 
 import type { Router, Params, NavigationOptions } from "@real-router/core";
-import type { ActionReturn } from "svelte/action";
 
 export interface LinkActionParams {
   name: string;
@@ -17,10 +16,16 @@ export interface LinkActionParams {
   options?: NavigationOptions;
 }
 
+/** What Svelte calls when the parameters change and when the element goes. */
+interface LinkActionReturn {
+  update?: (params: LinkActionParams) => void;
+  destroy?: () => void;
+}
+
 type LinkAction = (
   node: HTMLElement,
   params: LinkActionParams,
-) => ActionReturn<LinkActionParams>;
+) => LinkActionReturn;
 
 /** What the action knows of an element. */
 interface Link {
@@ -233,7 +238,7 @@ export function createLinkAction(): LinkAction {
   return function link(
     node: HTMLElement,
     params: LinkActionParams,
-  ): ActionReturn<LinkActionParams> {
+  ): LinkActionReturn {
     applyLinkA11y(node);
     links.set(node, { router, params });
 
