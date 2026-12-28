@@ -1,5 +1,12 @@
 # router-benchmarks
 
+## 0.3.236
+
+### Patch Changes
+
+- Updated dependencies [[`a11a55d`](https://github.com/greydragon888/real-router/commit/a11a55dbfece39e76f1b0a6f4877f6150309c097)]:
+  - @real-router/svelte@0.28.0
+
 ## 0.3.235
 
 ### Patch Changes
