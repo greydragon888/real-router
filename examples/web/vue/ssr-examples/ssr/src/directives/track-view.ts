@@ -12,9 +12,9 @@
 // IntersectionObserver inside `mounted()` is safe — no need for a
 // `typeof window === "undefined"` guard.
 //
-// Equivalent to Svelte's `use:trackView` action and Solid's
-// `directive` family — Vue's syntax is a `Directive<HTMLElement, T>`
-// object with named hooks instead of a function returning callbacks.
+// Equivalent to Svelte's `{@attach trackView(…)}` and Solid's
+// `ref={trackView(…)}` — Vue's syntax is a `Directive<HTMLElement, T>`
+// object with named hooks instead of a function that takes the element.
 
 import type { Directive } from "vue";
 

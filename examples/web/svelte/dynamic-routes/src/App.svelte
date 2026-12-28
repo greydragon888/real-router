@@ -17,8 +17,8 @@
 </script>
 
 <RouterProvider {router}>
-  {@const navigator = useNavigator()}
-  {@const routesApi = getRoutesApi(router)}
+  {const navigator = useNavigator()}
+  {const routesApi = $derived(getRoutesApi(router))}
   <div class="app">
     <header class="header">Real-Router — Dynamic Routes</header>
     <aside class="sidebar">

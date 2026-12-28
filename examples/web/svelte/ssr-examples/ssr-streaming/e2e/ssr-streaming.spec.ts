@@ -438,14 +438,14 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     expect(boundaryLogs[0]).toContain("Intentional reactive error");
   });
 
-  test("Scenario 18: use:trackView action — IntersectionObserver fires on hydration, populates window.__VIEW_LOG__", async ({
+  test("Scenario 18: trackView attachment — IntersectionObserver fires on hydration, populates window.__VIEW_LOG__", async ({
     page,
   }) => {
-    // src/actions/track-view.ts uses IntersectionObserver. SSR runtime
-    // skips action invocations entirely (verified by the absence of any
-    // server-side reference to window/__VIEW_LOG__), so the action is
-    // SSR-safe by construction. After client hydration the article is in
-    // the viewport → observer fires → log entry pushed.
+    // src/attachments/track-view.svelte.ts uses IntersectionObserver. A
+    // server never calls an attachment (verified by the absence of any
+    // server-side reference to window/__VIEW_LOG__), so it is SSR-safe by
+    // construction. After client hydration the article is in the viewport →
+    // observer fires → log entry pushed.
     await page.goto("/products/2");
     await page.waitForLoadState("networkidle");
 
@@ -458,17 +458,16 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     expect(log![0]?.productId).toBe("2");
   });
 
-  test("Scenario 19: use:trackView is SSR-safe — server HTML never references window or __VIEW_LOG__", async ({
+  test("Scenario 19: trackView is SSR-safe — server HTML never references window or __VIEW_LOG__", async ({
     request,
   }) => {
-    // The action's body uses `window` and `IntersectionObserver` — both
-    // forbidden on the server. Svelte's SSR runtime skips action
-    // invocations entirely; the action function is never called during
-    // render(). Verify by inspecting the wire response: no marker that
-    // the action ran, and no inline reference to its globals. (CSR
+    // The attachment uses `window` and `IntersectionObserver` — both
+    // missing on the server, where render() never calls an attachment.
+    // Verify by inspecting the wire response: no marker that the
+    // attachment ran, and no inline reference to its globals. (CSR
     // navigation between products is intentionally out of scope here —
     // the streaming example does not register browser-plugin; for full
-    // CSR + action update lifecycle see the ssr/ example pattern.)
+    // CSR see the ssr/ example.)
     const response = await request.get("/products/1");
     const html = await response.text();
 
@@ -518,17 +517,15 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     await expect(page.getByTestId("product-actions-error")).toHaveCount(0);
   });
 
-  test("Scenario 20: use:trackView update lifecycle — bound params change triggers action.update, observer reuses the same instance", async ({
+  test("Scenario 20: trackView gets a new id — its child effect reads it, and the observer is not set up again", async ({
     page,
   }) => {
-    // ProductDetail.svelte exposes `manualOverride` ($state) bound into
-    // the action's params via `trackedId`. Clicking the override button
-    // flips the derived value from data.product.id to "999". Svelte
-    // detects the new params reference and calls `action.update(next)`
-    // on the existing observer instance — NOT destroy + re-mount. The
-    // action logs every update call to window.__VIEW_UPDATE_LOG__ for
-    // observability; the test asserts the log contains an entry with
-    // the new id, proving the lifecycle hook fired.
+    // ProductDetail.svelte passes `trackedId` to trackView in a function.
+    // Clicking the override button flips it from data.product.id to "999".
+    // The attachment does not read the id itself, so Svelte does not run it
+    // again: its child effect reads the new id and logs it to
+    // window.__VIEW_UPDATE_LOG__. A new observer would report the article,
+    // which is in the viewport, as a second view.
     await page.goto("/products/1");
 
     await expect(page.getByTestId("product-name")).toHaveText(
@@ -536,9 +533,18 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     );
     await expect(page.getByTestId("override-tracked-id")).toBeVisible();
 
-    // Clear any update log entries from initial mount (if Svelte calls
-    // update() once on hydration with the same params, log may have
-    // an entry with productId="1" already).
+    // The first view and the first run of the effect, both with the id "1".
+    await page.waitForFunction(() => {
+      const host = window as Window & {
+        __VIEW_LOG__?: unknown[];
+        __VIEW_UPDATE_LOG__?: unknown[];
+      };
+
+      return (
+        host.__VIEW_LOG__?.length === 1 &&
+        host.__VIEW_UPDATE_LOG__?.length === 1
+      );
+    });
     await page.evaluate(() => {
       (window as Window & { __VIEW_UPDATE_LOG__?: unknown[] }).__VIEW_UPDATE_LOG__ = [];
     });
@@ -546,8 +552,7 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     await page.getByTestId("override-tracked-id").click();
 
     // After click, manualOverride flips to "999" → trackedId derived
-    // re-evaluates → action.update({ productId: "999" }) fires → log
-    // entry pushed.
+    // re-evaluates → the child effect runs → log entry pushed.
     await page.waitForFunction(
       () => {
         const log = (
@@ -572,6 +577,18 @@ test.describe("Streaming SSR Example (Svelte)", () => {
     );
 
     expect(updateLog?.some((entry) => entry.productId === "999")).toBe(true);
+
+    // A new observer reports within a frame or two of its set-up.
+    const views = await page.evaluate(async () => {
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+
+      return (window as Window & { __VIEW_LOG__?: { productId: string }[] })
+        .__VIEW_LOG__;
+    });
+
+    expect(views?.map((entry) => entry.productId)).toStrictEqual(["1"]);
   });
 
   test("post-hydration loader skip (#596): client makes zero loader-driven calls on first paint", async ({

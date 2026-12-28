@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useRoute } from "@real-router/svelte";
 
-  import { trackView } from "../actions/track-view";
+  import { trackView } from "../attachments/track-view.svelte";
   import ProductActions from "./ProductActions.svelte";
   import RelatedItems from "./RelatedItems.svelte";
   import Reviews from "./Reviews.svelte";
@@ -14,13 +14,11 @@
     route.current.context.data as ProductDetailData | undefined,
   );
 
-  // Reactive override for the tracked product id, used to demonstrate
-  // the `use:trackView` action's `update` lifecycle hook. Clicking the
-  // button below flips `trackedId` from data.product.id to "999" — Svelte
-  // re-evaluates the action argument and calls `action.update({...})`.
-  // The action mutates its internal `currentProductId` without
-  // re-creating the IntersectionObserver, so the next intersect event
-  // (or the update call itself, which we log) uses the new id.
+  // Reactive override for the tracked product id. Clicking the button below
+  // flips `trackedId` from data.product.id to "999". `trackView` gets the id in
+  // a function, so the change does not re-create the IntersectionObserver: a
+  // child effect of the attachment reads the new id, and so does the next
+  // intersect event.
   let manualOverride = $state<string | null>(null);
   const trackedId = $derived(manualOverride ?? data?.product.id ?? "");
 </script>
@@ -31,7 +29,7 @@
   <article
     data-testid="product-detail"
     data-product-id={data.product.id}
-    use:trackView={{ productId: trackedId }}
+    {@attach trackView(() => ({ productId: trackedId }))}
   >
     <h1 data-testid="product-name">{data.product.name}</h1>
     <p data-testid="product-price">${data.product.price}</p>
