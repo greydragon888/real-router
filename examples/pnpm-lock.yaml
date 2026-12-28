@@ -404,7 +404,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(3e9871e29e9b7028fd54d6c0864df5fc)
+        version: 22.3.1(e00c23c5705569e2d2fd24e76d91a981)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -459,7 +459,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -514,7 +514,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -569,7 +569,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -618,7 +618,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -688,10 +688,10 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: 3.2.1
-        version: 3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       '@analogjs/vitest-angular':
         specifier: 3.2.1
-        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
+        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
       '@angular-devkit/architect':
         specifier: ~0.2203.0
         version: 0.2203.1(chokidar@6.0.1)
@@ -700,7 +700,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -761,10 +761,10 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: 3.2.1
-        version: 3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       '@analogjs/vitest-angular':
         specifier: 3.2.1
-        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
+        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
       '@angular-devkit/architect':
         specifier: ~0.2203.0
         version: 0.2203.1(chokidar@6.0.1)
@@ -773,7 +773,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -831,7 +831,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -880,7 +880,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -926,10 +926,10 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: 3.2.1
-        version: 3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       '@analogjs/vitest-angular':
         specifier: 3.2.1
-        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
+        version: 3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))
       '@angular-devkit/architect':
         specifier: ~0.2203.0
         version: 0.2203.1(chokidar@6.0.1)
@@ -938,7 +938,7 @@ importers:
         version: 22.3.1(chokidar@6.0.1)
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -999,7 +999,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -1063,7 +1063,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -1136,7 +1136,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -1206,7 +1206,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -1273,7 +1273,7 @@ importers:
     devDependencies:
       '@angular/build':
         specifier: ~22.3.0
-        version: 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+        version: 22.3.1(59b706da503f533f87eb582339dd38bb)
       '@angular/cli':
         specifier: ~22.3.0
         version: 22.3.1(@types/node@26.6.12)(chokidar@6.0.1)
@@ -5449,8 +5449,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/animation-examples/page-animations:
     dependencies:
@@ -5480,8 +5480,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/animation-examples/route-animations:
     dependencies:
@@ -5511,8 +5511,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/animation-examples/view-transitions:
     dependencies:
@@ -5542,8 +5542,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/async-guards:
     dependencies:
@@ -5588,8 +5588,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/auth-guards:
     dependencies:
@@ -5634,8 +5634,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/basic:
     dependencies:
@@ -5662,8 +5662,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/combined:
     dependencies:
@@ -5732,8 +5732,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/data-loading:
     dependencies:
@@ -5769,8 +5769,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/dynamic-routes:
     dependencies:
@@ -5815,8 +5815,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/error-handling:
     dependencies:
@@ -5861,8 +5861,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/hash-routing:
     dependencies:
@@ -5892,8 +5892,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/keep-alive:
     dependencies:
@@ -5923,8 +5923,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/lazy-loading:
     dependencies:
@@ -5951,8 +5951,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/nested-routes:
     dependencies:
@@ -5997,8 +5997,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/persistent-params:
     dependencies:
@@ -6028,8 +6028,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/plugin-installation:
     dependencies:
@@ -6056,8 +6056,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/search-schema:
     dependencies:
@@ -6093,8 +6093,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/ssr-examples/ssg:
     dependencies:
@@ -6136,8 +6136,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/ssr-examples/ssr:
     dependencies:
@@ -6185,8 +6185,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/ssr-examples/ssr-mixed:
     dependencies:
@@ -6234,8 +6234,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/ssr-examples/ssr-streaming:
     dependencies:
@@ -6280,8 +6280,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
   web/vue/v-link-directive:
     dependencies:
@@ -6308,8 +6308,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
-        specifier: 3.4.3
-        version: 3.4.3(typescript@6.0.3)
+        specifier: 3.4.4
+        version: 3.4.4(typescript@6.0.3)
 
 packages:
 
@@ -9001,22 +9001,22 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@volar/language-core@2.4.34':
-    resolution: {integrity: sha512-Em1hlNRBcOVei+aVKP0YA6XFDxdLItzhfPnGsGKVSqH1ReGzWxhRYbSHkwyFY9fXwU5YVGquVxclkaRnG+Z5Uw==}
+  '@volar/language-core@2.4.35':
+    resolution: {integrity: sha512-mhwxnhBiDawIGKqb6jV2fuE51LdkzqKzfztXKhjpN8KmE1foHa7zi5yRGK/lpFXiXXKgIcUdKC/Jp8ze1g9qZw==}
 
-  '@volar/language-service@2.4.34':
-    resolution: {integrity: sha512-Stgf8/XK1LAlb8L/3F3PiSjPGMQDPhazAPK2Wf76NzsKqJYTLd95zLs4c/T22gRgtKEQTe6xCS+FBldMOMaDhw==}
+  '@volar/language-service@2.4.35':
+    resolution: {integrity: sha512-1fX84XlyaS0FJIf38/Q8MLnaFk3Xcn2EYjwRJvTHpEtRsfY51zJRbmMLbcZARaY3ggsrkBeOJthuOvdylJspwQ==}
     peerDependencies:
       typescript: <7
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@volar/source-map@2.4.34':
-    resolution: {integrity: sha512-UA2cdY/GcxSBxSHNKKKRRTxnMbjuLUdn0L5PIYEptWX+kJasHxxirnZa61UMuKINH4dWMP7JbdvrBaHehO0ZRw==}
+  '@volar/source-map@2.4.35':
+    resolution: {integrity: sha512-nu5HHN/pgQQfYAi7pKanGHva9Tp/k/uKSsHF5iMM1Z2NZLd6jUrZvqbYqoph7EHn4Tp/IENDDB++gGicyPxXiA==}
 
-  '@volar/typescript@2.4.34':
-    resolution: {integrity: sha512-Hl+iIEZERRbDT0ijHujUj8Q0D8puGTFACD7zNvcRkMGtLB/Qdm7I9gCUEUsjbQmu8lskHAV20ok9LpLV0Qt9vQ==}
+  '@volar/typescript@2.4.35':
+    resolution: {integrity: sha512-vwGTiK/ZEh72+VryIUj7MWJKFmktfsscRGJmLAT9OgymS3v5GSmsv8EkKwypRENed1KVY6VblhiQhSixm2sV1Q==}
     peerDependencies:
       typescript: <7
     peerDependenciesMeta:
@@ -9035,8 +9035,8 @@ packages:
   '@vue/compiler-ssr@3.5.48':
     resolution: {integrity: sha512-rxudMgbXZf8jf0/mUsCtEZd8i/M12aaShdDArimKTMq52saExdGsCR33yt7ylSJHwDFVF3WZp/IGnfRCAMFN1Q==}
 
-  '@vue/language-core@3.4.3':
-    resolution: {integrity: sha512-XfAZ1vbY5zdarKXVrgIqC8QzYsH6Trj9SH3lqEE/XOKx1YQNop26p5ylk8RatqMEhG1APzRX9luHc3dr3GDzfg==}
+  '@vue/language-core@3.4.4':
+    resolution: {integrity: sha512-FOsM2fR/K2twyC29ZfMvAf2ldW7w5N+GX7pL7n4oyi9bJDvMC7HKLSBUq8CdKUPtcBnqlS4jC9dD1MPa0oGB2Q==}
 
   '@vue/reactivity@3.5.48':
     resolution: {integrity: sha512-WRxdFLPq8nEx7/jMx69G36OE42K5eTqTYu/2j0Bq+CnaCnMWluWRrFTLCKzu5hVC/tTBwVvAElhR2weLnViY/g==}
@@ -12189,8 +12189,8 @@ packages:
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
 
-  vue-tsc@3.4.3:
-    resolution: {integrity: sha512-R7/65dXGOWkfE66xu4QX64KI24GtfNKUvtd718vWNVIMuSl9pqXdbHhBWahsqxEx2TKVOhPxApvme3pVMJqStQ==}
+  vue-tsc@3.4.4:
+    resolution: {integrity: sha512-30Igwsx8RSOw2/KgDFWRr4wOtcJUXukRzlB8VTLrdNqObCcsFpI/mFs7/0K08YB4L+qe7FugeRKzUEKJIMKojg==}
     hasBin: true
     peerDependencies:
       typescript: '>=5.0.0'
@@ -12378,7 +12378,7 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))':
+  '@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       es-toolkit: 1.53.2
       magic-string: 0.30.21
@@ -12388,12 +12388,12 @@ snapshots:
       rolldown: 1.5.1
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@angular/build': 22.3.1(203acb65863c4ad95c2cff13bffafa73)
+      '@angular/build': 22.3.1(59b706da503f533f87eb582339dd38bb)
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@analogjs/vitest-angular@3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))':
+  '@analogjs/vitest-angular@3.2.1(@analogjs/vite-plugin-angular@3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))(@angular-devkit/architect@0.2203.1(chokidar@6.0.1))(@angular-devkit/schematics@22.3.1(chokidar@6.0.1))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1)))':
     dependencies:
-      '@analogjs/vite-plugin-angular': 3.2.1(@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      '@analogjs/vite-plugin-angular': 3.2.1(@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
       oxc-transform: 0.124.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)
       vitest: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
@@ -12449,7 +12449,7 @@ snapshots:
     transitivePeerDependencies:
       - chokidar
 
-  '@angular/build@22.3.1(203acb65863c4ad95c2cff13bffafa73)':
+  '@angular/build@22.3.1(59b706da503f533f87eb582339dd38bb)':
     dependencies:
       '@ampproject/remapping': 2.3.0
       '@angular-devkit/architect': 0.2203.1(chokidar@6.0.0)
@@ -12473,7 +12473,7 @@ snapshots:
       picomatch: 4.0.7
       piscina: 5.3.2
       rolldown: 1.3.1
-      rolldown-plugin-dts: 0.30.1(@volar/typescript@2.4.34(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3)
+      rolldown-plugin-dts: 0.30.1(@volar/typescript@2.4.35(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3)
       sass: 1.108.2
       sass-embedded: 1.108.2
       semver: 7.8.6
@@ -12510,7 +12510,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  '@angular/build@22.3.1(3e9871e29e9b7028fd54d6c0864df5fc)':
+  '@angular/build@22.3.1(e00c23c5705569e2d2fd24e76d91a981)':
     dependencies:
       '@ampproject/remapping': 2.3.0
       '@angular-devkit/architect': 0.2203.1(chokidar@6.0.0)
@@ -12534,7 +12534,7 @@ snapshots:
       picomatch: 4.0.7
       piscina: 5.3.2
       rolldown: 1.3.1
-      rolldown-plugin-dts: 0.30.1(@volar/typescript@2.4.34(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3)
+      rolldown-plugin-dts: 0.30.1(@volar/typescript@2.4.35(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3)
       sass: 1.108.2
       sass-embedded: 1.108.2
       semver: 7.8.6
@@ -14737,25 +14737,25 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@volar/language-core@2.4.34':
+  '@volar/language-core@2.4.35':
     dependencies:
-      '@volar/source-map': 2.4.34
+      '@volar/source-map': 2.4.35
 
-  '@volar/language-service@2.4.34(typescript@6.0.3)':
+  '@volar/language-service@2.4.35(typescript@6.0.3)':
     dependencies:
-      '@volar/language-core': 2.4.34
+      '@volar/language-core': 2.4.35
       vscode-languageserver-protocol: 3.18.7
       vscode-languageserver-textdocument: 1.0.16
       vscode-uri: 3.1.0
     optionalDependencies:
       typescript: 6.0.3
 
-  '@volar/source-map@2.4.34': {}
+  '@volar/source-map@2.4.35': {}
 
-  '@volar/typescript@2.4.34(typescript@6.0.3)':
+  '@volar/typescript@2.4.35(typescript@6.0.3)':
     dependencies:
-      '@volar/language-core': 2.4.34
-      '@volar/language-service': 2.4.34(typescript@6.0.3)
+      '@volar/language-core': 2.4.35
+      '@volar/language-service': 2.4.35(typescript@6.0.3)
       path-browserify: 1.0.1
       vscode-uri: 3.1.0
     optionalDependencies:
@@ -14791,12 +14791,13 @@ snapshots:
       '@vue/compiler-dom': 3.5.48
       '@vue/shared': 3.5.48
 
-  '@vue/language-core@3.4.3':
+  '@vue/language-core@3.4.4':
     dependencies:
-      '@volar/language-core': 2.4.34
+      '@volar/language-core': 2.4.35
       '@vue/compiler-dom': 3.5.48
       '@vue/shared': 3.5.48
       alien-signals: 3.2.1
+      entities: 7.0.1
       muggle-string: 0.4.1
       path-browserify: 1.0.1
       picomatch: 4.0.7
@@ -17282,7 +17283,7 @@ snapshots:
       sprintf-js: 1.1.3
     optional: true
 
-  rolldown-plugin-dts@0.30.1(@volar/typescript@2.4.34(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3):
+  rolldown-plugin-dts@0.30.1(@volar/typescript@2.4.35(typescript@6.0.3))(oxc-resolver@11.25.0)(rolldown@1.3.1)(typescript@6.0.3):
     dependencies:
       dts-resolver: 3.0.0(oxc-resolver@11.25.0)
       get-tsconfig: 5.0.0-beta.6
@@ -17290,7 +17291,7 @@ snapshots:
       rolldown: 1.3.1
       yuku: 0.27.0
     optionalDependencies:
-      '@volar/typescript': 2.4.34(typescript@6.0.3)
+      '@volar/typescript': 2.4.35(typescript@6.0.3)
       typescript: 6.0.3
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
@@ -18117,10 +18118,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  vue-tsc@3.4.3(typescript@6.0.3):
+  vue-tsc@3.4.4(typescript@6.0.3):
     dependencies:
-      '@volar/typescript': 2.4.34(typescript@6.0.3)
-      '@vue/language-core': 3.4.3
+      '@volar/typescript': 2.4.35(typescript@6.0.3)
+      '@vue/language-core': 3.4.4
       typescript: 6.0.3
 
   vue@3.5.48(typescript@6.0.3):
