@@ -10,7 +10,7 @@
 npm install @real-router/svelte @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `svelte` >= 5.7.0
+**Peer dependencies:** `@real-router/core`, `svelte` >= 5.29.0
 
 ## Quick Start
 
@@ -68,7 +68,7 @@ The API reference lives on the wiki: [Svelte-Integration](https://github.com/gre
 | Context keys and types | [Contexts](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#contexts) · [Types](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#types) |
 | `RouterProvider` and its options | [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) |
 | `<Link>`: props, active state, `hash`, `to` | [Link](https://github.com/greydragon888/real-router/wiki/Link) |
-| The `use:link` action | [`createLinkAction` Factory](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#createlinkaction-factory) |
+| A link on an element of your own: `{@attach link(…)}` | [`link` Attachment](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#link-attachment) |
 | `<RouteView>` snippets: segments, `self`, `notFound` | [RouteView Uses Snippets](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#6-routeview-uses-snippets-not-compound-components) |
 | `<Lazy>` | [Lazy Loading](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#lazy-loading) · [Lazy](https://github.com/greydragon888/real-router/wiki/Lazy) |
 | Navigation errors | [RouterErrorBoundary](https://github.com/greydragon888/real-router/wiki/RouterErrorBoundary) |

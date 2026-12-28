@@ -1,0 +1,24 @@
+{
+  "name": "svelte-link-attachment-example",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "pnpm -w run use-checkout",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint:example": "eslint --cache . --max-warnings 0"
+  },
+  "dependencies": {
+    "@real-router/browser-plugin": "*",
+    "@real-router/core": "*",
+    "@real-router/svelte": "*",
+    "svelte": "~5.63.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "typescript": "6.0.3",
+    "vite": "8.4.4"
+  }
+}

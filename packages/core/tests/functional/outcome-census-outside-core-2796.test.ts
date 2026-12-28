@@ -1623,8 +1623,9 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "hydrate › slot:completion": NO,
     "hydrate › slot:startAt": NO,
   },
-  "packages/svelte/src/actions/link.svelte.ts": {
+  "packages/svelte/src/attachments/link.ts": {
     "<module> › slot:count": NO,
+    "<module> › slot:former": NO,
     "<module> › slot:links": NO,
     "<module> › slot:turns": NO,
     "arrive › slot:isCaptured": NO,

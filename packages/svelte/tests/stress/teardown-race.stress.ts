@@ -86,7 +86,7 @@ describe("Stress: teardown race", () => {
   // Covers review gap #2: programmatic router.navigate() racing with unmount.
   // A queued microtask dispatches navigate() into a RouterProvider that is
   // tearing down. The pending promise must not surface as an unhandled
-  // rejection in the adapter — it is caught inside Link / createLinkAction,
+  // rejection in the adapter — it is caught inside `Link` and `link`,
   // but programmatic callers also need the router itself to stay consistent.
   it("11.3 200 cycles of a programmatic router.navigate() racing an unmount — every navigation commits", async () => {
     for (let i = 0; i < 200; i++) {

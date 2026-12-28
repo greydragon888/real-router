@@ -23,7 +23,7 @@ import {
 } from "@real-router/svelte/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `svelte` >= 5.7.0
+**Peer dependencies:** `@real-router/core`, `svelte` >= 5.29.0 — the first release with `{@attach}`, which `link()` is for
 
 **Architecture:** Primarily flat structure (one `utils/` subdir for `createHttpStatusSink`). All code lives in `src/`. **Two entry points** — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). RouteView included but without `keepAlive` (Svelte has no equivalent).
 
@@ -64,8 +64,8 @@ src/
 │   ├── Await.svelte                      # /ssr — reads useDeferred(name) via {#await}
 │   ├── HttpStatusCode.svelte             # /ssr — writes sink.code at component init
 │   └── HttpStatusProvider.svelte         # /ssr — provides HttpStatusSink via setContext
-├── actions/                              # Actions
-│   └── link.svelte.ts                    # createLinkAction factory
+├── attachments/                          # Attachments
+│   └── link.ts                           # link — {@attach link(…)} makes an element a link
 ├── dom-utils/                            # Symlink to shared/dom-utils — shouldNavigate,
 │                                         # targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref,
 │                                         # navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y,
@@ -154,10 +154,10 @@ dist/
 | `useRouterTransition()`                                          | Composable | Subscribe to transition state                                |
 | `useRouteExit(handler, options?)`                                | Composable | Subscribe to `subscribeLeave` with abort + same-route guards |
 | `useRouteEnter(handler, options?)`                               | Composable | Fire at mount and on each later navigation via `$effect`                  |
-| `createLinkAction`                                               | Factory    | Create navigation action (`use:link`)                        |
+| `link(params)`                                                   | Attachment | Make an element of your own a link: `{@attach link(…)}`      |
 | `createDirectionTracker` / `DirectionTracker`                    | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |
 | `ROUTER_KEY`, `NAVIGATOR_KEY`, `ROUTE_KEY`                       | Constants  | Svelte context keys (re-exported for advanced patterns)      |
-| `LinkProps`, `RouteContext`, `LinkActionParams`                  | Types      | Adapter-specific public types                                |
+| `LinkProps`, `RouteContext`, `LinkAttachmentParams`              | Types      | Adapter-specific public types                                |
 | `RouteExitContext`, `RouteExitHandler`, `UseRouteExitOptions`    | Types      | `useRouteExit` API surface                                   |
 | `RouteEnterContext`, `RouteEnterHandler`, `UseRouteEnterOptions` | Types      | `useRouteEnter` API surface                                  |
 | `Navigator`, `RouterTransitionSnapshot`, `RouterErrorSnapshot`   | Types      | Re-exported from core/sources for convenience                |
@@ -316,22 +316,22 @@ stack, where navigation is allowed):
 A `useRouteEnter` handler runs in an effect, after the router has announced the
 navigation: `router.navigate()` works there.
 
-### getContext Must Be Called During Component Init
+### getContext Needs a Component That Runs
 
-`getContext` (and therefore all composables) must be called synchronously during component initialization — not inside event handlers, `$effect`, or async callbacks:
+`getContext`, and with it every composable and `link()`, works while Svelte runs the component: as its `<script>` initialises, and later in its `$derived`, its `$effect` and the expressions of its template. In an event handler, in a timer and in a function after its `await` no component runs, and the call throws `lifecycle_outside_component`:
 
 ```svelte
 <script lang="ts">
-  import { useRoute } from '@real-router/svelte';
+  import { useRouter } from "@real-router/svelte";
 
   // CORRECT — called during init
-  const { route } = useRoute();
-
-  // WRONG — called inside $effect
-  $effect(() => {
-    const { route } = useRoute(); // throws: getContext called outside component init
-  });
+  const router = useRouter();
 </script>
+
+<button onclick={() => router.navigate("home")}>Home</button>
+
+<!-- WRONG — called in a handler, throws -->
+<button onclick={() => useRouter().navigate("home")}>Home</button>
 ```
 
 ### .svelte.ts Files Need the Svelte Compiler
@@ -567,13 +567,13 @@ internal `$effect` that recreates the source on prop change. Pinned by
 
 `href` is reactive via Svelte 5 `$derived` — passing a `$state` rune updates the rendered href when `hash` changes. **However**, `<Link>`'s active state is captured at mount (see "Link Active State Is Captured At Mount" gotcha above) — same-Link reactive `hash` swap does NOT update the active class. For tab-style UIs, mount one `<Link>` per tab (each with a static `hash`) rather than swapping the prop on a single Link. Under hash-plugin (no `url` context namespace) a non-empty `hash` never matches, while `hash=""` matches whenever the route does.
 
-### `target` Is Honored on Both `<Link>` and `use:link`
+### `target` Is Honored on Both `<Link>` and `link()`
 
-An anchor's `target` names the browsing context the URL should load into. Three values are the router's — absent, empty, `_self` — and everything else (`_blank`, `_parent`, `_top`, `_unfencedTop`, a named frame) is handed to the browser: `<Link target="_top">` and `<a use:link target="_blank">` both skip the in-app navigation.
+An anchor's `target` names the browsing context the URL should load into. Three values are the router's — absent, empty, `_self` — and everything else (`_blank`, `_parent`, `_top`, `_unfencedTop`, a named frame) is handed to the browser: `<Link target="_top">` and `<a target="_blank" {@attach link(…)}>` both skip the in-app navigation.
 
-`use:link` answers <kbd>Enter</kbd> itself on an element that the browser does not click for it, such as a `<div>`. An `<a href>` needs no keyboard path, with `use:link` or as a `<Link>` — the browser synthesises a click from <kbd>Enter</kbd> on it, and that click goes through the same gate.
+`link()` answers <kbd>Enter</kbd> itself on an element that the browser does not click for it, such as a `<div>`. An `<a href>` needs no keyboard path, with `link()` or as a `<Link>` — the browser synthesises a click from <kbd>Enter</kbd> on it, and that click goes through the same gate.
 
-⚠ The rule is anchor-only. `target` is anchor-specific HTML, so `<button use:link target="_blank">` and `<div use:link target="_blank">` still navigate in-app — the browser would do nothing with the attribute there, and deferring would leave the activation unhandled by anyone.
+⚠ The rule is anchor-only. `target` is anchor-specific HTML, so `<button target="_blank" {@attach link(…)}>` and `<div target="_blank" {@attach link(…)}>` still navigate in-app — the browser would do nothing with the attribute there, and deferring would leave the activation unhandled by anyone.
 
 ⚠ The split is by spelling, not by where the value resolves. `_parent` and `_top` fall back to the current context in a document with no ancestor, and `_SELF` matches `_self` case-insensitively — so all three reach the right destination by a full page load rather than an SPA transition. That is the price of the compare React Router and TanStack Router both use.
 
@@ -585,65 +585,49 @@ An anchor's `target` names the browsing context the URL should load into. Three 
 
 If your `onError` callback throws, the boundary catches the error, logs it via `console.error`, and continues to render the fallback. Reactivity is not broken. This is intentional — analytics/logging code in `onError` should not be able to brick the boundary.
 
-### createLinkAction Is a Factory — Call During Init
-
-`createLinkAction` is a factory function that captures the router context via `getContext()`. It must be called during component initialization, not inside event handlers or `$effect`:
+### `link()` Belongs in the Tag
 
 ```svelte
 <script lang="ts">
-  import { createLinkAction } from "@real-router/svelte";
+  import { link } from "@real-router/svelte";
 
-  // CORRECT — called during init
-  const link = createLinkAction();
-
-  // WRONG — called inside $effect
-  $effect(() => {
-    const link = createLinkAction(); // throws: getContext called outside component init
-  });
+  let { id, canOpen }: { id: string; canOpen: boolean } = $props();
 </script>
 
-<a use:link={{ name: "home" }}>Home</a>
+<button {@attach link({ name: "home" })}>Home</button>
+<div {@attach canOpen && link({ name: "users.profile", params: { id } })}>User {id}</div>
 ```
 
-The factory returns an action function that can be used with the `use:` directive. The action's `update()` method is called whenever the directive's value changes, so you can update route parameters reactively:
+In the tag it takes the router of the nearest `RouterProvider` above the element, one that the same component renders included, as `<Link>` does. Svelte calls it anew when the state that its parameters read changes, and an element that stops being a link loses the `role` and the `tabindex` that the link gave it. Called in `<script>`, `link()` takes the provider above the component, and Svelte does not call it again when the state changes.
 
-```svelte
-<script lang="ts">
-  import { createLinkAction } from "@real-router/svelte";
+⚠ Pass the parameters themselves, not a function that returns them. A function has a `name` too, so `link(() => ({ name: "home" }))` type-checks, and the link opens nothing.
 
-  let userId = "123";
-  const link = createLinkAction();
-</script>
+### `link()` Delegates Events (One Set of Listeners Per Page, Not Per Element) — #1253
 
-<a use:link={{ name: "users.profile", params: { id: userId } }}>
-  User {userId}
-</a>
+`link()` puts no click/keydown listeners on its element. All the links it makes on a
+page, whatever their router, share **one** delegated set on `document`: for `click` and
+for `keydown`, a listener in the capture phase and one after the handlers of the page.
+Each element registers its router and params in a `WeakMap`, and the set finds the
+nearest registered element that the event passes. This gives **O(1) listeners for any
+number of links** — matching sv-router's global delegation and making `link()` the light
+path for nav menus / sitemaps / paginated lists. `applyLinkA11y` stays per element (it
+sets `role`/`tabindex` attributes, not listeners).
 
-<!-- When userId changes, the action's update() is called automatically -->
-```
+**A link is made anew when its parameters change,** so for a moment the element is none,
+and the page may have no other. Two things outlast that moment (#3426):
 
-### `use:link` Delegates Events (One Set of Listeners Per Page, Not Per Node) — #1253
-
-`createLinkAction` does **not** attach click/keydown listeners to each node. All
-`use:link` nodes of a page, whatever their router, share **one** delegated set on
-`document`: for `click` and for `keydown`, a listener in the capture phase and one after
-the handlers of the page. Each node registers its router and params in a `WeakMap`, and
-the set finds the nearest registered node that the event passes. This gives **O(1)
-listeners for any number of links** — matching sv-router's global delegation
-and making `use:link` the light path for nav menus / sitemaps / paginated lists.
-`applyLinkA11y` stays per-node (it sets `role`/`tabindex` attributes, not
-listeners). The `document` listeners attach on the first registered node and
-detach on the last `destroy()` (ref-counted, like `createActiveNameSelector`'s
-lazy connect/disconnect), so a stopped/disposed router stays GC-able. The one after
-the handlers stays for one more event: the last link may go during its own click.
+- **The listeners.** They come with the first link and go at the first click or key press
+  after the last one: a click may be on its way to `document` when the parameters change.
+- **`role` and `tabindex`.** They go in a microtask, unless the element is a link again:
+  Chromium takes the focus from an element that loses its `tabindex`.
 
 **A manually-detached element does not navigate.** Removing the element from
 the DOM *without* Svelte unmount (`element.remove()`) leaves its `WeakMap`
-entry intact, but a click on a detached node doesn't pass `document`, so
-nothing fires. Under Svelte's normal `use:` lifecycle this is irrelevant —
-unmount calls `destroy()`, which unregisters the node.
+entry intact, but a click on a detached element doesn't pass `document`, so
+nothing fires. Under Svelte's own lifecycle this is irrelevant: the unmount runs the
+cleanup of the attachment, which unregisters the element.
 
-### When a `use:link` Has Its Turn (#3328)
+### When a `link()` Has Its Turn (#3328)
 
 At `document`, after the handlers of the page, or in a task of its own after a handler
 that has stopped the event. Until then the link only watches: the event has a
@@ -704,8 +688,8 @@ See also: [Svelte Integration — Server-Side Rendering](https://github.com/grey
 - `useIsActiveRoute` delegates to the shared `createActiveSource` builder from `@real-router/sources` (#1427), bridged via `createReactiveSource`. Default options + a **non-empty** name take the per-router `createActiveNameSelector` fast path (#1099 — one `router.subscribe` for any number of distinct-`routeName` Links); custom params / strict / `ignoreQueryParams: false` / hash / empty name fall to cached `createActiveRouteSource` (params hashed via `canonicalJson`, the bag's key order ignored). The `routeName !== ""` guard keeps `useIsActiveRoute("")` in sync with `router.isActiveRoute("") === false`
 - No `memo()` needed — Svelte compiles to fine-grained DOM updates
 - `Link` uses `$derived` for `href` and `class` derivation, `useIsActiveRoute` for active state
-- Most WeakMap caches live in `@real-router/sources` — auto-evicted on router GC. The **local** ones are `createLinkAction`'s (#1253 — see the `use:link` delegation gotcha): the record of the page's links, which goes with their elements, and the turn of a link, which goes with its event
-- `use:link` (`createLinkAction`) **delegates events** — one set of `click` and `keydown` listeners on `document` for the page, not two per node → O(1) listeners for any number of links, ref-counted attach/detach (#1253)
-- `EMPTY_PARAMS`, `EMPTY_OPTIONS` (frozen singletons in `src/constants.ts`) are used as default props in `Link` and as fallbacks in `createLinkAction` — avoids `{}` allocation per render / per click
+- Most WeakMap caches live in `@real-router/sources` — auto-evicted on router GC. The **local** ones are `link()`'s (#1253 — see its delegation gotcha): the record of the page's links, which goes with their elements, and the turn of a link, which goes with its event
+- `link()` **delegates events** — one set of `click` and `keydown` listeners on `document` for the page, not two per element → O(1) listeners for any number of links (#1253)
+- `EMPTY_PARAMS`, `EMPTY_OPTIONS` (frozen singletons in `src/constants.ts`) are used as default props in `Link` and as fallbacks in `link()` — avoids `{}` allocation per render / per click
 - `createRouteContext` builds `route`/`previousRoute` getter objects **once** per `RouterProvider` / `useRouteNode` call — avoids the per-access object allocation of a naïve double-getter pattern
 - `createSubscriber` is lazy — no subscription overhead until `.current` is read in a reactive context
