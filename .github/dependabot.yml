@@ -128,14 +128,14 @@ updates:
       # the next one.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-      # typescript is pinned to the current major until the type-tooling
-      # ecosystem supports the next one. typescript-eslint and ts-morph lag each
-      # TS major (TS 7 is unsupported by them today), so bumping TS ahead of them
-      # breaks `pnpm lint` + type-tooling repo-wide — at most a split toolchain is
-      # viable. Block the major only; patch/minor keep flowing. Lift this when
-      # typescript-eslint + ts-morph declare support for the next TS major, then
-      # bump TS manually.
-      # workaround: revisit:2027-06-14
+      # typescript stays on 6 until the tools that load its compiler API run on
+      # 7 alone: typescript-eslint and @angular/compiler-cli peer it below 6.1,
+      # and 7 replaced that API. The repository declares one TypeScript, so 7
+      # does not go in beside 6. Block the major only; patch/minor keep flowing. The
+      # marker reads typescript-eslint alone: check the peer range of
+      # @angular/compiler-cli by hand, then bump TS manually, together with the
+      # files of `scripts/` that import it.
+      # workaround: upstream:typescript-eslint/typescript-eslint#13496
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # vite is a direct dev-dep of benchmarks/package.json (the CodSpeed
@@ -264,11 +264,11 @@ updates:
       # workaround: revisit:2027-06-14
       - dependency-name: "undici"
       - dependency-name: "piscina"
-      # Held to the Node.js runtime major and to the TypeScript major the lint
-      # toolchain supports, as in the root block.
+      # Held to the Node.js runtime major and to the TypeScript major that
+      # typescript-eslint and Angular support, as in the root block.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-      # workaround: revisit:2027-06-14
+      # workaround: upstream:typescript-eslint/typescript-eslint#13496
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # vite is a direct dev-dep of most examples, so Dependabot bumps it ahead
@@ -338,7 +338,7 @@ updates:
       # vite, and the type tooling lags each TypeScript major.
       - dependency-name: "vite"
         update-types: ["version-update:semver-major"]
-      # workaround: revisit:2027-06-14
+      # workaround: upstream:typescript-eslint/typescript-eslint#13496
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # solid-js and @solidjs/router stay on Solid 1 until every router of the
