@@ -21230,3 +21230,11 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 - What `any` let through is an error now, as it is under `bundler`. One case is correct code: a library with `declaration: true` that exports a component as a value of its own, or a wrapper of a composable, and writes no type for it; a re-export does not fail. Of the 26 value exports `RouterProvider` (TS2883) and seven components (TS4023) fail in any layout, since no entry exports their prop types. Five more fail under pnpm (TS2883) where the library does not name the package that holds the type, in an import or among its `dependencies` or `peerDependencies`: `useRouteUtils` for `@real-router/route-utils`, and `Link`, `useRouter`, `useRoute` and `useRouteNode` for `@real-router/core`. 0.29.0 fails on the same 13 under `bundler`, and an annotation cures each. The other adapters have the gap too (#3454).
 - The other 22 published packages have no such import in their JavaScript and lose no type under `nodenext`. `solid` has them in the declarations of `dist/types`, which its `exports` do not reach.
 - Vite 8.4.4, Rollup 5.2.1, esbuild 0.28.2 and Rsbuild 2.3.10 build the application with each of the three.
+
+## The consumer smoke test checks both history plugins together (#3456, 2026-12-29)
+
+**Problem.** Each plugin passed its own type check. In a program that imported the memory plugin first, TypeScript could not merge its function properties on `Router` with the navigation plugin's methods of the same names. Importing the navigation plugin first did not expose the error with TypeScript 6.0.3.
+
+**Solution.** Both plugins declare `canGoBack` and `canGoForward` as methods. After installing the tarballs, `scripts/smoke-test-packages.sh` checks one small consumer as both an ES module and a CommonJS module, with the memory import first.
+
+**Why.** An application and its tests can import different plugins under the same tsconfig. The isolated consumer reads the declarations that ship, with library checking on, and needs no new dependency in either plugin.

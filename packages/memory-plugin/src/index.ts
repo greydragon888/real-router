@@ -17,7 +17,9 @@ declare module "@real-router/core" {
     back: () => void;
     forward: () => void;
     go: (delta: number) => void;
-    canGoBack: () => boolean;
-    canGoForward: () => boolean;
+    /* eslint-disable @typescript-eslint/method-signature-style -- These methods merge with navigation-plugin's Router methods. */
+    canGoBack(): boolean;
+    canGoForward(): boolean;
+    /* eslint-enable @typescript-eslint/method-signature-style */
   }
 }

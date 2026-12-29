@@ -12,6 +12,7 @@ set -euo pipefail
 # - Private packages leaking into dependencies (#413)
 # - Source files shipped in tarball causing Vite resolve failures (#418)
 # - Broken export paths, missing dist files
+# - Conflicting Router declarations in the two history plugins (#3456)
 # - Loader errors of @real-router/ssr-utils that go wrong in its builds and
 #   copies or behind the SSR plugins' `./errors` (Phase 4)
 # - Copies of @real-router/core that do not know each other's routers and
@@ -151,6 +152,24 @@ npm_install_in() {
   tail -3 "$INSTALL_LOG"
 }
 npm_install_in "$PROJECT_DIR" "${INSTALL_ARGS[@]}" "${OPTIONAL_PEERS[@]}"
+
+# An application and its tests can use different history plugins in one
+# program. Import memory first: the reverse order alone misses #3456.
+echo "  Checking the history plugins together in ES modules and CommonJS..."
+(
+  cd "$PROJECT_DIR"
+  cat > history.mts <<'TS'
+import "@real-router/memory-plugin";
+import "@real-router/navigation-plugin";
+import type { Router } from "@real-router/core";
+
+declare const router: Router;
+const back: boolean = router.canGoBack();
+const forward: boolean = router.canGoForward();
+TS
+  cp history.mts history.cts
+  "$REPO_ROOT/node_modules/.bin/tsc" --noEmit --strict --module nodenext --target es2022 history.mts history.cts
+)
 
 echo ""
 echo "=== Phase 3: Verify all exports resolve ==="
