@@ -131,10 +131,11 @@ updates:
       # typescript stays on 6 until the tools that load its compiler API run on
       # 7 alone: typescript-eslint and @angular/compiler-cli peer it below 6.1,
       # and 7 replaced that API. The repository declares one TypeScript, so 7
-      # does not go in beside 6. Block the major only; patch/minor keep flowing. The
-      # marker reads typescript-eslint alone: check the peer range of
-      # @angular/compiler-cli by hand, then bump TS manually, together with the
-      # files of `scripts/` that import it.
+      # does not go in beside 6. The TypeScript 7 in the root lockfile is a
+      # dependency of @sveltejs/package alone. Block the major only; patch/minor
+      # keep flowing. The marker reads typescript-eslint alone: check the peer
+      # range of @angular/compiler-cli by hand, then bump TS manually, together
+      # with the files of `scripts/` that import it.
       # workaround: upstream:typescript-eslint/typescript-eslint#13496
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]

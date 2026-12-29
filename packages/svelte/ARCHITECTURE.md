@@ -26,35 +26,39 @@ The minimum peer dependency is Svelte 5.63.0. `RouteView` depends on when Svelte
 
 ```
 dist/
-├── index.js          # ESM (client API barrel)
-├── index.d.ts        # Type declarations
-├── ssr.js            # ESM (/ssr subpath barrel)
-├── ssr.d.ts
-├── components/
-│   ├── Link.svelte
-│   ├── RouteView.svelte
-│   ├── Lazy.svelte
-│   ├── RouterErrorBoundary.svelte
-│   ├── ClientOnly.svelte          # /ssr
-│   ├── ServerOnly.svelte          # /ssr
-│   ├── Streamed.svelte            # /ssr
-│   ├── Await.svelte               # /ssr
-│   ├── HttpStatusCode.svelte      # /ssr
-│   └── HttpStatusProvider.svelte  # /ssr
-├── composables/
-│   ├── useRouter.svelte.js
-│   ├── useNavigator.svelte.js
-│   ├── useRoute.svelte.js
-│   ├── useRouteNode.svelte.js
-│   ├── useRouteUtils.svelte.js
-│   ├── useRouterTransition.svelte.js
-│   ├── useIsActiveRoute.svelte.js
-│   ├── useRouteExit.svelte.js
-│   ├── useRouteEnter.svelte.js
-│   └── useDeferred.svelte.js      # /ssr
-├── utils/
-│   └── createHttpStatusSink.js    # /ssr
-└── RouterProvider.svelte
+├── src/                               # Runtime
+│   ├── index.js                       # ESM (client API barrel)
+│   ├── ssr.js                         # ESM (/ssr subpath barrel)
+│   ├── components/
+│   │   ├── Link.svelte
+│   │   ├── RouteView.svelte
+│   │   ├── Lazy.svelte
+│   │   ├── RouterErrorBoundary.svelte
+│   │   ├── ClientOnly.svelte          # /ssr
+│   │   ├── ServerOnly.svelte          # /ssr
+│   │   ├── Streamed.svelte            # /ssr
+│   │   ├── Await.svelte               # /ssr
+│   │   ├── HttpStatusCode.svelte      # /ssr
+│   │   └── HttpStatusProvider.svelte  # /ssr
+│   ├── composables/
+│   │   ├── useRouter.svelte.js
+│   │   ├── useNavigator.svelte.js
+│   │   ├── useRoute.svelte.js
+│   │   ├── useRouteNode.svelte.js
+│   │   ├── useRouteUtils.svelte.js
+│   │   ├── useRouterTransition.svelte.js
+│   │   ├── useIsActiveRoute.svelte.js
+│   │   ├── useRouteExit.svelte.js
+│   │   ├── useRouteEnter.svelte.js
+│   │   └── useDeferred.svelte.js      # /ssr
+│   ├── utils/
+│   │   └── createHttpStatusSink.js    # /ssr
+│   └── RouterProvider.svelte
+└── types/                             # Declarations, the same tree
+    ├── index.d.ts
+    ├── ssr.d.ts
+    └── components/
+        └── Link.d.svelte.ts           # One per component
 ```
 
 Unlike tsdown (which bundles into a single file), `svelte-package` outputs individual files. The consumer's bundler (Vite, Rollup, etc.) handles tree-shaking and final bundling.

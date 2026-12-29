@@ -87,31 +87,41 @@ src/
 
 ### Build (svelte-package)
 
-`svelte-package` outputs individual files — the consumer's bundler handles tree-shaking. Two entry points (`index` + `ssr`):
+`svelte-package` outputs individual files — the consumer's bundler handles tree-shaking. The runtime goes to `dist/src`, the declarations to `dist/types`. Two entry points (`index` + `ssr`):
 
 ```
 dist/
-├── index.js          # ESM barrel (client API)
-├── index.d.ts
-├── ssr.js            # ESM barrel (/ssr subpath: 8 exports)
-├── ssr.d.ts
-├── RouterProvider.svelte
-├── components/
-│   ├── Link.svelte
-│   ├── RouteView.svelte
-│   ├── Lazy.svelte
-│   ├── RouterErrorBoundary.svelte
-│   ├── ClientOnly.svelte
-│   ├── ServerOnly.svelte
-│   ├── Streamed.svelte
-│   ├── Await.svelte
-│   ├── HttpStatusCode.svelte
-│   └── HttpStatusProvider.svelte
-├── composables/
-│   └── *.svelte.js   # incl. useDeferred.svelte.js
-└── utils/
-    └── createHttpStatusSink.js
+├── src/                      # Runtime
+│   ├── index.js              # ESM barrel (client API)
+│   ├── ssr.js                # ESM barrel (/ssr subpath: 8 exports)
+│   ├── RouterProvider.svelte
+│   ├── components/
+│   │   ├── Link.svelte
+│   │   ├── RouteView.svelte
+│   │   ├── Lazy.svelte
+│   │   ├── RouterErrorBoundary.svelte
+│   │   ├── ClientOnly.svelte
+│   │   ├── ServerOnly.svelte
+│   │   ├── Streamed.svelte
+│   │   ├── Await.svelte
+│   │   ├── HttpStatusCode.svelte
+│   │   └── HttpStatusProvider.svelte
+│   ├── composables/
+│   │   └── *.svelte.js       # incl. useDeferred.svelte.js
+│   └── utils/
+│       └── createHttpStatusSink.js
+└── types/                    # Declarations, the same tree
+    ├── index.d.ts
+    ├── ssr.d.ts
+    ├── components/
+    │   └── *.d.svelte.ts     # Link.svelte → Link.d.svelte.ts
+    ├── composables/
+    │   └── *.svelte.d.ts
+    └── utils/
+        └── createHttpStatusSink.d.ts
 ```
+
+An `exports` path that names no file does not fail the build: `svelte-package` prints a warning and exits 0. `lint:package` (publint) is what fails on it.
 
 ## Architecture
 
@@ -167,30 +177,30 @@ dist/
 `lint:types` is
 `attw --pack . --ignore-rules no-resolution cjs-resolves-to-esm internal-resolution-error`,
 run under attw's default **`strict`** profile — the same profile `tsdown.base.ts`
-pins for the tsdown-built packages. All three ignored rules cover the
-shape of a `svelte-package` library that re-exports components, not defects:
+pins for the tsdown-built packages. The first two ignored rules cover the shape
+of an ESM-only package with a subpath, the third the relative specifiers of
+`src/`, which carry no extension:
 
 | row               | here                                                | verdict                                             |
 | ----------------- | --------------------------------------------------- | --------------------------------------------------- |
 | node10            | 🟢 root · 💀 on `./ssr`                              | `exports` subpaths cannot resolve under node10       |
-| node16 (from CJS) | ⚠️ ESM (dynamic import only) · 🥴 internal           | ESM-only; `.svelte` specifiers are not Node-resolvable |
+| node16 (from CJS) | ⚠️ ESM (dynamic import only) · 🥴 internal           | ESM-only; relative specifiers without an extension   |
 | node16 (from ESM) | 🥴 internal resolution error                         | same cause                                           |
 | bundler           | 🟢                                                   | —                                                    |
 
-⚠ **The 🥴 rows were verified against a comparable library, not assumed.**
-`dist/index.d.ts` and `dist/ssr.d.ts` re-export from `.svelte` specifiers
-(`./components/Link.svelte` among them); Node16 resolution cannot follow a
-`.svelte` specifier, so every node16 cell reports `InternalResolutionError`
-while `bundler` stays green. The rule also hides the relative imports written
-without an extension (`./context`, `./types` among them): the package is
-`"type": "module"`, so Node16 reads the `.d.ts` in ESM mode, where a relative
-specifier must name the file whole. Adding the extensions would not turn a
-node16 cell green while the `.svelte` specifiers stay. `attw --pack .` without
-`--ignore-rules` lists every failing import; `--verbose` adds each trace.
-`@mateothegreat/svelte5-router` — 27 `.svelte` specifiers in its own `.d.ts` —
-reproduces this table cell for cell. ⚠ The first control tried, `sv-router`, is
-green on node16-from-ESM and proves nothing here: it ships **zero** `.svelte`
-specifiers in its declarations, so it is not the same shape.
+⚠ **The 🥴 rows come from relative specifiers without an extension**
+(`./context` and `./composables/useRouter.svelte` among them). The package is
+`"type": "module"`, so Node16 reads its declarations in ESM mode, where a
+relative specifier must name the file whole. `svelte-package` leaves such a
+specifier as `src/` has it. A component specifier resolves:
+`./components/Link.svelte` finds `Link.d.svelte.ts`. So a consumer on
+`moduleResolution: nodenext` has the components typed and the composables as
+`any`, or as errors in the declarations with `skipLibCheck: false`.
+
+Extensions on those specifiers in `src/` would turn the node16-from-ESM cells
+green, and `internal-resolution-error` could leave the ignored rules. `attw
+--pack .` without `--ignore-rules` lists every failing import; `--verbose` adds
+each trace.
 
 ⚠ **An `--ignore-rules` entry is package-wide** — it also hides a FUTURE finding
 under the same rule. That is the price of the rows above, not a blanket pass.

@@ -4695,6 +4695,8 @@ The shipped `src/` was not just redundant but **broken** for every symlink-consu
 
 `@real-router/svelte` needed an extra cleanup: `svelte-package` materializes the symlinked `dom-utils` **per file** into `dist/dom-utils/*` (unlike tsdown, which bundles it inline), and dragged `dist/dom-utils/CLAUDE.md` (internal doc) along with it. Its `bundle` script appends `rimraf dist/dom-utils/CLAUDE.md` (rimraf `6.1.3`, matching `@real-router/solid`). `@sveltejs/package` 2.x removed the `config.package.files` filter hook (throws "config.package is no longer supported"), so post-build removal is the supported path.
 
+> **Updated (2026-12-29).** The path is `dist/src/dom-utils/CLAUDE.md`: see "`@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own".
+
 > **Update (#1211 encoder-mirror retirement):** the rimraf previously also stripped `dist/dom-utils/__test-helpers/*` — a shared drift-sentinel oracle (`computeExpectedFragment`) that the adapters' property suites compared `buildHref` against. When #1211 collapsed `encodeFragmentInline` to the trivial `encodeURI(s).replaceAll("#", "%23")`, the shared mirror lost its reason to exist (it only ever centralised a one-liner) and became the last surviving shared test-support node after the #1086 test-node retirement — plus it red the SonarCloud new-code-coverage gate whenever edited (a `__test-helpers` file is exercised only by `test:properties`, not the coverage-producing `test` run, so it scored 0%). It was retired: the formula is now a local `const computeExpectedFragment` in each adapter's property test (an independent per-adapter re-derivation — the drift sentinel stays valid), and `shared/dom-utils/__test-helpers/` was deleted, so the svelte rimraf now strips only `CLAUDE.md`.
 
 **Why this is safe:**
@@ -5205,6 +5207,8 @@ Architecture and design: [`packages/react/ARCHITECTURE.md`](packages/react/ARCHI
 | Svelte  | svelte-package              | `.svelte` and `.svelte.ts` need Svelte compiler | ESM individual files |
 
 ### Svelte Package Specifics
+
+> **Updated (2026-12-29).** The runtime is in `dist/src` and the declarations in `dist/types`. See "`@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own".
 
 `@real-router/svelte` uses `@sveltejs/package` (not tsdown):
 
@@ -10909,6 +10913,8 @@ The half that is new is `scripts/check-sarif-paths.mjs`, run between the scan an
 ⚠ **`apps/svelte/index.ts` is checked; its templates are not.** The `./Host.svelte` import resolves to Svelte's ambient `*.svelte` declaration and types as `LegacyComponentType`, not `any` — verified by assignment probe, alongside a control showing `TS2307` still fires for an ordinary unresolved specifier in the same file. The component's own props remain the svelte plugin's business at build time.
 
 ## publint and attw never ran on angular or svelte, and one of the findings was real (#2155, 2026-09-07)
+
+> **Superseded in part (2026-12-29).** The `.svelte` specifiers of svelte's declarations resolve under node16. Its 🥴 rows are the package's own now, from relative specifiers without an extension: "`@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own".
 
 > **Superseded in part (2026-12-22, #3239).** No manifest is written under angular's `dist/` any more, and `finalize-dist-manifest.mjs` is gone: the declarations are `.d.mts`, which are ES modules whatever the manifest says — "`ngc` compiles the Angular adapter and tsdown bundles it".
 
@@ -21164,3 +21170,23 @@ Each needs an exception of its own. With the rule in the sources core keeps ever
 - `AOT_SCOPE` stays narrow. The report can count a conditional or logical expression of a file that both projects compile twice, and with all of `src/` in the list the branches read 95.57 % and the functions 97.95 %.
 
 **Measured (2026-12-29).** The aot copy of `RouteView.ts` holds 56 statements on 48 lines, and the merged report shows every line of the package's own code as run. `src/**` before and after: statements 98.23 → 100 %, branches 93.16 → 99.25 %, functions 99.34 → 98.26 %, lines 98.65 → 100 %. Functions go down for three that the Angular compiler adds for TestBed, which the wrong map had dropped. By Codecov's rules — they give Codecov's own 359 of 366 lines on the reports of run 52287513292 — the patch of the pull request goes from 98.08 % to 100 %.
+
+## `@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own (2026-12-29)
+
+**Problem.** `@sveltejs/package` 4 writes the runtime to `dist/src` and the declarations to `dist/types`, and names a component's declaration `Link.d.svelte.ts` instead of `Link.svelte.d.ts`. With the `exports` of version 3 the build prints a warning for each path that names no file and exits 0, so the first thing to fail is `publint`: Dependabot's pull request went red there. The tool also emits through TypeScript 7.1 and depends on it, while the repository stays on 6.0.3 until typescript-eslint and Angular run on 7.
+
+**Solution.** `exports`, `svelte` and `types` of `packages/svelte/package.json` name the new paths in the commit that moves the version, and the `bundle` script takes `dist/src/dom-utils/CLAUDE.md` away. The entry points a consumer imports stay the same, `.` and `./ssr`.
+
+**Why.**
+
+- One declared TypeScript is the rule for what the repository runs itself: type-check, lint and the scripts resolve 6.0.3. The 7.1.2 in the lockfile sits under `@sveltejs/package`, and nothing else loads it. The owner allowed such a private copy on 2026-12-29; a second TypeScript in a manifest stays declined.
+- The price is about 34 MB of an install on macOS, and declarations of the Svelte adapter that 7.1 writes and 6.0.3 checks.
+- Waiting for the single move to 7 would have taken an `ignore` of this major and kept the declarations as they were for consumers on 7.1.
+
+**Measured (2026-12-29), 3.0.3 against 4.0.1 on the same sources.**
+
+- All 79 files of `dist` hold the same bytes; only their places and names differ.
+- A consumer under `moduleResolution: bundler` on TypeScript 6.0.3 gets the same types from both, with `skipLibCheck` and without.
+- Under `nodenext` the components are typed now, where they were the ambient `*.svelte` module. The composables stay `any`.
+- `tsc` 7.1.2 with `@sveltejs/ts-content-mapper` took 11 `.svelte` sources of the old layout into the consumer's program, and takes none of the new one.
+- `attw` without the ignored rules lists 16 failing imports instead of 25, all of them relative specifiers without an extension or of a `.svelte.ts` module. With extensions written into a copy of the tarball both node16-from-ESM cells are green. That is an edit of `packages/svelte/src`, which this change does not make.

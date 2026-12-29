@@ -3,20 +3,20 @@
   "version": "0.29.0",
   "type": "module",
   "description": "Svelte 5 integration for Real-Router",
-  "svelte": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "svelte": "./dist/src/index.js",
+  "types": "./dist/types/index.d.ts",
   "exports": {
     ".": {
       "@real-router/internal-source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "svelte": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/types/index.d.ts",
+      "svelte": "./dist/src/index.js",
+      "default": "./dist/src/index.js"
     },
     "./ssr": {
       "@real-router/internal-source": "./src/ssr.ts",
-      "types": "./dist/ssr.d.ts",
-      "svelte": "./dist/ssr.js",
-      "default": "./dist/ssr.js"
+      "types": "./dist/types/ssr.d.ts",
+      "svelte": "./dist/src/ssr.js",
+      "default": "./dist/src/ssr.js"
     }
   },
   "files": [
@@ -39,7 +39,7 @@
     "lint:fix": "eslint --cache src/ tests/ --fix --max-warnings 0",
     "lint:package": "publint",
     "lint:types": "attw --pack . --ignore-rules no-resolution cjs-resolves-to-esm internal-resolution-error",
-    "bundle": "svelte-package -i src -o dist && rimraf dist/dom-utils/CLAUDE.md"
+    "bundle": "svelte-package -i src -o dist && rimraf dist/src/dom-utils/CLAUDE.md"
   },
   "keywords": [
     "router",
@@ -68,7 +68,7 @@
     "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
     "@real-router/ssr-utils": "workspace:^",
-    "@sveltejs/package": "3.0.3",
+    "@sveltejs/package": "4.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@testing-library/jest-dom": "~7.0.1",
     "@testing-library/svelte": "~5.4.2",
