@@ -31,6 +31,6 @@
     "@vitejs/plugin-rsc": "0.5.41",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "vite": "8.4.4"
+    "vite": "8.4.5"
   }
 }

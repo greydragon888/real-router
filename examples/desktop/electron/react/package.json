@@ -31,7 +31,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "typescript": "6.0.3",
-    "vite": "8.4.4",
+    "vite": "8.4.5",
     "wait-on": "9.5.1"
   },
   "build": {
