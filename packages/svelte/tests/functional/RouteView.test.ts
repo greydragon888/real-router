@@ -666,6 +666,18 @@ describe("RouteView", () => {
       beforeEach(() => {
         sent = 0;
         onScreen = [];
+
+        // The development build of Svelte takes a stack of any depth at each write of a
+        // source past the fifth in one pass, and the runner maps every frame of it. A
+        // ring in layouts writes to one source more with each page, so the time grows
+        // with the square of its length. Svelte does without a stack that is empty.
+        // Every other error keeps its own.
+        const format = Error.prepareStackTrace;
+
+        vi.spyOn(Error, "prepareStackTrace").mockImplementation(
+          (error, sites) =>
+            Error.stackTraceLimit === Infinity ? "" : format(error, sites),
+        );
       });
 
       interface Pair {
