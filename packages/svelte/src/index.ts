@@ -8,51 +8,51 @@ export { default as Lazy } from "./components/Lazy.svelte";
 export { default as RouterErrorBoundary } from "./components/RouterErrorBoundary.svelte";
 
 // Composables
-export { useRouter } from "./composables/useRouter.svelte";
+export { useRouter } from "./composables/useRouter.svelte.js";
 
-export { useNavigator } from "./composables/useNavigator.svelte";
+export { useNavigator } from "./composables/useNavigator.svelte.js";
 
-export { useRouteUtils } from "./composables/useRouteUtils.svelte";
+export { useRouteUtils } from "./composables/useRouteUtils.svelte.js";
 
-export { useRoute } from "./composables/useRoute.svelte";
+export { useRoute } from "./composables/useRoute.svelte.js";
 
-export { useRouteNode } from "./composables/useRouteNode.svelte";
+export { useRouteNode } from "./composables/useRouteNode.svelte.js";
 
-export { useRouterTransition } from "./composables/useRouterTransition.svelte";
+export { useRouterTransition } from "./composables/useRouterTransition.svelte.js";
 
-export { useRouteExit } from "./composables/useRouteExit.svelte";
+export { useRouteExit } from "./composables/useRouteExit.svelte.js";
 
-export { useRouteEnter } from "./composables/useRouteEnter.svelte";
+export { useRouteEnter } from "./composables/useRouteEnter.svelte.js";
 
 // Attachments
-export { link } from "./attachments/link";
+export { link } from "./attachments/link.js";
 
-export type { LinkAttachmentParams } from "./attachments/link";
+export type { LinkAttachmentParams } from "./attachments/link.js";
 
 // Context
 export { default as RouterProvider } from "./RouterProvider.svelte";
 
-export { ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY } from "./context";
+export { ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY } from "./context.js";
 
 // DOM utilities
-export { createDirectionTracker } from "./dom-utils";
+export { createDirectionTracker } from "./dom-utils/index.js";
 
 // Types
-export type { LinkProps, RouteContext } from "./types";
+export type { LinkProps, RouteContext } from "./types.js";
 
-export type { DirectionTracker } from "./dom-utils";
+export type { DirectionTracker } from "./dom-utils/index.js";
 
 export type {
   RouteExitContext,
   RouteExitHandler,
   UseRouteExitOptions,
-} from "./composables/useRouteExit.svelte";
+} from "./composables/useRouteExit.svelte.js";
 
 export type {
   RouteEnterContext,
   RouteEnterHandler,
   UseRouteEnterOptions,
-} from "./composables/useRouteEnter.svelte";
+} from "./composables/useRouteEnter.svelte.js";
 
 export type { Navigator } from "@real-router/core";
 

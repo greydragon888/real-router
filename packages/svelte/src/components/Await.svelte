@@ -18,7 +18,7 @@
   ```
 -->
 <script lang="ts" generics="T">
-  import { useDeferred } from "../composables/useDeferred.svelte";
+  import { useDeferred } from "../composables/useDeferred.svelte.js";
 
   import type { Snippet } from "svelte";
 

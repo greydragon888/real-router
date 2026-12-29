@@ -1,12 +1,12 @@
-import { EMPTY_OPTIONS, EMPTY_PARAMS, NOOP } from "../constants";
-import { ROUTER_KEY, getContextOrThrow } from "../context";
+import { EMPTY_OPTIONS, EMPTY_PARAMS, NOOP } from "../constants.js";
+import { ROUTER_KEY, getContextOrThrow } from "../context.js";
 import {
   anchorTargetsAnotherContext,
   isLinkActivation,
   isInHyperlink,
   leadsAway,
   applyLinkA11y,
-} from "../dom-utils";
+} from "../dom-utils/index.js";
 
 import type { Router, Params, NavigationOptions } from "@real-router/core";
 

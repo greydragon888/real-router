@@ -1,4 +1,4 @@
-import { NAVIGATOR_KEY, getContextOrThrow } from "../context";
+import { NAVIGATOR_KEY, getContextOrThrow } from "../context.js";
 
 import type { Navigator } from "@real-router/core";
 

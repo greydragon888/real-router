@@ -1,6 +1,6 @@
-import { ROUTE_KEY, getContextOrThrow } from "../context";
+import { ROUTE_KEY, getContextOrThrow } from "../context.js";
 
-import type { RouteContext } from "../types";
+import type { RouteContext } from "../types.js";
 import type { Params, State } from "@real-router/core";
 
 /**

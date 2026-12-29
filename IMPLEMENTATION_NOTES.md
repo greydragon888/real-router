@@ -10914,7 +10914,7 @@ The half that is new is `scripts/check-sarif-paths.mjs`, run between the scan an
 
 ## publint and attw never ran on angular or svelte, and one of the findings was real (#2155, 2026-09-07)
 
-> **Superseded in part (2026-12-29).** The `.svelte` specifiers of svelte's declarations resolve under node16. Its 🥴 rows are the package's own now, from relative specifiers without an extension: "`@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own".
+> **Superseded in part (2026-12-29).** Svelte has no 🥴 row left, and only a part of them was the ecosystem's. The `.svelte` specifiers resolve under node16 since `@sveltejs/package` 4. The rest were imports of the package's own without an extension (#3450), and its `lint:types` ignores the same two rules as angular's: "The Svelte adapter's relative imports name their files whole, and two gates hold it".
 
 > **Superseded in part (2026-12-22, #3239).** No manifest is written under angular's `dist/` any more, and `finalize-dist-manifest.mjs` is gone: the declarations are `.d.mts`, which are ES modules whatever the manifest says — "`ngc` compiles the Angular adapter and tsdown bundles it".
 
@@ -13231,6 +13231,8 @@ Nothing recorded which tasks those were.
 **Why 90 days, and not the metrics store alone.** The summaries hold each task's start and end time. Critical-path questions such as #2429 and #2437 therefore stay answerable from them after the store's 14 days are gone. The volume is small: at most 1.40 GB at 90 days, against 0.22 GB at 14. The estimate treats every `ci.yml` run as being as heavy as the CI run of #2557 (17 summaries, 777 KB), at the 147 runs of the seven days to 2026-09-24. Leaf runs upload fewer summaries.
 
 ## Components outside `packages/` are linted, and `lint:reach` names code by an explicit list (#2556, 2026-09-24)
+
+> **Updated (2026-12-29, #3450).** `NodeNext` resolves the source of the svelte adapter, whose imports name their files now, and `adapter-bench/apps/svelte/tsconfig.json` is gone.
 
 > ⚠ Superseded on 2026-09-27 for the examples: `lint:example` is no turbo task,
 > and every `.vue` file is an example's, so the root config and turbo's inputs
@@ -16021,6 +16023,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 > **Superseded in part (2026-12-07).** A guard's `AbortError` on a navigation still running is a guard failure — "A guard's `AbortError` is a failure, and liveness alone decides a cancel" below. The #933 contract "Left standing, by name" keeps is a `RouterError(TRANSITION_CANCELLED)` alone, and a value the application handed in cancels quietly when a guard raises it again only if it is that `RouterError`: a signal aborted without a reason hands its guards an `AbortError`, which fails.
 
 > **Updated (2026-12-15).** `markThrownError`, core-internal, records an error as one core built and freezes nothing; `freezeThrownError` returns its argument and records nothing ("A `RouterError` the router hands out stays open, and a shared one locks its fields").
+
+> **Updated (2026-12-29, #3450).** The imports of `packages/svelte` name their files, so the root tsconfig resolves `useRouteExit.svelte.ts` too, and the root-only mutant below passes every cell.
 
 **Problem.**
 
@@ -21173,6 +21177,8 @@ Each needs an exception of its own. With the rule in the sources core keeps ever
 
 ## `@sveltejs/package` 4 splits the Svelte `dist`, and brings a TypeScript 7 of its own (2026-12-29)
 
+> **Updated (2026-12-29, #3450).** The edit of `packages/svelte/src` that the last measurement names is made: the composables are typed under `nodenext`, and `attw` lists no failing import. See "The Svelte adapter's relative imports name their files whole, and two gates hold it".
+
 **Problem.** `@sveltejs/package` 4 writes the runtime to `dist/src` and the declarations to `dist/types`, and names a component's declaration `Link.d.svelte.ts` instead of `Link.svelte.d.ts`. With the `exports` of version 3 the build prints a warning for each path that names no file and exits 0, so the first thing to fail is `publint`: Dependabot's pull request went red there. The tool also emits through TypeScript 7.1 and depends on it, while the repository stays on 6.0.3 until typescript-eslint and Angular run on 7.
 
 **Solution.** `exports`, `svelte` and `types` of `packages/svelte/package.json` name the new paths in the commit that moves the version, and the `bundle` script takes `dist/src/dom-utils/CLAUDE.md` away. The entry points a consumer imports stay the same, `.` and `./ssr`.
@@ -21190,3 +21196,37 @@ Each needs an exception of its own. With the rule in the sources core keeps ever
 - Under `nodenext` the components are typed now, where they were the ambient `*.svelte` module. The composables stay `any`.
 - `tsc` 7.1.2 with `@sveltejs/ts-content-mapper` took 11 `.svelte` sources of the old layout into the consumer's program, and takes none of the new one.
 - `attw` without the ignored rules lists 16 failing imports instead of 25, all of them relative specifiers without an extension or of a `.svelte.ts` module. With extensions written into a copy of the tarball both node16-from-ESM cells are green. That is an edit of `packages/svelte/src`, which this change does not make.
+
+## The Svelte adapter's relative imports name their files whole, and two gates hold it (#3450, 2026-12-29)
+
+**Problem.** 58 relative imports in 21 files of `packages/svelte/src` left out the extension or named a directory: `./context`, `./composables/useRouter.svelte`, `./dom-utils`. `svelte-package` adds no extension, the package is `"type": "module"`, and the rule for ES modules completes nothing.
+
+- TypeScript under `node16` and `nodenext` reads what such an import names as `any`, and with `skipLibCheck: true` no error names the cause. In 0.29.0 no type of the package's own is left, 37 of the 40 exports: an application gets 26 of them as `any` and the 11 components as Svelte's `LegacyComponentType`, which takes any props.
+- webpack and Rspack do not find a module that a `.js` file names so, unless their configuration sets `fullySpecified: false` for those files. The issue had it that nothing changes at runtime.
+
+The defect was worked around three times before. #2155 ignored the rule of `attw`, #2556 gave the benchmark's components a tsconfig of their own, and the census of #2796 reads each package under its own. #2155 took the rows for the ecosystem's, since `@mateothegreat/svelte5-router` has the same table. It compared the verdicts and not the imports behind them, and two causes stood behind that one rule: the component specifiers and the package's own.
+
+**Solution.** The specifiers name the file: `./context.js`, `./composables/useRouter.svelte.js`, `./dom-utils/index.js`. `lint:types` no longer ignores `internal-resolution-error`. `packages/svelte/eslint.config.mjs` turns `import-x/extensions` on for `src/`, and the package's lint scripts name `src/dom-utils/` too. `benchmarks/adapter-bench/apps/svelte/tsconfig.json` is gone: under the `NodeNext` of `adapter-bench/tsconfig.json` the lint of the components has no finding, where the old imports gave 13.
+
+**Why.**
+
+- Neither gate sees the whole. `attw` reads the declarations, and an import that only the code has, such as `./RouteView.helpers.js` in `RouteView.svelte`, never gets there. The rule reads `src`, and does not look at a type written as `import("./x")`, which `attw` does.
+- Neither asks whether the file ships. An import of `../package.json` passes both, and `publint` too, though `dist` holds no such file. No package has one, so nothing holds it.
+- `src/dom-utils/` is in the scripts because svelte is the one adapter that publishes these files as they are, one by one. `shared/` is `"type": "commonjs"`, so no type-check asks for the extension there, and `packages/react`, which lints the directory as well, has no such rule.
+- `.js` and not `.ts`: `svelte-package` 4 rewrites a `.ts` specifier in the code and leaves it in the declarations. The message of the rule says `ts` all the same, since it names the source.
+- A tsconfig on `nodenext` for the package would have named 27 of the 58: `svelte-check` passes the 31 imports of rune modules, `./useRouter.svelte` among them.
+- A vitest cell over the same files came first and found the same 58. The lint rule does it without code of our own, and shows the line in the editor.
+
+**Measured (2026-12-29)**, the packed package in an npm consumer, TypeScript 6.0.3.
+
+| | 0.29.0 | `master` with `@sveltejs/package` 4 | with the extensions |
+| --- | --- | --- | --- |
+| exports with the type they have under `bundler`, `.` and `./ssr` | 3 of 31, 0 of 9 | 7 of 31, 5 of 9 | 31 of 31, 9 of 9 |
+| problems `attw` lists with nothing ignored | 33 | 24 | 3 |
+| errors of webpack 5.114.5 and of Rspack 2.3.7 on a small application | 14 and 23 | 14 and 23 | none, and it runs |
+
+- `dist` before and after: the same 78 files, and only relative specifiers differ. The types under `bundler` are the same, and so are the bytes of the bundle that CodSpeed measures.
+- The extensions on the layout of `@sveltejs/package` 3 leave all 11 components at Svelte's `LegacyComponentType`, so the fix stands on version 4.
+- What `any` let through is an error now, as it is under `bundler`. One case is correct code: a library with `declaration: true` that exports a component as a value of its own, or a wrapper of a composable, and writes no type for it; a re-export does not fail. 13 of the 26 value exports fail so, the same 13 as under `bundler` on 0.29.0, and an annotation cures each. `RouterProvider` (TS2883) and seven components (TS4023) fail in any layout, since no entry exports their prop types. `Link`, `useRouter`, `useRoute`, `useRouteNode` and `useRouteUtils` fail under pnpm (TS2883), unless the library imports from the package that holds the type, `@real-router/core` or `@real-router/route-utils`. `@real-router/react` 0.41.2 fails on 6 of its 21, in both modes.
+- The other 22 published packages have no such import in their JavaScript and lose no type under `nodenext`. `solid` has them in the declarations of `dist/types`, which its `exports` do not reach.
+- Vite 8.4.4, Rollup 5.2.1, esbuild 0.28.2 and Rsbuild 2.3.10 build the application with each of the three.
