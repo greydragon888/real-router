@@ -405,7 +405,7 @@ describe("RouteView", () => {
       );
     });
 
-    it("Self has priority over NotFound when active === nodeName", async () => {
+    it("should render Self, not NotFound, when active === nodeName", async () => {
       await router.start("/users");
 
       const wrapper = mountRouteView(
@@ -605,6 +605,77 @@ describe("RouteView", () => {
 
         expect(wrapper.find("[data-testid='list']").exists()).toBe(false);
         expect(wrapper.find("[data-testid='not-found']").exists()).toBe(true);
+      },
+    );
+
+    // The 404 is the node of such a view, so its Self could fire there as well.
+    it.each([
+      {
+        has: "a Self and a NotFound",
+        markers: () => [
+          h(RouteView.Self, null, { default: () => h("p", "index") }),
+          h(RouteView.NotFound, null, { default: () => h("p", "404") }),
+        ],
+        shows: "404",
+      },
+      {
+        has: "a Self and an empty NotFound",
+        markers: () => [
+          h(RouteView.Self, null, { default: () => h("p", "index") }),
+          h(RouteView.NotFound),
+        ],
+        shows: "",
+      },
+      {
+        has: "a Self alone",
+        markers: () => [
+          h(RouteView.Self, null, { default: () => h("p", "index") }),
+        ],
+        shows: "index",
+      },
+    ])(
+      "should render '$shows' on a 404 in a view keyed by the section it shows and that has $has",
+      async ({ markers, shows }) => {
+        await notFoundRouter.start("/users");
+
+        const Section = defineComponent({
+          setup() {
+            const { route } = useRoute();
+
+            return () => {
+              const nodeName = route.value.name.replace(/\..*/, "");
+
+              return h(
+                RouteView,
+                { key: nodeName, nodeName },
+                {
+                  default: () => [
+                    ...markers(),
+                    h(
+                      RouteView.Match,
+                      { segment: "list" },
+                      { default: () => h("p", "list") },
+                    ),
+                  ],
+                },
+              );
+            };
+          },
+        });
+
+        const wrapper = mountRouteView(notFoundRouter, h(Section));
+
+        expect(wrapper.text()).toBe("index");
+
+        notFoundRouter.navigateToNotFound("/nowhere");
+        await flushPromises();
+
+        expect(wrapper.text()).toBe(shows);
+
+        await notFoundRouter.navigate("users");
+        await flushPromises();
+
+        expect(wrapper.text()).toBe("index");
       },
     );
 

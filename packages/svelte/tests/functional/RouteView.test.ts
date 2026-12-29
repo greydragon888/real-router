@@ -115,6 +115,33 @@ describe("RouteView", () => {
       },
     );
 
+    // The 404 is the node of such a view, so its self could fire there as well.
+    it.each([
+      { markers: ["self", "notFound"], shows: "Not Found" },
+      { markers: ["self"], shows: "Index" },
+    ])(
+      "should render '$shows' on a 404 in a view keyed by the section it shows and given $markers",
+      async ({ markers, shows }) => {
+        await router.start("/users");
+
+        const { container } = render(RouteViewSectionTest, {
+          props: { router, markers },
+        });
+
+        expect(container.textContent.trim()).toBe("Index");
+
+        router.navigateToNotFound("/nowhere");
+        flushSync();
+
+        expect(container.textContent.trim()).toBe(shows);
+
+        await router.navigate("users");
+        flushSync();
+
+        expect(container.textContent.trim()).toBe("Index");
+      },
+    );
+
     it("should render nothing when no snippet matches and no notFound", async () => {
       await router.start("/nonexistent-path-xyz");
 

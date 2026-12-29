@@ -124,14 +124,18 @@ function appendFallback(
   nodeName: string,
   slots: FallbackSlots,
 ): FallbackType {
+  // The 404 is the node of a view whose `nodeName` follows the route, so <Self>
+  // could fire there as well.
+  if (routeName === UNKNOWN_ROUTE && slots.notFoundVNode !== null) {
+    rendered.push(slots.notFoundVNode);
+
+    return undefined;
+  }
+
   if (slots.selfVNode !== null && routeName === nodeName) {
     rendered.push(slots.selfVNode);
 
     return slots.selfFallback;
-  }
-
-  if (routeName === UNKNOWN_ROUTE && slots.notFoundVNode !== null) {
-    rendered.push(slots.notFoundVNode);
   }
 
   return undefined;

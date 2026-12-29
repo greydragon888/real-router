@@ -10,7 +10,7 @@
  *   Invariants: source-order preservation, post-recursion flatness.
  * - `buildRenderList(elements, routeName, nodeName)` — walks the collected
  *   elements, recording fallback slots and processing matches. Invariants:
- *   determinism, first-match wins, first-Self wins, Self priority over
+ *   determinism, first-match wins, first-Self wins, one of Self and
  *   NotFound, activeMatchFound precludes fallback, NotFound only on
  *   UNKNOWN_ROUTE.
  * - `evaluateMatch` / `appendFallback` (private; reached via `buildRenderList`)
@@ -18,9 +18,10 @@
  *
  * Closes §2.2 review items:
  * - collectElements: order-preserving, Fragment-unwrapping, post-recursion flatness
- * - buildRenderList: first-match-wins, first-Self-wins, Self priority over NotFound,
+ * - buildRenderList: first-match-wins, first-Self-wins, one of Self and NotFound,
  *   activeMatch suppresses fallbacks, NotFound only on UNKNOWN_ROUTE
- * - appendFallback: Self precedence locked via direct order-flip test
+ * - appendFallback: NotFound on the 404, Self on any other node, whatever the
+ *   source order
  *
  * Vue specifics vs Preact:
  * - `h` and `Fragment` come from "vue"; Fragment receives children as the
@@ -299,10 +300,10 @@ describe("RouteView pipeline — Property Tests (Vue)", () => {
   });
 
   // =============================================================================
-  // Invariant 6 — appendFallback: Self priority over NotFound
+  // Invariant 6 — appendFallback: NotFound on the 404, Self on any other node
   // =============================================================================
 
-  describe("Invariant 6: Self matches → NotFound never appended", () => {
+  describe("Invariant 6: of Self and NotFound one is appended, NotFound on the 404", () => {
     test.prop([arbSegmentName, fc.boolean()], { numRuns: NUM_RUNS.thorough })(
       "<Self>+<NotFound> with routeName === nodeName → only Self appears",
       (nodeName, includeExtraUnrelatedMatch) => {
@@ -326,10 +327,7 @@ describe("RouteView pipeline — Property Tests (Vue)", () => {
     );
 
     test("explicit lock — order [Self, NotFound], routeName === nodeName → only Self renders", () => {
-      // Direct quote of the review item, locked verbatim. The order-sensitivity
-      // in `appendFallback` (selfVNode is checked first) is what makes Self
-      // win — a regression that flips the order would silently break UX at
-      // node-match points (rare, but high-impact).
+      // Direct quote of the review item, locked verbatim.
       const elements: VNode[] = [makeSelf("S"), makeNotFound("NF")];
       const { rendered } = buildRenderList(elements, "node", "node");
 
@@ -337,10 +335,10 @@ describe("RouteView pipeline — Property Tests (Vue)", () => {
       expect(rendered[0].type).toBe(Self);
     });
 
-    test("strict collision — Self wins over NotFound when nodeName === UNKNOWN_ROUTE (#1439)", () => {
+    test("strict collision — NotFound wins over Self when nodeName === UNKNOWN_ROUTE", () => {
       // Genuine collision the weak routeName===nodeName cases above miss:
       // nodeName === UNKNOWN_ROUTE AND active route === UNKNOWN_ROUTE → BOTH Self
-      // and NotFound qualify; appendFallback checks Self first → Self wins.
+      // and NotFound qualify; appendFallback checks NotFound first.
       // Mirror of the Solid adapter's Invariant 12.
       const elements: VNode[] = [makeSelf("S"), makeNotFound("NF")];
       const { rendered } = buildRenderList(
@@ -350,12 +348,12 @@ describe("RouteView pipeline — Property Tests (Vue)", () => {
       );
 
       expect(rendered).toHaveLength(1);
-      expect(rendered[0].type).toBe(Self);
+      expect(rendered[0].type).toBe(NotFound);
     });
 
     test("NotFound order is irrelevant: [NotFound, Self], routeName === nodeName → still Self wins", () => {
       // `recordFallback` records both slots before `appendFallback` runs;
-      // appendFallback then picks Self first regardless of source order.
+      // appendFallback then picks one regardless of source order.
       const elements: VNode[] = [makeNotFound("NF"), makeSelf("S")];
       const { rendered } = buildRenderList(elements, "node", "node");
 

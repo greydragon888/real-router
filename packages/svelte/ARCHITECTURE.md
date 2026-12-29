@@ -245,7 +245,7 @@ RouterErrorBoundary (.svelte)
 RouteView (.svelte)
 ├── useRouteNode(nodeName) — { route: { current }, ... }
 ├── rest $props() — all props but nodeName, self and notFound are treated as named snippets
-├── page = $derived — the snippet of the active route: getActiveSegment(routeName, nodeName, snippets) finds the first matching segment key, else self on the node itself, else notFound on UNKNOWN_ROUTE, else none
+├── page = $derived — the snippet of the active route: getActiveSegment(routeName, nodeName, snippets) finds the first matching segment key, else notFound on UNKNOWN_ROUTE, else self on the node itself, else none
 ├── again = $state.raw({}) — page reads it. An $effect behind the blocks has a microtask write it when the router is on another route than the one they have run for, which is so after a page that navigates while it renders, and after a route that has left the node: the blocks have closed then, and the write draws nothing. It has its turn ahead of the effects of the page, so a page that throws as it mounts does not take it away
 ├── lookAgain / beginRun / isOneTooMany — that write, and the count of the pages that Svelte draws for it, one after another. Past a hundred the view opens none until the next navigation. The count is one for all views of a router. It goes from the run of the blocks at the route the write has found until Svelte has drawn, so an ordinary navigation is not in it, one that comes ahead of that run included. Svelte draws in its own time: a flush of the view's own that a page throws in would stop every component on the document
 └── {#if the node is active}

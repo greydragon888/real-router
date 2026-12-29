@@ -49,7 +49,11 @@ function isSegmentMatch(
     return routeName === fullSegmentName;
   }
 
-  return startsWithSegment(routeName, fullSegmentName);
+  // No segment is under the 404. A `nodeName` that follows the route is the
+  // 404's own name there, and `startsWithSegment` throws for it.
+  return (
+    routeName !== UNKNOWN_ROUTE && startsWithSegment(routeName, fullSegmentName)
+  );
 }
 
 // `buildRenderList` was the pre-#1094 production API: it returned the rendered
@@ -332,21 +336,23 @@ describe("buildRenderList — Property Tests (Solid RouteView, §6.2 Inv 8)", ()
       },
     );
 
-    // Companion property: when active route === UNKNOWN_ROUTE and no Match
-    // activates, NotFound fires (not Self) — assuming the parent nodeName
-    // is also not UNKNOWN_ROUTE (the rare edge where Self would win).
-    test.prop([fc.array(arbMatchMarker, { minLength: 0, maxLength: 3 })], {
-      numRuns: NUM_RUNS.thorough,
-    })(
+    // Companion property: when active route === UNKNOWN_ROUTE, NotFound fires
+    // (not Self) — also under a `nodeName` that follows the route and is
+    // UNKNOWN_ROUTE itself, where Self qualifies.
+    test.prop(
+      [
+        fc.array(arbMatchMarker, { minLength: 0, maxLength: 3 }),
+        fc.constantFrom("", UNKNOWN_ROUTE),
+      ],
+      { numRuns: NUM_RUNS.thorough },
+    )(
       "UNKNOWN_ROUTE + NotFound marker → exactly one rendered (the NotFound)",
-      (otherMatches) => {
+      (otherMatches, nodeName) => {
         const notFoundMarker: RouteViewMarker = {
           $$type: NOT_FOUND_MARKER,
-          children: markerChild() as never,
+          children: "NOTFOUND" as never,
         };
 
-        // Self with `nodeName !== UNKNOWN_ROUTE` cannot fire on
-        // UNKNOWN_ROUTE — include it to prove suppression.
         const selfMarker: RouteViewMarker = {
           $$type: SELF_MARKER,
           children: markerChild() as never,
@@ -357,9 +363,9 @@ describe("buildRenderList — Property Tests (Solid RouteView, §6.2 Inv 8)", ()
         // None of the Match markers can match UNKNOWN_ROUTE — it starts
         // with the `@@` internal prefix which arbAlphaSegmentName excludes
         // by construction.
-        const rendered = buildRenderList(markers, UNKNOWN_ROUTE, "");
+        const rendered = buildRenderList(markers, UNKNOWN_ROUTE, nodeName);
 
-        expect(rendered).toHaveLength(1);
+        expect(rendered).toStrictEqual(["NOTFOUND"]);
       },
     );
   });
@@ -569,19 +575,14 @@ describe("buildRenderList — Property Tests (Solid RouteView, §6.2 Inv 8)", ()
   });
 
   describe("Invariant 12: NotFound vs Self at UNKNOWN_ROUTE parent (audit-2026-05-17 §6 Stage-1)", () => {
-    // CLAUDE.md documents this rare edge: when `nodeName === UNKNOWN_ROUTE`
-    // AND the active route is also `UNKNOWN_ROUTE`, both `<Self>` and
-    // `<NotFound>` *could* fire — Self because `routeName === nodeName`,
-    // NotFound because `routeName === UNKNOWN_ROUTE`. The implementation
-    // gives Self precedence (see `helpers.tsx` `buildRenderList` —
-    // `selfMarker !== null && routeName === nodeName` is the FIRST
-    // branch of the !activeMatchFound conditional).
+    // A `nodeName` that follows the route is `UNKNOWN_ROUTE` on a 404, so both
+    // `<Self>` and `<NotFound>` *could* fire there — Self because
+    // `routeName === nodeName`, NotFound because `routeName === UNKNOWN_ROUTE`.
+    // `pickWinner` of `helpers.tsx` asks for the NotFound first.
     //
-    // Pin-test the precedence so a refactor that re-orders the branches
-    // (or adds a guard like `nodeName !== UNKNOWN_ROUTE` to Self) becomes
-    // visible. NotFound-only at UNKNOWN_ROUTE parent is covered by Inv 10
-    // (`UNKNOWN_ROUTE + NotFound marker → exactly one rendered`).
-    test("Self wins over NotFound when both could fire at nodeName === UNKNOWN_ROUTE", () => {
+    // Pin-test the precedence so a refactor that re-orders the branches becomes
+    // visible.
+    test("NotFound wins over Self when both could fire at nodeName === UNKNOWN_ROUTE", () => {
       const selfMarker: RouteViewMarker = {
         $$type: SELF_MARKER,
         children: "SELF-AT-UNKNOWN" as never,
@@ -598,9 +599,26 @@ describe("buildRenderList — Property Tests (Solid RouteView, §6.2 Inv 8)", ()
         UNKNOWN_ROUTE,
       );
 
-      // Both markers would qualify individually; the impl picks Self first.
+      // Both markers would qualify individually; the impl picks NotFound first.
       expect(rendered).toHaveLength(1);
-      expect(rendered[0]).toBe("SELF-AT-UNKNOWN");
+      expect(rendered[0]).toBe("NOTFOUND");
+    });
+
+    test("Self fires when no NotFound present at nodeName === UNKNOWN_ROUTE", () => {
+      const selfMarker: RouteViewMarker = {
+        $$type: SELF_MARKER,
+        children: "SELF-ONLY" as never,
+        fallback: undefined,
+      };
+
+      const rendered = buildRenderList(
+        [selfMarker],
+        UNKNOWN_ROUTE,
+        UNKNOWN_ROUTE,
+      );
+
+      expect(rendered).toHaveLength(1);
+      expect(rendered[0]).toBe("SELF-ONLY");
     });
 
     test("NotFound fires when no Self present at nodeName === UNKNOWN_ROUTE", () => {
@@ -1129,10 +1147,10 @@ function referenceBuildRenderList(
 
   if (matchRendered !== null) {
     rendered.push(matchRendered);
-  } else if (selfMarker !== null && routeName === nodeName) {
-    rendered.push((selfMarker as { children: JSX.Element }).children);
   } else if (routeName === UNKNOWN_ROUTE && notFoundMarker !== null) {
     rendered.push((notFoundMarker as { children: JSX.Element }).children);
+  } else if (selfMarker !== null && routeName === nodeName) {
+    rendered.push((selfMarker as { children: JSX.Element }).children);
   }
 
   return rendered;
@@ -1188,16 +1206,31 @@ describe("buildRenderList — Sprint G behavior equivalence (audit-8 §8b HIGH #
     { weight: 1, arbitrary: arbNotFoundMarkerForEq },
   );
 
+  // A `nodeName` that follows the route is UNKNOWN_ROUTE on a 404, and on no
+  // other route.
+  const arbRouteAndNode: fc.Arbitrary<[string, string]> = fc.oneof(
+    {
+      weight: 2,
+      arbitrary: fc.tuple(
+        fc.oneof(fc.constant(UNKNOWN_ROUTE), arbDottedName, fc.constant("")),
+        fc.oneof(fc.constant(""), arbAlphaSegmentName),
+      ),
+    },
+    {
+      weight: 1,
+      arbitrary: fc.constant<[string, string]>([UNKNOWN_ROUTE, UNKNOWN_ROUTE]),
+    },
+  );
+
   test.prop(
     [
       fc.array(arbAnyMarkerForEq, { minLength: 0, maxLength: 8 }),
-      fc.oneof(fc.constant(UNKNOWN_ROUTE), arbDottedName, fc.constant("")),
-      fc.oneof(fc.constant(""), arbAlphaSegmentName),
+      arbRouteAndNode,
     ],
     { numRuns: 1000 },
   )(
     "optimized buildRenderList ≡ reference linear walk for arbitrary (markers, routeName, nodeName)",
-    (markers, routeName, nodeName) => {
+    (markers, [routeName, nodeName]) => {
       const optimized = buildRenderList(markers, routeName, nodeName);
       const reference = referenceBuildRenderList(markers, routeName, nodeName);
 
