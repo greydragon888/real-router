@@ -1,7 +1,7 @@
 import { getTransitionSource } from "@real-router/sources";
 
-import { createReactiveSource } from "../createReactiveSource.svelte";
-import { useRouter } from "./useRouter.svelte";
+import { createReactiveSource } from "../createReactiveSource.svelte.js";
+import { useRouter } from "./useRouter.svelte.js";
 
 import type { RouterTransitionSnapshot } from "@real-router/sources";
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { useIsActiveRoute } from "../composables/useIsActiveRoute.svelte";
-  import { useRouter } from "../composables/useRouter.svelte";
-  import { EMPTY_OPTIONS, EMPTY_PARAMS, NOOP } from "../constants";
+  import { useIsActiveRoute } from "../composables/useIsActiveRoute.svelte.js";
+  import { useRouter } from "../composables/useRouter.svelte.js";
+  import { EMPTY_OPTIONS, EMPTY_PARAMS, NOOP } from "../constants.js";
   import {
     shouldNavigate,
     targetsAnotherContext,
@@ -9,7 +9,7 @@
     buildActiveClassName,
     navigateWithHash,
     resolveLinkTarget,
-  } from "../dom-utils";
+  } from "../dom-utils/index.js";
 
   import type {
     NavigationOptions,

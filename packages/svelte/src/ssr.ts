@@ -19,10 +19,10 @@ export { default as HttpStatusCode } from "./components/HttpStatusCode.svelte";
 export { default as HttpStatusProvider } from "./components/HttpStatusProvider.svelte";
 
 // Composables
-export { useDeferred } from "./composables/useDeferred.svelte";
+export { useDeferred } from "./composables/useDeferred.svelte.js";
 
 // Utilities
-export { createHttpStatusSink } from "./utils/createHttpStatusSink";
+export { createHttpStatusSink } from "./utils/createHttpStatusSink.js";
 
 // Types
-export type { HttpStatusSink } from "./utils/createHttpStatusSink";
+export type { HttpStatusSink } from "./utils/createHttpStatusSink.js";

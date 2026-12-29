@@ -174,36 +174,30 @@ An `exports` path that names no file does not fail the build: `svelte-package` p
 
 ## Published shape — what `attw` reports, and why (#2155)
 
-`lint:types` is
-`attw --pack . --ignore-rules no-resolution cjs-resolves-to-esm internal-resolution-error`,
+`lint:types` is `attw --pack . --ignore-rules no-resolution cjs-resolves-to-esm`,
 run under attw's default **`strict`** profile — the same profile `tsdown.base.ts`
-pins for the tsdown-built packages. The first two ignored rules cover the shape
-of an ESM-only package with a subpath, the third the relative specifiers of
-`src/`, which carry no extension:
+pins for the tsdown-built packages. The two ignored rules cover the shape of an
+ESM-only package with a subpath. With nothing ignored the table reads:
 
-| row               | here                                                | verdict                                             |
-| ----------------- | --------------------------------------------------- | --------------------------------------------------- |
-| node10            | 🟢 root · 💀 on `./ssr`                              | `exports` subpaths cannot resolve under node10       |
-| node16 (from CJS) | ⚠️ ESM (dynamic import only) · 🥴 internal           | ESM-only; relative specifiers without an extension   |
-| node16 (from ESM) | 🥴 internal resolution error                         | same cause                                           |
-| bundler           | 🟢                                                   | —                                                    |
+| row               | here                         | verdict                                        |
+| ----------------- | ---------------------------- | ---------------------------------------------- |
+| node10            | 🟢 root · 💀 on `./ssr`       | `exports` subpaths cannot resolve under node10 |
+| node16 (from CJS) | ⚠️ ESM (dynamic import only) | ESM-only                                       |
+| node16 (from ESM) | 🟢 (ESM)                     | —                                              |
+| bundler           | 🟢                           | —                                              |
 
-⚠ **The 🥴 rows come from relative specifiers without an extension**
-(`./context` and `./composables/useRouter.svelte` among them). The package is
-`"type": "module"`, so Node16 reads its declarations in ESM mode, where a
-relative specifier must name the file whole. `svelte-package` leaves such a
-specifier as `src/` has it. A component specifier resolves:
-`./components/Link.svelte` finds `Link.d.svelte.ts`. So a consumer on
-`moduleResolution: nodenext` has the components typed and the composables as
-`any`, or as errors in the declarations with `skipLibCheck: false`.
+⚠ **A relative import in `src/` names its file whole**: `./context.js`,
+`./composables/useRouter.svelte.js`, `./dom-utils/index.js`, and
+`./components/Link.svelte` for a component. `svelte-package` adds no extension,
+and the package is `"type": "module"`, where Node's rule completes none: under
+`moduleResolution: nodenext` an incomplete import turns what it names into
+`any`, and webpack does not find it from a `.js` file (#3450).
 
-Extensions on those specifiers in `src/` would turn the node16-from-ESM cells
-green, and `internal-resolution-error` could leave the ignored rules. `attw
---pack .` without `--ignore-rules` lists every failing import; `--verbose` adds
-each trace.
+Two gates hold it: `lint`, `src/dom-utils/` included (`import-x/extensions` in
+`eslint.config.mjs`), and `lint:types`, which reads the declarations.
 
 ⚠ **An `--ignore-rules` entry is package-wide** — it also hides a FUTURE finding
-under the same rule. That is the price of the rows above, not a blanket pass.
+under the same rule. That is the price of the two rows above, not a blanket pass.
 
 ## Differences from React, Preact, Vue, and Solid Adapters
 

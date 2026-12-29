@@ -2,8 +2,8 @@
   import { createDismissableError } from "@real-router/sources";
   import { untrack } from "svelte";
 
-  import { useRouter } from "../composables/useRouter.svelte";
-  import { createReactiveSource } from "../createReactiveSource.svelte";
+  import { useRouter } from "../composables/useRouter.svelte.js";
+  import { createReactiveSource } from "../createReactiveSource.svelte.js";
 
   import type { RouterError, State } from "@real-router/core";
   import type { Snippet } from "svelte";

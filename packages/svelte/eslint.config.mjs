@@ -3,7 +3,7 @@
 // ============================================
 // ESLint Configuration for svelte-real-router
 // Extends root config, which lints `.svelte` and `.svelte.ts` (section 15.2).
-// Only the package's own test rules below.
+// Only the package's own rules below.
 // ============================================
 
 import eslintConfig from "../../eslint.config.mjs";
@@ -12,6 +12,25 @@ import testingLibraryPlugin from "eslint-plugin-testing-library";
 
 export default tsEslint.config(
   ...eslintConfig,
+
+  // ── A relative import names its file whole ─────────────────────────────
+  //    The package is an ES module and ships its sources file by file:
+  //    `svelte-package` adds no extension to a relative import, and neither
+  //    TypeScript under `nodenext` nor webpack in a `.js` file completes one.
+  //    The rule's message names the source, `ts`: the import takes `.js`.
+  //    ⚠ `lint:types` reads the declarations alone; this rule holds the
+  //    JavaScript as well, `src/dom-utils` included: the lint script names
+  //    that symlink, which ESLint does not follow by itself.
+  {
+    files: ["src/**"],
+    rules: {
+      "import-x/extensions": [
+        "error",
+        "ignorePackages",
+        { checkTypeImports: true },
+      ],
+    },
+  },
 
   // ============================================
   // TESTING LIBRARY — DOM variant

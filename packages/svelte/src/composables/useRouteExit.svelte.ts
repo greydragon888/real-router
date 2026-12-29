@@ -1,6 +1,6 @@
 import { guardLeaveListener } from "@real-router/sources";
 
-import { useRouter } from "./useRouter.svelte";
+import { useRouter } from "./useRouter.svelte.js";
 
 import type { State } from "@real-router/core";
 

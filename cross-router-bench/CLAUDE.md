@@ -133,9 +133,7 @@ proves an app RUNS, not that it type-checks (#2159).
 
 ⚠ **The lint's typed rules read the components, in a `Bundler` program.**
 `tsconfig.json` includes `apps/**/*.svelte` for that; `tsc` reads no `.svelte`
-file through it. Under the root's `NodeNext`, `@real-router/svelte`'s source
-cannot resolve its own extensionless `./composables/*.svelte` imports, and every
-hook it exports lints as an error type (#2556).
+file through it (#2556).
 
 ⚠ **A green run says nothing about how much it looked at.** Narrowing an
 `include` makes every one of these commands greener, so coverage is the one

@@ -3,9 +3,9 @@
   import { createRouteSource, primeErrorSource } from "@real-router/sources";
   import { setContext, untrack } from "svelte";
 
-  import { NAVIGATOR_KEY, ROUTE_KEY, ROUTER_KEY } from "./context";
-  import { createReactiveSource } from "./createReactiveSource.svelte";
-  import { createRouteContext } from "./createRouteContext.svelte";
+  import { NAVIGATOR_KEY, ROUTE_KEY, ROUTER_KEY } from "./context.js";
+  import { createReactiveSource } from "./createReactiveSource.svelte.js";
+  import { createRouteContext } from "./createRouteContext.svelte.js";
   import {
     completeHydration,
     createRouteAnnouncer,
@@ -13,13 +13,13 @@
     createScrollSpy,
     createViewTransitions,
     skipPageLoadCommits,
-  } from "./dom-utils";
+  } from "./dom-utils/index.js";
 
   import type {
     RouteAnnouncerOptions,
     ScrollRestorationOptions,
     ScrollSpyOptions,
-  } from "./dom-utils";
+  } from "./dom-utils/index.js";
   import type { Router } from "@real-router/core";
   import type { Snippet } from "svelte";
 

@@ -1,4 +1,4 @@
-import { ROUTER_KEY, getContextOrThrow } from "../context";
+import { ROUTER_KEY, getContextOrThrow } from "../context.js";
 
 import type { Router } from "@real-router/core";
 

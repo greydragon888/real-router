@@ -1,6 +1,6 @@
 import { createRouteEnterGate } from "@real-router/sources";
 
-import { useRoute } from "./useRoute.svelte";
+import { useRoute } from "./useRoute.svelte.js";
 
 import type { State } from "@real-router/core";
 

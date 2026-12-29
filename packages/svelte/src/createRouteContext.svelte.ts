@@ -1,4 +1,4 @@
-import type { RouteContext } from "./types";
+import type { RouteContext } from "./types.js";
 import type { Navigator, State } from "@real-router/core";
 
 export interface RouteSnapshot {

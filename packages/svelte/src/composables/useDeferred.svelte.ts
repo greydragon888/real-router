@@ -1,4 +1,4 @@
-import { useRoute } from "./useRoute.svelte";
+import { useRoute } from "./useRoute.svelte.js";
 
 interface DeferredContext {
   ssrDataDeferred?: Record<string, Promise<unknown>>;

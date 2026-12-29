@@ -1,14 +1,14 @@
 <script lang="ts">
   import { UNKNOWN_ROUTE } from "@real-router/core";
 
-  import { useRouteNode } from "../composables/useRouteNode.svelte";
-  import { useRouter } from "../composables/useRouter.svelte";
+  import { useRouteNode } from "../composables/useRouteNode.svelte.js";
+  import { useRouter } from "../composables/useRouter.svelte.js";
   import {
     beginRun,
     getActiveSegment,
     isOneTooMany,
     lookAgain,
-  } from "./RouteView.helpers";
+  } from "./RouteView.helpers.js";
 
   import type { State } from "@real-router/core";
   import type { Snippet } from "svelte";

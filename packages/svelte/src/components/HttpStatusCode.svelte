@@ -40,9 +40,9 @@
 <script lang="ts">
   import { getContext } from "svelte";
 
-  import { HTTP_STATUS_KEY } from "../context";
+  import { HTTP_STATUS_KEY } from "../context.js";
 
-  import type { HttpStatusSink } from "../utils/createHttpStatusSink";
+  import type { HttpStatusSink } from "../utils/createHttpStatusSink.js";
 
   interface Props {
     /** HTTP status to apply to the response. Common values: 404, 410, 451, 503. */

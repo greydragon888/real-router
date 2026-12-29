@@ -116,6 +116,8 @@ src/
 - `.svelte.ts` — TypeScript files that use Runes (require Svelte compiler)
 - `.ts` — Plain TypeScript (types, utils, constants)
 
+A relative import names the published file whole: `./context.js`, `./composables/useRouter.svelte.js`, `./components/Link.svelte`. `svelte-package` adds no extension, and the rule for ES modules, which TypeScript under `nodenext` and webpack follow, completes none and opens no directory.
+
 ## Key Differences from Other Adapters
 
 | Aspect                      | React/Preact                                                                    | Vue                                              | Solid                                               | Svelte                                    |

@@ -23,9 +23,9 @@
 <script lang="ts">
   import { setContext } from "svelte";
 
-  import { HTTP_STATUS_KEY } from "../context";
+  import { HTTP_STATUS_KEY } from "../context.js";
 
-  import type { HttpStatusSink } from "../utils/createHttpStatusSink";
+  import type { HttpStatusSink } from "../utils/createHttpStatusSink.js";
   import type { Snippet } from "svelte";
 
   interface Props {
