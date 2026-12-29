@@ -278,7 +278,7 @@ export function leadsAway(element: Element): boolean {
 /** Whether a handler has stopped the event. */
 export function isPropagationStopped(evt: Event): boolean {
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- nothing else in the DOM tells it
-  return evt.cancelBubble;
+  return evt.cancelBubble; // NOSONAR -- S1874: see the directive above
 }
 
 /**
