@@ -12,12 +12,13 @@ overrides:
   # @real-router/* package. typed-rest-client pins an exact 6.15.1, an affected
   # release, so this floor overrides that pin on purpose.
   qs: '>=6.16.1'
-  # GHSA-86w9-cpqp-85rv and the node-forge advisories of 2026-10-30 are fixed in
-  # 1.4.1; GHSA-6889-vf6x-f3g5, GHSA-6cv4-p8m7-4r25, GHSA-j8rw-jp99-435v and
-  # GHSA-w4xr-hqv8-ch44 in 1.4.3; GHSA-w73w-hhm4-q25p in 1.4.4. @sonar/scan pins
-  # an exact 1.4.0 through 5.0.2 and 1.4.3 in 5.1.0, so this overrides that pin
-  # on purpose. Drop it when @sonar/scan pins 1.4.4 or later.
-  '@sonar/scan>node-forge': ~1.4.4
+  # GHSA-77vm-jqgc-x9wh, GHSA-v3vf-h8hh-9hjq and GHSA-pfg3-2pqj-6j84 are fixed in
+  # node-forge 1.6.0, and the older advisories in 1.5.0 or before. @sonar/scan
+  # 5.1.0, the latest, pins an exact 1.4.3, so this overrides that pin on purpose.
+  # node-forge ships such fixes in minors, so the range is open below 2: under a
+  # `~` Dependabot stops at the last patch. Drop it when @sonar/scan pins 1.6.0
+  # or later.
+  '@sonar/scan>node-forge': '>=1.6.0 <2'
   # GHSA-26pv-57r2-4g6r (Medium) is fixed in axios 1.22.0. @sonar/scan 5.1.0, the
   # latest, pins an exact 1.21.0, so this overrides that pin on purpose. Drop it
   # when @sonar/scan pins 1.22.0 or later.
