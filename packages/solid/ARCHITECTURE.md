@@ -87,7 +87,7 @@ src/
         ├── RouteView.tsx       # RouteViewRoot + compound export (RouteView.Match, RouteView.Self, RouteView.NotFound)
         ├── types.ts            # RouteViewProps, MatchProps, SelfProps, NotFoundProps
         ├── components.tsx      # Match, Self, NotFound marker objects with Symbol-based type system
-        └── helpers.tsx         # collectElements, pickWinner (Match, then Self, then NotFound), materializeWinner
+        └── helpers.tsx         # collectElements, pickWinner (Match, then NotFound, then Self), materializeWinner
 ```
 
 ## Key Differences from React and Preact Adapters
@@ -211,7 +211,7 @@ RouterErrorBoundary
 
 **RouteView marker objects:** `Match`, `Self`, and `NotFound` are not real JSX elements — they return plain objects with a `$$type` Symbol property. `RouteView` uses `children()` from `solid-js` to resolve the child accessor, then `collectElements` walks the result and checks `$$type` to identify markers. This avoids React-style element type checking (`element.type === Match`) which doesn't work in Solid.
 
-**Precedence inside `pickWinner`:** `<Match>` first-wins. `<Self>` fires only when the active route name equals the parent's `nodeName` **exactly** and no `<Match>` activated; only the first `<Self>` contributes. `<NotFound>` fires only when the active route is `UNKNOWN_ROUTE` and no `<Match>` activated; `<Self>` wins over `<NotFound>` in the narrow edge case where both would fire (`nodeName === UNKNOWN_ROUTE`).
+**Precedence inside `pickWinner`:** `<Match>` first-wins. `<Self>` fires only when the active route name equals the parent's `nodeName` **exactly** and no `<Match>` activated; only the first `<Self>` contributes. `<NotFound>` fires only when the active route is `UNKNOWN_ROUTE` and no `<Match>` activated, and it wins over `<Self>` where both would fire: the `nodeName` of a view that follows the route is `UNKNOWN_ROUTE` on a 404.
 
 ```
 RouteView

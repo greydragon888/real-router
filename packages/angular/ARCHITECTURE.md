@@ -225,7 +225,7 @@ RouteView (@Component, selector: route-view)
 └── SHOWN (provided per view) = { pages, around, page }                # the page it shows, for the components in it, and the page the view is in
 ```
 
-**Template priority:** `Match` (segment prefix) → `Self` (exact-match for `nodeName`) → `NotFound` (UNKNOWN_ROUTE only). First-wins for all three — matches, selfs, and notFounds — mirroring the React/Preact/Solid/Vue adapters. On a 404 no `Match` is tried: a `[routeNode]` that follows the route is the 404's own name there, which `startsWithSegment` refuses.
+**Template priority:** `Match` (segment prefix) → `NotFound` (UNKNOWN_ROUTE only) → `Self` (exact-match for `nodeName`). First-wins for all three — matches, notFounds, and selfs — mirroring the React/Preact/Solid/Vue adapters. On a 404 no `Match` is tried: a `[routeNode]` that follows the route is the 404's own name there, which `startsWithSegment` refuses. `Self` matches that name, so `NotFound` comes ahead of it.
 
 The template renders `<ng-container [nextPage]="nextPage" [pageOutlet]="activeTemplate()">` — only the matched template is instantiated.
 

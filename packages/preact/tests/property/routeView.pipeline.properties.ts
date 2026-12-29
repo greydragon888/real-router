@@ -10,7 +10,7 @@
  *   Invariants: source-order preservation, post-recursion flatness.
  * - `buildRenderList(elements, routeName, nodeName)` — walks the collected
  *   elements, recording fallback slots and processing matches. Invariants:
- *   determinism, first-match wins, first-Self wins, Self priority over
+ *   determinism, first-match wins, first-Self wins, one of Self and
  *   NotFound, activeMatchFound precludes fallback, NotFound only on
  *   UNKNOWN_ROUTE.
  * - `processMatch` / `appendFallback` (private; reached via `buildRenderList`)
@@ -18,7 +18,7 @@
  *
  * Closes §6 review items:
  * - Inv 7 (buildRenderList: determinism + first-match-wins)
- * - Inv 8 (appendFallback: Self-priority over NotFound)
+ * - Inv 8 (appendFallback: the order of Self and NotFound)
  *
  * Preact differs from React: no `keepAlive` / `<Activity>` integration and no
  * `hasBeenActivated: Set<string>` parameter on `buildRenderList`. Tests omit
@@ -295,10 +295,11 @@ describe("RouteView pipeline — Property Tests", () => {
   });
 
   // =============================================================================
-  // Invariant 6 (§6 Inv 8) — appendFallback: Self priority over NotFound
+  // Invariant 6 (§6 Inv 8) — appendFallback: NotFound on the 404, Self on any
+  // other node
   // =============================================================================
 
-  describe("Invariant 6: Self matches → NotFound never appended", () => {
+  describe("Invariant 6: of Self and NotFound one is appended, NotFound on the 404", () => {
     test.prop([arbSegmentName, fc.boolean()], { numRuns: NUM_RUNS.thorough })(
       "<Self>+<NotFound> with routeName === nodeName → only Self appears",
       (nodeName, includeExtraUnrelatedMatch) => {
@@ -324,10 +325,7 @@ describe("RouteView pipeline — Property Tests", () => {
     );
 
     test("explicit §6 Inv 8 lock — order [Self, NotFound], routeName === nodeName", () => {
-      // Direct quote of the review §6 Inv 8 example, locked verbatim. The
-      // order-sensitivity in `appendFallback` (line 121 checks selfFound first)
-      // is what makes Self win — a regression that flips the order would
-      // silently break UX at node-match points (rare, but high-impact).
+      // Direct quote of the review §6 Inv 8 example, locked verbatim.
       const elements: VNode[] = [makeSelf("S"), makeNotFound("NF")];
       const { rendered } = buildRenderList(elements, "node", "node");
 
@@ -335,10 +333,10 @@ describe("RouteView pipeline — Property Tests", () => {
       expect(rendered[0].key).toBe("__route-view-self__");
     });
 
-    test("strict collision — Self wins over NotFound when nodeName === UNKNOWN_ROUTE (#1439)", () => {
+    test("strict collision — NotFound wins over Self when nodeName === UNKNOWN_ROUTE", () => {
       // Genuine collision the weak routeName===nodeName cases above miss:
       // nodeName === UNKNOWN_ROUTE AND active route === UNKNOWN_ROUTE → BOTH Self
-      // and NotFound qualify; appendFallback checks Self first → Self wins.
+      // and NotFound qualify; appendFallback checks NotFound first.
       // Mirror of the Solid adapter's Invariant 12.
       const elements: VNode[] = [makeSelf("S"), makeNotFound("NF")];
       const { rendered } = buildRenderList(
@@ -348,12 +346,12 @@ describe("RouteView pipeline — Property Tests", () => {
       );
 
       expect(rendered).toHaveLength(1);
-      expect(rendered[0].key).toBe("__route-view-self__");
+      expect(rendered[0].key).toBe("__route-view-not-found__");
     });
 
     test("NotFound order is irrelevant: [NotFound, Self], routeName === nodeName → still Self wins", () => {
       // `recordFallback` records both slots before `appendFallback` runs;
-      // appendFallback then picks Self first regardless of source order.
+      // appendFallback then picks one regardless of source order.
       const elements: VNode[] = [makeNotFound("NF"), makeSelf("S")];
       const { rendered } = buildRenderList(elements, "node", "node");
 

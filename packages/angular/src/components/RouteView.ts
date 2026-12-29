@@ -114,7 +114,7 @@ export class RouteView {
   protected readonly nextPage = (): TemplateRef<unknown> | null =>
     this.templateFor(this.source().getSnapshot().route);
 
-  // Priority: Match → Self → NotFound. Each takes the first marker in
+  // Priority: Match → NotFound → Self. Each takes the first marker in
   // declaration order, as the other adapters do (#1439); `contentChildren`
   // resolves them in that order.
   private templateFor(route: State | undefined): TemplateRef<unknown> | null {
@@ -124,9 +124,19 @@ export class RouteView {
 
     const { name } = route;
 
-    // No segment is under the 404. A `[routeNode]` that follows the route is the
-    // 404's own name there, and `startsWithSegment` throws for it.
-    if (name !== UNKNOWN_ROUTE) {
+    // `notFounds()` and `selfs()` are signal queries, registered by a compiler
+    // transform: the jit test project leaves them empty, and
+    // `tests/aot/routeview-fallback.aot.test.ts` runs these two (#1512).
+    if (name === UNKNOWN_ROUTE) {
+      // No segment is under the 404. A `[routeNode]` that follows the route is
+      // the 404's own name there: `startsWithSegment` throws for it, and
+      // `routeSelf` could fire as well.
+      const first = this.notFounds().at(0);
+
+      if (first) {
+        return first.templateRef;
+      }
+    } else {
       for (const { match, fullSegmentName } of this.matchEntries()) {
         if (startsWithSegment(name, fullSegmentName)) {
           return match.templateRef;
@@ -134,19 +144,8 @@ export class RouteView {
       }
     }
 
-    // `selfs()` and `notFounds()` are signal queries, registered by a compiler
-    // transform: the jit test project leaves them empty, and
-    // `tests/aot/routeview-fallback.aot.test.ts` runs these two (#1512).
     if (name === this.nodeName()) {
       const first = this.selfs().at(0);
-
-      if (first) {
-        return first.templateRef;
-      }
-    }
-
-    if (name === UNKNOWN_ROUTE) {
-      const first = this.notFounds().at(0);
 
       if (first) {
         return first.templateRef;

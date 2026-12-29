@@ -47,7 +47,7 @@ Invariants verified by property-based tests in `tests/property/`.
 |---|-----------|-----------------|
 | 8 | **At-most-one rendered (mutual exclusion)** — `buildRenderList(markers, routeName, nodeName).length <= 1` | Documented "first-match-wins" + "Self ⊥ NotFound mutual exclusion" contract; renderList must NEVER contain more than one entry |
 | 8b | **Match suppresses Self/NotFound** when active route lives in the matched subtree | Even if Self and NotFound are also present, the activating Match alone wins |
-| 8c | **UNKNOWN_ROUTE + NotFound → exactly one rendered (the NotFound)** | When no Match activates and active route === UNKNOWN_ROUTE, NotFound fires (not Self), assuming parent nodeName !== UNKNOWN_ROUTE |
+| 8c | **UNKNOWN_ROUTE + NotFound → exactly one rendered (the NotFound)** | NotFound fires (not Self) under any `nodeName`: that of a view that follows the route is UNKNOWN_ROUTE on a 404, where Self qualifies too, and the index page would stand at an unknown URL |
 | 9 | **First-Match-wins among multiple Match markers** — two Match markers with the same segment → only the first contributes | Locked via identifiable `"FIRST"` / `"SECOND"` payloads. Protects against last-wins refactor (e.g. reduce-based loop) |
 | 10 | **First-Self-wins** — two Self markers in same RouteView → only the first contributes (`selfMarker ??= child`) | Later Self markers silently ignored; protects against last-wins switch |
 | 11 | **Empty markers → empty result** — `buildRenderList([], any, any) === []` | Defensive baseline; no phantom element spawned |

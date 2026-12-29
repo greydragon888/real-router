@@ -179,6 +179,16 @@ function appendFallback(
   nodeName: string,
   slots: FallbackSlots,
 ): void {
+  // The 404 is the node of a view whose `nodeName` follows the route, so <Self>
+  // could fire there as well.
+  if (routeName === UNKNOWN_ROUTE && slots.notFoundFound) {
+    rendered.push(
+      <Fragment key={NOT_FOUND_KEY}>{slots.notFoundChildren}</Fragment>,
+    );
+
+    return;
+  }
+
   if (slots.selfFound && routeName === nodeName) {
     rendered.push(
       renderSlotElement(
@@ -188,14 +198,6 @@ function appendFallback(
         "visible",
         slots.selfFallback,
       ),
-    );
-
-    return;
-  }
-
-  if (routeName === UNKNOWN_ROUTE && slots.notFoundChildren !== null) {
-    rendered.push(
-      <Fragment key={NOT_FOUND_KEY}>{slots.notFoundChildren}</Fragment>,
     );
   }
 }

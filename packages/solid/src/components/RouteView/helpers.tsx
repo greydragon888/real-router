@@ -184,10 +184,10 @@ function matchesCandidates(
 // dispose+recreate the previous `<Show>/<For>` + per-fire `renderMatch`
 // pipeline paid on every navigation.
 //
-// Precedence is unchanged (locked by `tests/property/routeView.properties.ts`,
-// 35+ PBT): Match first-matching-wins > Self first-wins (only when
-// `routeName === nodeName`) > NotFound first-wins (only when
-// `routeName === UNKNOWN_ROUTE`). Self/NotFound accumulate independently of
+// Precedence (`tests/property/routeView.properties.ts` holds it): Match
+// first-matching-wins > NotFound first-wins (only when
+// `routeName === UNKNOWN_ROUTE`) > Self first-wins (only when
+// `routeName === nodeName`). Self/NotFound accumulate independently of
 // Match, so their position relative to Match markers cannot change the
 // verdict — only the order of Match markers among themselves matters.
 export interface RouteViewWinner {
@@ -223,12 +223,14 @@ export function pickWinner(
     return { kind: "match", marker: matchWinner };
   }
 
-  if (selfMarker !== null && routeName === nodeName) {
-    return { kind: "self", marker: selfMarker };
-  }
-
+  // The 404 is the node of a view whose `nodeName` follows the route, so <Self>
+  // could fire there as well.
   if (routeName === UNKNOWN_ROUTE && notFoundMarker !== null) {
     return { kind: "notFound", marker: notFoundMarker };
+  }
+
+  if (selfMarker !== null && routeName === nodeName) {
+    return { kind: "self", marker: selfMarker };
   }
 
   return null;

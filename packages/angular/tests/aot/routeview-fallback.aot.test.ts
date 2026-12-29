@@ -11,7 +11,7 @@
 //
 // Case IDs (K0/S1/S2/M1-M4) map to the fixture matrix in RFC #1439 §5 and RFC
 // #1512 §4.4 (`.claude/rfc-1512-aot-unit-coverage-ru.md`).
-import { Component, type Type } from "@angular/core";
+import { Component, computed, type Type } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
@@ -21,6 +21,7 @@ import { RouteView } from "../../src/components/RouteView";
 import { RouteMatch } from "../../src/directives/RouteMatch";
 import { RouteNotFound } from "../../src/directives/RouteNotFound";
 import { RouteSelf } from "../../src/directives/RouteSelf";
+import { injectRoute } from "../../src/functions/injectRoute";
 import { provideRealRouter } from "../../src/providers";
 
 const routes = [
@@ -251,7 +252,7 @@ describe("RouteView fallback resolution (AOT)", () => {
     expect(view.activeTemplate()).toBe(view.matches().at(0)?.templateRef);
   });
 
-  it("M4-strict: Self beats NotFound when nodeName === UNKNOWN_ROUTE (mirror of solid Inv 12)", async () => {
+  it("M4-strict: NotFound beats Self when nodeName === UNKNOWN_ROUTE (mirror of solid Inv 12)", async () => {
     @Component({
       template: `
         <route-view [routeNode]="unknownRoute">
@@ -274,10 +275,68 @@ describe("RouteView fallback resolution (AOT)", () => {
     await fixture.whenStable();
 
     // Both guards are true (routeName === nodeName === UNKNOWN_ROUTE); the
-    // Self arm is consulted first and must win.
-    expect(fixture.nativeElement.querySelector(".self-hit")).not.toBeNull();
-    expect(fixture.nativeElement.querySelector(".nf-hit")).toBeNull();
-    expect(view.activeTemplate()).toBe(view.selfs().at(0)?.templateRef);
+    // NotFound arm is consulted first and must win.
+    expect(fixture.nativeElement.querySelector(".nf-hit")).not.toBeNull();
+    expect(fixture.nativeElement.querySelector(".self-hit")).toBeNull();
+    expect(view.activeTemplate()).toBe(view.notFounds().at(0)?.templateRef);
+  });
+
+  // The 404 is the node of such a view, so its routeSelf could fire there as well.
+  describe("in a view whose [routeNode] follows the route", () => {
+    abstract class Sections {
+      protected readonly section = computed(
+        () => this.route.routeState().route.name.split(".", 1)[0],
+      );
+
+      private readonly route = injectRoute();
+    }
+
+    @Component({
+      template: `
+        <route-view [routeNode]="section()">
+          <ng-template routeSelf>index</ng-template>
+          <ng-template routeMatch="profile">profile</ng-template>
+          <ng-template routeNotFound>404</ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteMatch, RouteSelf, RouteNotFound],
+    })
+    class WithNotFound extends Sections {}
+
+    @Component({
+      template: `
+        <route-view [routeNode]="section()">
+          <ng-template routeSelf>index</ng-template>
+          <ng-template routeMatch="profile">profile</ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteMatch, RouteSelf],
+    })
+    class SelfAlone extends Sections {}
+
+    it.each([
+      { has: "both markers", host: WithNotFound, shows: "404" },
+      { has: "routeSelf alone", host: SelfAlone, shows: "index" },
+    ])("shows '$shows' on a 404 with $has", async ({ host, shows }) => {
+      const { fixture } = mount(host);
+      const screen = () =>
+        (fixture.nativeElement as HTMLElement).textContent.trim();
+
+      await router.navigate("users");
+      await fixture.whenStable();
+
+      expect(screen()).toBe("index");
+
+      router.navigateToNotFound("/missing");
+      await fixture.whenStable();
+
+      expect(screen()).toBe(shows);
+
+      await router.navigate("users");
+      await fixture.whenStable();
+
+      expect(screen()).toBe("index");
+    });
   });
 
   it("routeSelf stays out for a route under its node that no marker covers", async () => {

@@ -4,9 +4,12 @@
 
   import type { Router } from "@real-router/core";
 
-  let { router }: { router: Router } = $props();
+  let {
+    router,
+    markers = ["notFound"],
+  }: { router: Router; markers?: string[] } = $props();
 </script>
 
 <TestRouterProvider {router}>
-  <RouteViewSection />
+  <RouteViewSection {markers} />
 </TestRouterProvider>

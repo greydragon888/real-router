@@ -375,6 +375,71 @@ describe("RouteView", () => {
       },
     );
 
+    // The 404 is the node of such a view, so its Self could fire there as well.
+    it.each([
+      {
+        has: "a Self and a NotFound",
+        markers: (
+          <>
+            <RouteView.Self>index</RouteView.Self>
+            <RouteView.NotFound>404</RouteView.NotFound>
+          </>
+        ),
+        shows: "404",
+      },
+      {
+        has: "a Self and an empty NotFound",
+        markers: (
+          <>
+            <RouteView.Self>index</RouteView.Self>
+            <RouteView.NotFound>{null}</RouteView.NotFound>
+          </>
+        ),
+        shows: "",
+      },
+      {
+        has: "a Self alone",
+        markers: <RouteView.Self>index</RouteView.Self>,
+        shows: "index",
+      },
+    ])(
+      "should render '$shows' on a 404 in a view whose nodeName follows the route and that has $has",
+      async ({ markers, shows }) => {
+        await notFoundRouter.start("/users");
+
+        const Section: FC = () => {
+          const { route } = useRoute();
+
+          return (
+            <RouteView nodeName={route.name.replace(/\..*/, "")}>
+              {markers}
+              <RouteView.Match segment="list">list</RouteView.Match>
+            </RouteView>
+          );
+        };
+
+        const { container } = render(
+          <RouterProvider router={notFoundRouter}>
+            <Section />
+          </RouterProvider>,
+        );
+
+        expect(container.textContent).toBe("index");
+
+        act(() => {
+          notFoundRouter.navigateToNotFound("/nowhere");
+        });
+
+        expect(container.textContent).toBe(shows);
+
+        await act(async () => {
+          await notFoundRouter.navigate("users");
+        });
+
+        expect(container.textContent).toBe("index");
+      },
+    );
+
     it("should not render NotFound for regular routes without match", async () => {
       await router.start("/about");
 
@@ -553,7 +618,7 @@ describe("RouteView", () => {
       expect(screen.queryByTestId("users-self-second")).not.toBeInTheDocument();
     });
 
-    it("Self has priority over NotFound when active === nodeName", async () => {
+    it("should render Self, not NotFound, when active === nodeName", async () => {
       await router.start("/users");
 
       render(

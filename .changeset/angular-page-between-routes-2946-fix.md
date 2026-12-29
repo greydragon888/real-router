@@ -11,7 +11,7 @@ The router went to the not-found page at the same URL, and the screen kept the p
 - **On a server** a page that asks for the 404 is answered with the not-found page and the status of its `<http-status-code>`. The answer was 200 with the page itself, or with an empty layout where the page was in a nested `<route-view>`.
 - A page that redirects from its constructor at the URL the application opens at no longer stays beside the next one, and a page whose `ngOnDestroy` throws no longer keeps the next one from opening.
 - `injectRouteEnter()` no longer depends on what else reads the route. It runs for the navigation that opened the page, and in a component created on the page later, such as a dialog, as that one is created.
-- A `<route-view>` whose `[routeNode]` follows the route shows `routeNotFound` on a 404, or `routeSelf` if it has one. The page of the section stayed there under `Segment contains invalid characters`.
+- A `<route-view>` whose `[routeNode]` follows the route shows `routeNotFound` on a 404. The page of the section stayed there under `Segment contains invalid characters`.
 - Two pages that send the visitor to each other as they open stop after thirty redirects in a row: the view is empty until the next navigation, and an error names the route. At the URL the application opens at, Angular itself ends them, with `NG0103`. When one of the two waits first, for an `await` or an async guard, nothing stops them.
 
 What an application or its tests may have to change:

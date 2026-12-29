@@ -41,11 +41,13 @@
       return segmentSnippets[segment] as Snippet;
     }
 
-    if (self && route.name === nodeName) {
-      return self;
+    // The 404 is the node of a view whose `nodeName` follows the route, so
+    // `self` could fire there as well.
+    if (route.name === UNKNOWN_ROUTE && notFound) {
+      return notFound;
     }
 
-    return route.name === UNKNOWN_ROUTE ? notFound : undefined;
+    return route.name === nodeName ? self : undefined;
   };
 
   // Svelte does not run a block again for a change made during its first run,

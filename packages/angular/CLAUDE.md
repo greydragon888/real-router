@@ -54,7 +54,7 @@ src/                            # Main entry — client API
 │   ├── RealLink.ts             # <a realLink> navigation directive
 │   └── RealLinkActive.ts       # [realLinkActive] active class directive
 ├── components/                 # Components
-│   ├── RouteView.ts            # Declarative route matching (Match → Self → NotFound priority)
+│   ├── RouteView.ts            # Declarative route matching (Match → NotFound → Self priority)
 │   ├── RouterErrorBoundary.ts  # Error handling component
 │   └── NavigationAnnouncer.ts  # Accessibility announcer
 ├── dom-utils/                  # Symlink → shared/dom-utils/, as in the other adapters (#2552)

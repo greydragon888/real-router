@@ -10,8 +10,8 @@
  *   Invariants: source-order preservation, post-recursion flatness.
  * - `buildRenderList(elements, routeName, nodeName, hasBeenActivated)` —
  *   walks the collected elements, recording fallback slots and processing
- *   matches. Invariants: first-match wins, first-Self wins, Self priority
- *   over NotFound, activeMatchFound precludes fallback.
+ *   matches. Invariants: first-match wins, first-Self wins, one of Self and
+ *   NotFound, activeMatchFound precludes fallback.
  * - `processMatch` (private; reached via `buildRenderList`) — handles the
  *   keepAlive sticky-activation and `alreadyActive` short-circuit. Since #1251
  *   the walk is pure: it READS `hasBeenActivated` (a `ReadonlySet`) for the
@@ -245,10 +245,10 @@ describe("RouteView pipeline — Property Tests", () => {
   });
 
   // =============================================================================
-  // Invariant 5 — buildRenderList: Self priority over NotFound
+  // Invariant 5 — buildRenderList: NotFound on the 404, Self on any other node
   // =============================================================================
 
-  describe("Invariant 5: Self matches → NotFound never appended", () => {
+  describe("Invariant 5: of Self and NotFound one is appended, NotFound on the 404", () => {
     test.prop([arbSegmentName, fc.boolean()], { numRuns: NUM_RUNS.thorough })(
       "<Self>+<NotFound> with routeName === nodeName → only Self appears",
       (nodeName, includeExtraUnrelatedMatch) => {
@@ -278,11 +278,11 @@ describe("RouteView pipeline — Property Tests", () => {
       },
     );
 
-    test("strict collision — Self wins over NotFound when nodeName === UNKNOWN_ROUTE (#1439)", () => {
+    test("strict collision — NotFound wins over Self when nodeName === UNKNOWN_ROUTE", () => {
       // The genuine collision the weak `routeName === nodeName` cases miss: when
       // nodeName is itself UNKNOWN_ROUTE and the active route is UNKNOWN_ROUTE,
       // BOTH Self (routeName === nodeName) and NotFound (routeName ===
-      // UNKNOWN_ROUTE) qualify. `appendFallback` checks Self first → Self wins.
+      // UNKNOWN_ROUTE) qualify. `appendFallback` checks NotFound first.
       // Mirror of the Solid adapter's Invariant 12.
       const { rendered } = buildRenderList(
         [makeSelf("S"), makeNotFound("NF")],
@@ -292,7 +292,7 @@ describe("RouteView pipeline — Property Tests", () => {
       );
 
       expect(rendered).toHaveLength(1);
-      expect(rendered[0].key).toBe("__route-view-self__");
+      expect(rendered[0].key).toBe("__route-view-not-found__");
     });
   });
 

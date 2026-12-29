@@ -615,7 +615,7 @@ An anchor's `target` names the browsing context the URL should load into. Three 
 
 `self` renders when the active route name equals `nodeName`, and `notFound` is the fallback for `UNKNOWN_ROUTE`. Both are named props of `RouteView`, so the rest of its props — the segment snippets the walk reads — never holds them: even with a literal route named `self` or `notFound` (or `notFound.detail`), the snippet is **never** picked as a regular segment match. Use a different snippet name if you need to render a route literally called `self` or `notFound`.
 
-On a 404 no segment snippet matches, whatever the `nodeName`: a view in `{#key section}` with `nodeName={section}` gets the 404's own name there and shows its `self`, or its `notFound` when it has none.
+On a 404 no segment snippet matches, whatever the `nodeName`: a view in `{#key section}` with `nodeName={section}` gets the 404's own name there and shows its `notFound`, or its `self` when it has none.
 
 ### `RouterErrorBoundary.onError` Throws Are Swallowed
 
