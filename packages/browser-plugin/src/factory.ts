@@ -181,8 +181,7 @@ function createBrowserPlugin(
 
   const removeExtensions = api.extendRouter({
     buildUrl: pluginBuildUrl,
-    matchUrl: (url: string) =>
-      api.matchPath(urlToPath(url, options.base)) ?? undefined,
+    matchUrl: (url: string) => api.matchPath(urlToPath(url, options.base)),
     urlToPath: (url: string) => ownUrlToPath(url, options.base),
     getLocation: () => browser.getLocation(),
     holdAddress: addressHold.holdAddress,

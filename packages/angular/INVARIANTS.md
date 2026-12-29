@@ -32,7 +32,7 @@ are the same code.
 | 4 | **No leading/trailing spaces** — `result === result.trim()` | DOM class attributes must be clean |
 | 5 | **Token deduplication** — with single-token active and base classes, every token appears exactly once in the merged result (a base's own duplicates are kept, §5.4) | Set-based dedup must not regress to naïve concat (would inflate class strings and break cascade order) |
 | 6 | **Multi-token order preserved** — multi-token `activeClassName` keeps declaration order in the output | Cascade order matters: `.btn.active { … }` rules rely on consistent token ordering |
-| 7 | **Whitespace-only active falls back to base** — whitespace-only `activeClassName` returns `baseClassName ?? undefined` | The function uses `??` (not `?:`), so empty-string base is preserved verbatim |
+| 7 | **Whitespace-only active falls back to base** — whitespace-only `activeClassName` returns `baseClassName` | The function returns the base as it is, so empty-string base is preserved verbatim |
 | 8 | **Strict idempotency** — `buildActiveClassName(true, a, buildActiveClassName(true, a, base)) === buildActiveClassName(true, a, base)` | First call normalizes whitespace; second call must be a no-op |
 
 ## parseTokens (private helper, exercised via buildActiveClassName)

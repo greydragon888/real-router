@@ -60,6 +60,7 @@ export function createActiveRouteSource(
   if (typeof routeName !== "string") {
     return buildActiveRouteSource(
       router,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-never -- `never` by the declared type alone: a caller outside it hands any value (#1881)
       routeName,
       params,
       search,

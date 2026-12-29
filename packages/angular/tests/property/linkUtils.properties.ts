@@ -19,7 +19,7 @@
  * 7. All four modifiers held simultaneously → false (pin test)
  *
  * buildActiveClassName invariants:
- * 1. isActive=false returns only baseClassName ?? undefined
+ * 1. isActive=false returns only baseClassName
  * 2. isActive=true with activeClassName includes activeClassName
  * 3. Result never contains the literal string "undefined"
  * 4. No leading/trailing spaces when one input is undefined
@@ -281,7 +281,7 @@ describe("buildActiveClassName — Property Tests (Angular RealLink/RealLinkActi
           baseClassName,
         );
 
-        expect(result).toBe(baseClassName ?? undefined);
+        expect(result).toBe(baseClassName);
       },
     );
   });
@@ -466,11 +466,11 @@ describe("buildActiveClassName — Property Tests (Angular RealLink/RealLinkActi
       ],
       { numRuns: NUM_RUNS.standard },
     )(
-      "whitespace-only active returns baseClassName ?? undefined",
+      "whitespace-only active returns baseClassName",
       (wsActive, baseClassName) => {
         const result = buildActiveClassName(true, wsActive, baseClassName);
 
-        expect(result).toBe(baseClassName ?? undefined);
+        expect(result).toBe(baseClassName);
       },
     );
   });
@@ -490,7 +490,7 @@ describe("buildActiveClassName — Property Tests (Angular RealLink/RealLinkActi
       (active) => {
         const result = buildActiveClassName(false, active, "");
 
-        // `baseClassName ?? undefined` only short-circuits on null/undefined.
+        // `baseClassName` is returned as it is.
         // `""` is preserved verbatim — empty class attribute lands on the DOM.
         expect(result).toBe("");
       },

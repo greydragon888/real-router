@@ -869,6 +869,7 @@ describe("Persistent params plugin", () => {
         const meta = { prototype: { polluted: true } };
         const state = await router.navigate("route1", {
           id: "1",
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- the rule reads the key's type off `Object.prototype`
           constructor: meta,
         });
 

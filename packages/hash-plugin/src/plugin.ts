@@ -149,8 +149,7 @@ export class HashPlugin {
 
     this.#removeExtensions = api.extendRouter({
       buildUrl: pluginBuildUrl,
-      matchUrl: (url: string) =>
-        api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+      matchUrl: (url: string) => api.matchPath(hashUrlToPath(url, prefixRegex)),
       urlToPath: (url: string) => ownHashUrlToPath(url, prefixRegex),
       getLocation: () => browser.getLocation(),
       holdAddress: this.#addressHold.holdAddress,

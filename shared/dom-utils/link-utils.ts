@@ -734,7 +734,7 @@ export function buildActiveClassName(
     const activeTokens = parseTokens(activeClassName);
 
     if (activeTokens.length === 0) {
-      return baseClassName ?? undefined;
+      return baseClassName;
     }
     if (!baseClassName) {
       return activeTokens.join(" ");
@@ -755,7 +755,7 @@ export function buildActiveClassName(
     return baseTokens.join(" ");
   }
 
-  return baseClassName ?? undefined;
+  return baseClassName;
 }
 
 /**

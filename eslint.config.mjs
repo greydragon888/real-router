@@ -308,6 +308,11 @@ const blocks = tsEslint.config(
       // v8.58.0: Flag unnecessary explicit type arguments that match defaults
       "@typescript-eslint/no-unnecessary-type-arguments": "error",
 
+      // v8.78.0 (strict): an annotation equal to the inferred type still pins
+      // it. In some tests it is the only check that a hook or `matchPath<P>`
+      // carries its type parameter, and the rule's fix deletes it.
+      "@typescript-eslint/no-unnecessary-type-annotations": "off",
+
       // v8.53.0: Strict void return type checking
       // Disabled: 746 existing violations need gradual fixes
       "@typescript-eslint/strict-void-return": "off",
@@ -1277,6 +1282,9 @@ const blocks = tsEslint.config(
       // stands for, and Angular's `EnvironmentInjector` implements `Injector`
       // without extending it.
       "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+      // v8.78.0 (strict): a test hands a typed parameter a hostile value as
+      // `never`, and a `let` that a callback assigns narrows to `never`.
+      "@typescript-eslint/no-unsafe-never": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
       "@typescript-eslint/no-redundant-type-constituents": "off",

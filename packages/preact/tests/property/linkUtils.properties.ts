@@ -156,8 +156,8 @@ describe("buildActiveClassName — Property Tests", () => {
   describe("Invariant 5: whitespace-only active token → base preserved", () => {
     // parseTokens splits on `\S+`; whitespace-only and empty strings yield
     // zero tokens. In that branch buildActiveClassName must return
-    // `baseClassName ?? undefined` — note `??`, not `?:`, so empty string
-    // base is preserved verbatim and not coerced to undefined.
+    // `baseClassName` as it is, so an empty string base is preserved verbatim
+    // and not coerced to undefined.
     test.prop(
       [
         fc.oneof(fc.constant(""), fc.constant(" "), fc.constant("  ")),
@@ -276,9 +276,8 @@ describe("parseTokens — contract locks (via buildActiveClassName)", () => {
   });
 
   describe("Edge cases (review §5.1): inactive-empty-base verbatim, Unicode tokens", () => {
-    // `buildActiveClassName(false, *, *)` returns `baseClassName ?? undefined`
-    // verbatim — `??`, not `?:`. Empty string is preserved as-is and NOT
-    // coerced to `undefined`. Locks the documented edge that consumers
+    // `buildActiveClassName(false, *, *)` returns `baseClassName` verbatim.
+    // Empty string is preserved as-is and NOT coerced to `undefined`. Locks the documented edge that consumers
     // relying on `undefined` for class-removal must explicitly opt into
     // (e.g. `base || undefined`).
     test("buildActiveClassName(false, 'a', '') returns '' verbatim (not undefined)", () => {

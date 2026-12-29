@@ -303,8 +303,7 @@ this.#claim = api.claimContextNamespace("navigation");
 
 this.#removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
-  matchUrl: (url: string) =>
-    api.matchPath(urlToPath(url, options.base)) ?? undefined,
+  matchUrl: (url: string) => api.matchPath(urlToPath(url, options.base)),
   urlToPath: (url: string) => ownUrlToPath(url, options.base),
   getLocation: () => browser.getLocation(),
   holdAddress: this.#addressHold.holdAddress,

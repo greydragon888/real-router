@@ -154,8 +154,8 @@ describe("buildActiveClassName — Property Tests (Solid)", () => {
   describe("Invariant 5: whitespace-only active token → base preserved", () => {
     // parseTokens splits on `\S+`; whitespace-only and empty strings yield
     // zero tokens. In that branch buildActiveClassName must return
-    // `baseClassName ?? undefined` — note `??`, not `?:`, so empty string
-    // base is preserved verbatim and not coerced to undefined.
+    // `baseClassName` as it is, so an empty string base is preserved verbatim
+    // and not coerced to undefined.
     test.prop(
       [
         fc.oneof(fc.constant(""), fc.constant(" "), fc.constant("  ")),
@@ -369,7 +369,7 @@ describe("buildActiveClassName — Property Tests (Solid)", () => {
 
     test("base=undefined + isActive=true + active='' (empty) → undefined", () => {
       // parseTokens on "" yields zero tokens → active-concat branch is
-      // skipped → fall through to `baseClassName ?? undefined`.
+      // skipped → fall through to `baseClassName`.
       const result = buildActiveClassName(true, "", undefined);
 
       expect(result).toBeUndefined();

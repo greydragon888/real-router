@@ -8,7 +8,7 @@
     "@eslint-react/eslint-plugin": "5.30.9",
     "@eslint/js": "10.0.1",
     "@stylistic/eslint-plugin": "6.1.1",
-    "@typescript-eslint/parser": "8.77.0",
+    "@typescript-eslint/parser": "8.79.0",
     "@vitest/eslint-plugin": "1.6.28",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
@@ -25,6 +25,6 @@
     "eslint-plugin-unicorn": "81.0.2",
     "prettier": "3.10.3",
     "svelte-eslint-parser": "1.13.0",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.79.0"
   }
 }
