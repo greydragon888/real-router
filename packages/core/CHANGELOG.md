@@ -1,5 +1,13 @@
 # @real-router/core
 
+## 0.193.1
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - A page that stays through `replace()` of the route table keeps its `transition` object ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  `getRoutesApi(router).replace()` commits a new state for the page that stays. Its `transition` was an equal copy and is now the same object, so code that runs once per navigation can tell by `route.transition` that nobody entered the page again.
+
 ## 0.193.0
 
 ### Minor Changes

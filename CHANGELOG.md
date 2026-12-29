@@ -5,6 +5,257 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-29]
+
+### @real-router/angular@0.29.0
+
+### Minor Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - The adapter needs Angular 22.1.3 or later ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  **Breaking Change:** the peer dependencies are `@angular/core` and `@angular/common` `>=22.1.3`, where they were `>=22.0.0`. `<route-view>` now removes a page as the router leaves it. Before 22.1.3 an effect that removes its own page fails inside Angular (`view[EFFECTS] is not iterable`), and a page that navigates from an effect does just that.
+
+  **Migration:** `ng update @angular/cli@^22 @angular/core@^22`. An application that stays on an earlier release keeps `@real-router/angular` 0.28.
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<route-view>` shows `routeNotFound` ahead of `routeSelf` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `[routeNode]` follows the route. `routeSelf` came first, so such a view showed the index page of a section at an unknown URL when it had no `routeMatch`.
+
+  - To show that page at an unknown URL, put it in `routeNotFound`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - An effect that has navigated no longer runs again because a link on the screen changed its state ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  `realLink` and `realLinkActive` read their signals inside the effect that made the navigation, so the effect came to depend on the links of the page. "Not signed in, go to login" then ran again as the visitor opened another page, and sent them back.
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - A page that the router has left runs for no other route, and `navigateToNotFound()` from a page shows `routeNotFound` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<route-view>` went, and left its layout empty. And when the visitor left a page, Angular ran its effects once more for the route of the next one: a page that looks its record up by `id` looked up the `id` of the next page, and sent the router to the not-found page if there was none. Now `<route-view>` stops a page as soon as the router leaves it, and opens the next one in a microtask behind the announcement of the navigation.
+
+  - **A page keeps the route it was shown for** until it is gone: `injectRoute()` and `injectRouteNode()` answer with it in `ngOnDestroy`, and with the page's own route in its constructor.
+  - **A page may send the visitor on as it opens**, from its constructor, `ngOnInit`, an effect or an `injectRouteEnter` handler. On a page that a link had opened, core refused that with `REENTRANT_NAVIGATION`. A component that stays on the screen, such as a layout or a page whose `id` has changed, still defers the call: `queueMicrotask(() => router.navigate("login"))`.
+  - **On a server** a page that asks for the 404 is answered with the not-found page and the status of its `<http-status-code>`. The answer was 200 with the page itself, or with an empty layout where the page was in a nested `<route-view>`.
+  - A page that redirects from its constructor at the URL the application opens at no longer stays beside the next one, and a page whose `ngOnDestroy` throws no longer keeps the next one from opening.
+  - `injectRouteEnter()` no longer depends on what else reads the route. It runs for the navigation that opened the page, and in a component created on the page later, such as a dialog, as that one is created.
+  - A `<route-view>` whose `[routeNode]` follows the route shows `routeNotFound` on a 404. The page of the section stayed there under `Segment contains invalid characters`.
+  - Two pages that send the visitor to each other as they open stop after thirty redirects in a row: the view is empty until the next navigation, and an error names the route. At the URL the application opens at, Angular itself ends them, with `NG0103`. When one of the two waits first, for an `await` or an async guard, nothing stops them.
+
+  What an application or its tests may have to change:
+
+  - Straight after `router.navigate()` returns, a view that changes its page is empty. Read the DOM after `await router.navigate(…)`, and what a page starts as it opens, such as the answer of a mocked request, after `await fixture.whenStable()`.
+  - A `router.subscribe()` listener that reads the DOM finds the page before or an empty view, and `document.title` is still that of the page before. Let it wait for a microtask, and one added ahead of `provideRealRouter` for a task.
+  - An effect of a page that has not run yet when the visitor leaves does not run. Save a draft in the handler, not in the effect.
+  - A `<route-view>` without `routeNotFound` is empty when its page asks for the 404, as at any URL the router does not know.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `injectRoute()` updates, as after any other navigation, and `injectRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect that reads the route and itself makes such a call no longer stops: let it read the path through a `computed`.
+  - A `replace()` of the route table that drops the route of the page shown puts `routeNotFound` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `routeState().route.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+  - A page shown by an `@if` or `@switch` of your own can run once more for the route of the next page, when it reads the route from another source than the condition does. The 404 it asks for then covers the next page, where it went unseen before. Read both from one source, or show the page with `<route-view>`.
+  - A handler that runs in the injection context of its own component, `runInInjectionContext(this.injector, …)`, and both navigates and aborts a request there, navigates outside of it.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/sources@0.21.0
+
+### Minor Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `createRouteSource` and `createRouteNodeSource` show a navigation to the URL already shown ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  **Breaking Change:** a connected source no longer compares the `path` and the hash of two states. When a navigation that was no `reload` kept both, the source kept the old `route` object, so a page that found no record and called `navigateToNotFound()` stayed on the screen while the router was at the 404. Now `createRouteSource` takes every state that the router announces, and `createRouteNodeSource` every one that touches its node. Each brings a new snapshot and tells the listeners: after `navigateToNotFound()`, after `force: true` onto the page shown, and after `replace()` of the route table.
+
+  - One exception: the not-found page committed again at the URL it is shown at, by another `navigateToNotFound()` or by a `replace()`. The snapshot stays, no listener is told, and `previousRoute` is still the page the visitor left.
+  - A `replace()` that drops the route of the page shown puts the not-found page on the screen until the next navigation lands, and an async guard or a leave animation can hold that one. The router already committed the not-found page there. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, `route.context` is that of the new navigation. What a loader published there is gone until the loader runs again, as after a `reload`: call `invalidate(router, "data")` ahead of the navigation.
+  - `createRouteEnterGate` answers once per `route.transition`, where it answered once per `route` object. A page that stays through `replace()` is a new state with the same `transition`, and its enter handler does not run for it.
+
+  **Migration:** what depends on `route` runs for each of these navigations. An effect that itself navigates to the page shown with `force`, or calls `replace()`, no longer stops, as one with `reload` never did. Let it depend on `route.path`.
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `createLiveRouteNodeSource()` and `createLiveRouteSource()`, for an adapter that creates components while the router announces a navigation ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Router listeners run in the order they subscribed, so a component that an earlier listener creates reads its route before the source has heard of the navigation. `getSnapshot()` of a live source gives such a read the snapshot that the source is about to tell, and its listeners are told in their turn. `createRouteNodeSource()` and `createRouteSource()` answer with what they told last, as before.
+
+  `createLiveRouteNodeSource(router, nodeName)` is cached per router and node, and `createLiveRouteSource(router)` makes a source per call, as their counterparts do.
+
+### Patch Changes
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+
+### @real-router/svelte@0.29.0
+
+### Minor Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - The adapter needs Svelte 5.63.0 or later ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  **Breaking Change:** the peer dependency is `svelte` `>=5.63.0`, where it was `>=5.29.0`. `<RouteView>` relies on when Svelte runs a block again, which has changed within Svelte 5, and it is written and tested for 5.63.0 and later.
+
+  **Migration:** update `svelte` to 5.63.0 or later. An application that stays on an earlier one keeps `@real-router/svelte` 0.28.
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `notFound` ahead of `self` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `nodeName` follows the route, `route.current.name.split(".")[0]` under a `{#key}`. `self` came first, so such a view showed the index page of a section at an unknown URL when it had no snippet for a segment.
+
+  - To show that page at an unknown URL, pass it as `notFound`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` no longer shows two pages at once after hydration ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  A page that the server had rendered could leave the one after it on the screen: from `/users/list` of the server to `/users/1`, then to `/users`, and the page of user 1 stood beside the list. The cause is a defect of Svelte, in an `{#if}` that begins with a `{@render}`, and the view now goes round it.
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` gives way when its page calls `router.navigateToNotFound()`, or sends the visitor on while it renders ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty. At the URL the application opens at, and in a section that a link has just opened, a page also stayed after a `navigate()` or a `navigateToNotFound()` from its `<script>` or `$effect.pre`: Svelte does not run a block again for a change made during the block's first run. Now the next page, or `notFound`, opens a few microtasks after the page has mounted.
+
+  - Such a page is mounted first, on every visit: its `onMount` and its effects run, and their clean-up after them. In a nested `<RouteView>` it went before it had mounted when the visitor came back to the section, and no `onDestroy` of it ran.
+  - A page that does so from an `$effect.pre` which reads the route is the exception. After a link it goes before it has mounted, as it would under an `{#if}` of your own, and neither its `onMount` nor its `onDestroy` runs. Return the clean-up of what its `<script>` sets up from an `$effect.pre`: Svelte always runs that one.
+  - A test waits for the next page, with `findBy…` or `await userEvent.click(…)`. After `flushSync()` or one `await tick()` the page that sends the visitor on may still be there.
+  - Two pages that send the visitor to each other from their `<script>` come to rest: the view is empty until the next navigation, and an error names the route. At the URL the application opens at, that is after a hundred pages in a row. After a link Svelte ends a loop of its own first, with `effect_update_depth_exceeded`. When one of the two waits first, for an `await` or an async guard, nothing stops them.
+  - An `{#if}` or a `{#key}` of your own around `<RouteView>` does not run again either, so at the URL the application opens at, the next page opens in the layout of the first one. Call the router from `$effect`, `onMount` or a guard there.
+  - A `<RouteView>` without `notFound` is empty when its page asks for the 404, as at any URL the router does not know.
+  - A `<RouteView>` whose `nodeName` follows the route, `route.current.name.split(".")[0]` under a `{#key}`, shows `notFound` on a 404. It threw `Segment contains invalid characters`, and at an unknown URL the application did not mount.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` updates, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect that reads `route.current` and itself makes such a call no longer stops: let it read `route.current.path` through a `$derived`.
+  - A `replace()` of the route table that drops the route of the page shown puts `notFound` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route.current.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+  - An `$effect` that reads `useRouteNode()` runs once as its page opens. It could run twice for the same route, and load the data twice.
+  - A page on its way out no longer plays its local `in:` again as the next page opens.
+  - One snippet passed for `self` and for a segment, or for a segment and `notFound`, keeps its page from one to the other, as one passed for two segments does. It was opened anew.
+  - A `<RouteView>` with no page for the route has one comment node more, and in the HTML of the server the nodes around a page are other ones. Stored snapshots need an update.
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `useRouteEnter()` runs for the navigation that opened the page when nothing else in the application reads the route ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  `RouterProvider` now listens to the router for as long as it is mounted. The listener used to come with the first component that read the route, after the navigation that opened its page, so `useRouteEnter()` never ran there, and `useRoute().previousRoute` was `undefined`.
+
+  A listener that a component adds with `router.subscribe()` in its `<script>` finds the new route in `useRoute()`, as one added in `onMount` did. It found the route before when that component was the first to read the route. Code that relied on it, `if (next.name !== route.current.name) close()`, compares `next` with the `previousRoute` that the listener is given.
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - The handler of `useRouteExit()` goes with its page when an effect of that page sends the visitor on ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Svelte calls no `onDestroy` of a page that goes in the middle of its own `$effect` or `onMount`, when the `onDestroy` stands below that effect. The handler was taken off there, so it stayed with the router and ran for every later navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/preact@0.27.0
+
+### Minor Changes
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` ahead of `<RouteView.Self>` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`. `<RouteView.Self>` came first, so such a view showed the index page of a section at an unknown URL when it had no `<RouteView.Match>`, or only `exact` ones.
+
+  - To show that page at an unknown URL, put it in `<RouteView.NotFound>`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` when its page calls `router.navigateToNotFound()` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty.
+
+  - A `<RouteView>` without a `<RouteView.NotFound>` is empty there, as at any URL the router does not know. Give it one.
+  - A `<RouteView>` whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`, shows its `<RouteView.NotFound>` on a 404. At an unknown URL it threw `Segment contains invalid characters`, and the application was gone from the page.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` renders again, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect that depends on `route` and itself makes such a call no longer stops: let it depend on `route.path`.
+  - A `replace()` of the route table that drops the route of the page shown puts `<RouteView.NotFound>` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/react@0.42.0
+
+### Minor Changes
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` ahead of `<RouteView.Self>` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`. `<RouteView.Self>` came first, so such a view showed the index page of a section at an unknown URL when it had no `<RouteView.Match>`, or only `exact` ones.
+
+  - To show that page at an unknown URL, put it in `<RouteView.NotFound>`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` when its page calls `router.navigateToNotFound()` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty.
+
+  - A `<RouteView>` without a `<RouteView.NotFound>` is empty there, as at any URL the router does not know. Give it one.
+  - A `<RouteView>` whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`, shows its `<RouteView.NotFound>` on a 404. At an unknown URL it threw `Segment contains invalid characters`, and the application was gone from the page.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` renders again, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect that depends on `route` and itself makes such a call no longer stops: let it depend on `route.path`.
+  - A `replace()` of the route table that drops the route of the page shown puts `<RouteView.NotFound>` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/solid@0.31.0
+
+### Minor Changes
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` ahead of `<RouteView.Self>` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `nodeName` follows the route, as inside a `<Show keyed when={route().route.name.split(".")[0]}>`. `<RouteView.Self>` came first, so such a view showed the index page of a section at an unknown URL.
+
+  - To show that page at an unknown URL, put it in `<RouteView.NotFound>`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` when its page calls `router.navigateToNotFound()` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty.
+
+  - A `<RouteView>` without a `<RouteView.NotFound>` is empty there, as at any URL the router does not know. Give it one.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` updates, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect on `route().route` that itself makes such a call no longer stops: give it a `createMemo` of `route().route.path`.
+  - A `replace()` of the route table that drops the route of the page shown puts `<RouteView.NotFound>` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route().route.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/vue@0.30.0
+
+### Minor Changes
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` ahead of `<RouteView.Self>` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `node-name` follows the route, `route.name.split(".")[0]` with a `:key` of the same value. `<RouteView.Self>` came first, so such a view showed the index page of a section at an unknown URL when it had no `<RouteView.Match>`, or only `exact` ones.
+
+  - To show that page at an unknown URL, put it in `<RouteView.NotFound>`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` when its page calls `router.navigateToNotFound()` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty.
+
+  - A `<RouteView>` without a `<RouteView.NotFound>` is empty there, as at any URL the router does not know. Give it one.
+  - A `<RouteView>` whose `node-name` follows the route, `route.name.split(".")[0]`, shows its `<RouteView.NotFound>` on a 404. It threw `Segment contains invalid characters`, and at an unknown URL the application did not mount. The view reads `node-name` once, so give it a `:key` with the same value.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - The watchers of a page that `keepAlive` holds go on running while another page is shown, so one of `route.value.params.id` that calls `navigateToNotFound()` for an unknown `id` looks up the `id` of the other page. Read the route by the node of the page there: `useRouteNode("item").route.value?.params.id`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` updates, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. A watcher of `route` that itself makes such a call no longer stops: let it watch `() => route.value.path`.
+  - A `replace()` of the route table that drops the route of the page shown puts `<RouteView.NotFound>` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route.value.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
+### @real-router/core@0.193.1
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - A page that stays through `replace()` of the route table keeps its `transition` object ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  `getRoutesApi(router).replace()` commits a new state for the page that stays. Its `transition` was an equal copy and is now the same object, so code that runs once per navigation can tell by `route.transition` that nobody entered the page again.
+
 ## [2026-12-28]
 
 ### @real-router/angular@0.28.3
