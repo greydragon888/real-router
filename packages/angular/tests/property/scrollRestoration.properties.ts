@@ -53,7 +53,7 @@ function makeMockRouter(initialState: State): {
   return {
     router,
     emit: (route, previousRoute) => {
-      listener?.({ route, previousRoute: previousRoute ?? undefined });
+      listener?.({ route, previousRoute });
     },
     destroy: () => {
       listener = undefined;

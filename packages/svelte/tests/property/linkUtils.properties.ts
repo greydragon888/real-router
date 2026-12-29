@@ -236,7 +236,7 @@ describe("buildActiveClassName — Property Tests (Svelte Link)", () => {
           baseClassName,
         );
 
-        expect(result).toBe(baseClassName ?? undefined);
+        expect(result).toBe(baseClassName);
       },
     );
   });
@@ -381,11 +381,11 @@ describe("buildActiveClassName — Property Tests (Svelte Link)", () => {
       ],
       { numRuns: NUM_RUNS.standard },
     )(
-      "whitespace-only active returns baseClassName ?? undefined",
+      "whitespace-only active returns baseClassName",
       (wsActive, baseClassName) => {
         const result = buildActiveClassName(true, wsActive, baseClassName);
 
-        expect(result).toBe(baseClassName ?? undefined);
+        expect(result).toBe(baseClassName);
       },
     );
   });
@@ -410,7 +410,7 @@ describe("buildActiveClassName — Property Tests (Svelte Link)", () => {
       (active) => {
         const result = buildActiveClassName(false, active, "");
 
-        // `baseClassName ?? undefined` only short-circuits on null/undefined.
+        // `baseClassName` is returned as it is.
         // `""` is preserved verbatim — empty class attribute lands on the DOM
         // element. Locks this behaviour so a future "improvement" can't
         // silently coerce empty strings to undefined.
@@ -559,7 +559,7 @@ describe("parseTokens — contract locks (via buildActiveClassName)", () => {
       const nbspOnly = `${NBSP}${NBSP}`;
       const result = buildActiveClassName(true, nbspOnly, "base");
 
-      // NBSP-only active → activeTokens.length === 0 → baseClassName ?? undefined
+      // NBSP-only active → activeTokens.length === 0 → baseClassName
       expect(result).toBe("base");
     });
 
@@ -575,8 +575,7 @@ describe("parseTokens — contract locks (via buildActiveClassName)", () => {
   // Closes review §5.4 row 7: explicit pin-test for the corner case
   // `(true, "", "")`. The function returns `""` (not `undefined`) because:
   //   1. `isActive && activeClassName` is `true && ""` → falsy → skip active branch
-  //   2. `return baseClassName ?? undefined` with baseClassName="" → "" (not undefined,
-  //      since `??` only triggers on null/undefined)
+  //   2. `return baseClassName` with baseClassName="" → "" (not undefined)
   // Some consumers might expect `undefined` here; lock the actual contract so
   // a future "improvement" can't silently change it.
   describe("Pin: buildActiveClassName(true, '', '') === ''", () => {

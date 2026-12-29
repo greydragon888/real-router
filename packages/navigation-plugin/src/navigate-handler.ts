@@ -337,6 +337,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
         event.destination.index,
         origin?.index ?? -1,
       ),
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Chromium 102–134 has the Navigation API without this field
       sourceElement: event.sourceElement ?? null,
     };
     const browserScrolls = getsBrowserScroll(event, origin);
