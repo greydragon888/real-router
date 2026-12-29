@@ -2,8 +2,15 @@
   import { UNKNOWN_ROUTE } from "@real-router/core";
 
   import { useRouteNode } from "../composables/useRouteNode.svelte";
-  import { getActiveSegment } from "./RouteView.helpers";
+  import { useRouter } from "../composables/useRouter.svelte";
+  import {
+    beginRun,
+    getActiveSegment,
+    isOneTooMany,
+    lookAgain,
+  } from "./RouteView.helpers";
 
+  import type { State } from "@real-router/core";
   import type { Snippet } from "svelte";
 
   // `self` and `notFound` are named props, so the rest — the segment
@@ -21,20 +28,81 @@
     notFound?: Snippet;
   } = $props();
 
+  const router = useRouter();
+
   // svelte-ignore state_referenced_locally
   // The node source is selected once for this mounted RouteView.
   const routeContext = useRouteNode(nodeName);
+
+  const pageOf = (route: State): Snippet | undefined => {
+    const segment = getActiveSegment(route.name, nodeName, segmentSnippets);
+
+    if (segment) {
+      return segmentSnippets[segment] as Snippet;
+    }
+
+    if (self && route.name === nodeName) {
+      return self;
+    }
+
+    return route.name === UNKNOWN_ROUTE ? notFound : undefined;
+  };
+
+  // Svelte does not run a block again for a change made during its first run,
+  // and a page makes one when its script shows the 404 at the URL the app opens
+  // at (#2946). So the blocks run once more if the router is on another route
+  // than the one they have run for.
+  let again = $state.raw({});
+  let ranFor: State | undefined;
+  let drawn: Snippet | undefined;
+
+  const page = $derived.by((): Snippet | undefined => {
+    void again;
+
+    const route = routeContext.route.current;
+
+    beginRun(router);
+    ranFor = route;
+
+    const next = route && pageOf(route);
+
+    drawn =
+      route && next !== drawn && isOneTooMany(router, route) ? undefined : next;
+
+    return drawn;
+  });
+
+  // An effect inside an `$effect.pre` has its turn behind the blocks and ahead of
+  // the effects of the page: none runs behind one that throws, and a page that goes
+  // on without its record may throw as it mounts. This one does not read `page`: a
+  // page computed here is past the count of `isOneTooMany`.
+  $effect.pre(() => {
+    $effect(() => {
+      const route = routeContext.route.current;
+
+      // The two differ once the route has left the node as well. The blocks have closed
+      // then, and one more run matters only where Svelte has broken a loop of pages off.
+      if (ranFor !== route) {
+        // In a microtask. Svelte runs a block that an effect marks right after
+        // that effect, ahead of the app's own blocks around the view, and the next
+        // page would open in a layout that is about to go.
+        queueMicrotask(() => {
+          // Otherwise the router has gone on, and this effect runs once more.
+          if (routeContext.route.current === route) {
+            lookAgain(router, () => {
+              again = {};
+            });
+          }
+        });
+      }
+    });
+  });
 </script>
 
+<!-- The first page opens with the outer block, so it plays no `in:`. Then a block for
+     each page. An `{#if page}` around them all would have a page on its way out play
+     its `in:` again as the next one opens, and would leave the page that comes after
+     one of the server on the screen. -->
 {#if routeContext.route.current}
-  {@const route = routeContext.route.current}
-  {@const segment = getActiveSegment(route.name, nodeName, segmentSnippets)}
-  {#if segment}
-    {@const snippet = segmentSnippets[segment] as Snippet}
-    {@render snippet()}
-  {:else if self && route.name === nodeName}
-    {@render self()}
-  {:else if route.name === UNKNOWN_ROUTE && notFound}
-    {@render notFound()}
-  {/if}
+  {#key page}{@render page?.()}{/key}
 {/if}

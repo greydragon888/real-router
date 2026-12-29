@@ -217,33 +217,4 @@ describe("S1: Listener set integrity", () => {
       expect(calls[i]).toBe(2);
     }
   });
-
-  // Audit-2026-05-16 §7 #12 — snapshot identity preservation under no-op events.
-  it("S1.9: 10 000 forced same-route navigations preserve snapshot reference (stabilizeState dedup at scale)", async () => {
-    const source = createRouteSource(router);
-    let calls = 0;
-    const unsub = source.subscribe(() => {
-      calls++;
-    });
-
-    // A forced navigation is announced with fresh State objects. The first one
-    // moves previousRoute from "home" to "admin.dashboard"; from then on the
-    // route and the previous route carry the paths the snapshot holds, so
-    // stabilizeState returns the snapshot's own references.
-    await router.navigate("admin.dashboard");
-    await router.navigate("admin.dashboard", {}, {}, { force: true });
-
-    const stableSnapshot = source.getSnapshot();
-
-    expect(calls).toBe(2);
-
-    for (let i = 0; i < 10_000; i++) {
-      await router.navigate("admin.dashboard", {}, {}, { force: true });
-    }
-
-    expect(source.getSnapshot()).toBe(stableSnapshot);
-    expect(calls).toBe(2);
-
-    unsub();
-  });
 });

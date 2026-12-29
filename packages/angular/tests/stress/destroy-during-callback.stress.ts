@@ -41,7 +41,8 @@ describe("destroy during callback (Angular)", () => {
 
     fixture.detectChanges();
 
-    expect(live()).toBe(1);
+    // The provider and the consumer's node source.
+    expect(live()).toBe(2);
 
     const navigationPromise = router.navigate("route1");
 
@@ -50,8 +51,9 @@ describe("destroy during callback (Angular)", () => {
     await navigationPromise;
 
     expect(router.getState()?.name).toBe("route1");
-    // The destroyed consumer released the node subscription.
-    expect(live()).toBe(0);
+    // The destroyed consumer released the node subscription; the provider's is
+    // the one left.
+    expect(live()).toBe(1);
     await expect(router.navigate("route2")).resolves.toBeDefined();
   });
 
@@ -68,7 +70,8 @@ describe("destroy during callback (Angular)", () => {
         provideRealRouter(router),
       ]);
 
-      expect(live()).toBe(1);
+      // The provider and the consumer's node source.
+      expect(live()).toBe(2);
 
       const targetRoute = `route${i % 20}`;
 
@@ -101,7 +104,8 @@ describe("destroy during callback (Angular)", () => {
 
     fixture.detectChanges();
 
-    expect(live()).toBe(1);
+    // The provider and the consumer's node source.
+    expect(live()).toBe(2);
 
     let unsubscribeCalled = false;
 
@@ -117,8 +121,8 @@ describe("destroy during callback (Angular)", () => {
     expect(unsubscribeCalled).toBe(true);
     expect(router.getState()?.name).toBe("route1");
     // The consumer destroyed during the emission released its subscription;
-    // the test's own is the one left.
-    expect(live()).toBe(1);
+    // the provider's and the test's own are left.
+    expect(live()).toBe(2);
 
     unsub();
 

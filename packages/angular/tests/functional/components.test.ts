@@ -259,12 +259,13 @@ describe("RouteView component", () => {
     fixture.detectChanges();
 
     // JIT leaves `routeNode` at its "" default: the view subscribes the root
-    // node's source, which holds one router subscription.
-    expect(live()).toBe(1);
+    // node's source, which holds one router subscription. The other one is the
+    // provider's.
+    expect(live()).toBe(2);
 
     fixture.destroy();
 
-    expect(live()).toBe(0);
+    expect(live()).toBe(1);
   });
 
   it("activeTemplate computed returns null when matches empty and route active", () => {
@@ -387,7 +388,7 @@ describe("RouteView component", () => {
   //   (3) Reactive dependency graph captured by `computed(...)` at
   //       construction does not re-attach when the underlying class fields
   //       are replaced via `Object.defineProperty`.
-  // All three are documented in CLAUDE.md "Coverage Ceiling (~95%)". The
+  // All three are documented in CLAUDE.md "Coverage Ceiling". The
   // production `matchEntries` logic IS exercised end-to-end by the AOT-
   // compiled examples in `examples/web/angular/nested-routes` and the SSR
   // examples. The smoke check below verifies that the `RouteView` class
@@ -910,7 +911,7 @@ describe("NavigationAnnouncer — announcer options", () => {
 });
 
 // Closes [#630] — RouteView source-creation also captured at ngOnInit;
-// same architectural fix applied to recreate `createRouteNodeSource` when
+// same architectural fix applied to take the source of another node when the
 // `nodeName()` input changes. JIT-mode tests pin structural change only;
 // full reactive-input verification requires AOT.
 describe("RouteView — #630 architectural fix (constructor + effect)", () => {

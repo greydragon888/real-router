@@ -21,8 +21,8 @@ interface Subscribable {
 // Counts the live subscriptions made through `target.subscribe` from here on;
 // a handle counts once, however often it is called. The hooks read a cached
 // source's `subscribe` at render, so a counter set up before the first render
-// sees each one, and a cell can show its source was disconnected while the
-// router moved.
+// sees each one, and a cell can show that its reader had none while the router
+// moved.
 function countSubscriptions(target: Subscribable): () => number {
   const subscribe = target.subscribe.bind(target);
   let live = 0;
@@ -47,8 +47,9 @@ function countSubscriptions(target: Subscribable): () => number {
 }
 
 // `createSubscriber` subscribes only for a read made in a reactive context, so
-// a `.current` read from an event handler or a plain function is a read with
-// no listener on the source. It shows the route the router is on (#2909).
+// a `.current` read from an event handler or a plain function subscribes
+// nothing. It shows the route the router is on (#2909): `useRoute()` reads the
+// source the provider holds connected, `useRouteNode()` one with no listener.
 describe("a .current read outside a reactive context (#2909)", () => {
   let router: Router;
 
@@ -84,7 +85,8 @@ describe("a .current read outside a reactive context (#2909)", () => {
     const routerSubscriptions = countSubscriptions(router);
     const { route } = mountReaders();
 
-    expect(routerSubscriptions()).toBe(0);
+    // The provider's.
+    expect(routerSubscriptions()).toBe(1);
 
     await router.navigate("about");
 
@@ -92,11 +94,11 @@ describe("a .current read outside a reactive context (#2909)", () => {
 
     const unsubscribe = createRouteSource(router).subscribe(() => {});
 
-    expect(routerSubscriptions()).toBe(1);
+    expect(routerSubscriptions()).toBe(2);
 
     unsubscribe();
 
-    expect(routerSubscriptions()).toBe(0);
+    expect(routerSubscriptions()).toBe(1);
   });
 
   it("useRouteNode shows the node route the router moved to", async () => {
@@ -107,7 +109,8 @@ describe("a .current read outside a reactive context (#2909)", () => {
     const { node } = mountReaders();
 
     expect(node.route.current).toBeUndefined();
-    expect(routerSubscriptions()).toBe(0);
+    // The provider's.
+    expect(routerSubscriptions()).toBe(1);
 
     await router.navigate("users.list");
 
@@ -115,10 +118,10 @@ describe("a .current read outside a reactive context (#2909)", () => {
 
     const unsubscribe = createRouteSource(router).subscribe(() => {});
 
-    expect(routerSubscriptions()).toBe(1);
+    expect(routerSubscriptions()).toBe(2);
 
     unsubscribe();
 
-    expect(routerSubscriptions()).toBe(0);
+    expect(routerSubscriptions()).toBe(1);
   });
 });

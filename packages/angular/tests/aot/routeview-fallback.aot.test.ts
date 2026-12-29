@@ -51,9 +51,8 @@ describe("RouteView fallback resolution (AOT)", () => {
     });
     const fixture = TestBed.createComponent(host);
 
-    // First CD BEFORE any navigation: the source-creation effect's first run
-    // applies the initial snapshot inside this pass (a re-entrant
-    // detectChanges() there would throw — see RouteView's constructor).
+    // Before any navigation: the view subscribes the source of its node in an
+    // effect, which this pass runs.
     fixture.detectChanges();
 
     const view = fixture.debugElement.query(By.directive(RouteView))
@@ -111,6 +110,35 @@ describe("RouteView fallback resolution (AOT)", () => {
 
     expect(fixture.nativeElement.querySelector(".nf")).not.toBeNull();
     expect(view.activeTemplate()).toBe(view.notFounds().at(0)?.templateRef);
+  });
+
+  it("renders routeNotFound at the URL of the page that calls navigateToNotFound()", async () => {
+    @Component({
+      template: `
+        <route-view>
+          <ng-template routeMatch="home"
+            ><span class="home">H</span></ng-template
+          >
+          <ng-template routeNotFound><span class="nf">404</span></ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteMatch, RouteNotFound],
+    })
+    class TestHost {}
+
+    const { fixture } = mount(TestHost);
+
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector(".home")).not.toBeNull();
+
+    router.navigateToNotFound();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(router.getState()?.path).toBe("/");
+    expect(fixture.nativeElement.querySelector(".home")).toBeNull();
+    expect(fixture.nativeElement.querySelector(".nf")).not.toBeNull();
   });
 
   it("S1: single routeSelf renders when route === nodeName (self-arm); non-matching Match falls through", async () => {
@@ -250,5 +278,84 @@ describe("RouteView fallback resolution (AOT)", () => {
     expect(fixture.nativeElement.querySelector(".self-hit")).not.toBeNull();
     expect(fixture.nativeElement.querySelector(".nf-hit")).toBeNull();
     expect(view.activeTemplate()).toBe(view.selfs().at(0)?.templateRef);
+  });
+
+  it("routeSelf stays out for a route under its node that no marker covers", async () => {
+    @Component({
+      template: `
+        <route-view routeNode="users">
+          <ng-template routeSelf>all users</ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteSelf],
+    })
+    class TestHost {}
+
+    const { fixture } = mount(TestHost);
+    const screen = () =>
+      (fixture.nativeElement as HTMLElement).textContent.trim();
+
+    await router.navigate("users");
+    await fixture.whenStable();
+
+    expect(screen()).toBe("all users");
+
+    await router.navigate("users.profile", { id: "1" });
+    await fixture.whenStable();
+
+    expect(screen()).toBe("");
+  });
+
+  it("routeNotFound stays out for a route that no marker covers", async () => {
+    @Component({
+      template: `
+        <route-view>
+          <ng-template routeMatch="users">users</ng-template>
+          <ng-template routeNotFound>404</ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteMatch, RouteNotFound],
+    })
+    class TestHost {}
+
+    const { fixture } = mount(TestHost);
+    const screen = () =>
+      (fixture.nativeElement as HTMLElement).textContent.trim();
+
+    await fixture.whenStable();
+
+    expect(router.getState()?.name).toBe("home");
+    expect(screen()).toBe("");
+
+    router.navigateToNotFound("/missing");
+    await fixture.whenStable();
+
+    expect(screen()).toBe("404");
+  });
+
+  it.each([
+    { view: "the 404's own node", routeNode: UNKNOWN_ROUTE, shown: "404" },
+    { view: "a nested node", routeNode: "users", shown: "" },
+  ])("M5: routeNotFound in the view of $view", async ({ routeNode, shown }) => {
+    @Component({
+      template: `
+        <route-view [routeNode]="routeNode">
+          <ng-template routeNotFound>404</ng-template>
+        </route-view>
+      `,
+      imports: [RouteView, RouteNotFound],
+    })
+    class TestHost {
+      readonly routeNode = routeNode;
+    }
+
+    const { fixture } = mount(TestHost);
+
+    router.navigateToNotFound("/missing");
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).textContent.trim()).toBe(
+      shown,
+    );
   });
 });

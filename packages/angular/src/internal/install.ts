@@ -4,6 +4,7 @@ import {
   DestroyRef,
   inject,
 } from "@angular/core";
+import { getPluginApi } from "@real-router/core/api";
 
 import {
   completeHydration,
@@ -13,6 +14,7 @@ import {
   skipPageLoadCommits,
 } from "../dom-utils";
 import { ROUTER } from "../tokens";
+import { PAGES } from "./pages";
 
 import type { ScrollRestorationOptions, ScrollSpyOptions } from "../dom-utils";
 
@@ -22,6 +24,23 @@ import type { ScrollRestorationOptions, ScrollSpyOptions } from "../dom-utils";
  * `provideEnvironmentInitializer(() => { ... })` callback so the active
  * injection context resolves `ROUTER`, `ApplicationRef`, and `DestroyRef`.
  */
+
+/**
+ * Connects the pages (#2946) ahead of what the application itself subscribes as
+ * it starts: one of its listeners that waits for a microtask finds the page that
+ * has opened.
+ */
+export function installPages(): void {
+  try {
+    getPluginApi(inject(ROUTER));
+  } catch {
+    // A test double, of one method maybe: nothing is asked of it until a
+    // component reads the route.
+    return;
+  }
+
+  inject(PAGES);
+}
 
 export function installScrollRestoration(
   options: ScrollRestorationOptions,
@@ -85,9 +104,13 @@ export function installViewTransitions(): void {
     // `createViewTransitions` registers its own subscriber, guaranteeing CD
     // completes first.
     const appRef = inject(ApplicationRef);
+    const { pause, announce } = inject(PAGES);
 
     offTick = router.subscribe(() => {
-      appRef.tick();
+      pause();
+      announce(() => {
+        appRef.tick();
+      });
     });
   }
 

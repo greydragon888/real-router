@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/svelte";
-import { flushSync } from "svelte";
+import { createRawSnippet, flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import {
@@ -9,9 +9,12 @@ import {
 import RouteCapture from "../helpers/RouteCapture.svelte";
 import RouteCaptureWithProvider from "../helpers/RouteCaptureWithProvider.svelte";
 import RouterCapture from "../helpers/RouterCapture.svelte";
+import TestRouterProvider from "../helpers/TestRouterProvider.svelte";
 
 import type { Router } from "@real-router/core";
 import type { RouteContext } from "@real-router/svelte";
+
+const children = createRawSnippet(() => ({ render: () => "<p>page</p>" }));
 
 describe("RouterProvider component", () => {
   let router: Router;
@@ -82,8 +85,8 @@ describe("RouterProvider component", () => {
       };
     });
 
-    const { unmount } = renderWithRouter(router, RouterCapture, {
-      onCapture: () => {},
+    const { unmount } = render(TestRouterProvider, {
+      props: { router, children },
     });
 
     expect(router.subscribe).toHaveBeenCalledTimes(1);
@@ -96,14 +99,14 @@ describe("RouterProvider component", () => {
   it("should not resubscribe on rerender with same router", async () => {
     const subscribeSpy = vi.spyOn(router, "subscribe");
 
-    const { rerender } = renderWithRouter(router, RouterCapture, {
-      onCapture: () => {},
+    const { rerender } = render(TestRouterProvider, {
+      props: { router, children },
     });
 
     expect(subscribeSpy).toHaveBeenCalledTimes(1);
 
     // Rerender with the same router prop — subscribe must not be called again.
-    await rerender({ onCapture: () => {} });
+    await rerender({ router });
     flushSync();
 
     // Two assertions: keep the count at 1, AND explicitly reject 2. The latter

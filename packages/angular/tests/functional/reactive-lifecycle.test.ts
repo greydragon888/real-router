@@ -56,7 +56,7 @@ describe("reactive lifecycle (#778)", () => {
   });
 
   // Angular's `sourceToSignal` bridge is NON-lazy (it subscribes at injection
-  // and tears down via `DestroyRef`), and `createRouteNodeSource` reconciles on
+  // and tears down via `DestroyRef`), and the source of a node reconciles on
   // reconnect — so a consumer created in a FRESH injector scope, after the
   // previous scope was destroyed and a navigation was missed, sees the current
   // node state, never a stale one. This keeps #765 latent for Angular.
@@ -74,7 +74,7 @@ describe("reactive lifecycle (#778)", () => {
     expect(node1.routeState().route?.name).toBe("users.list");
 
     // Destroy the consumer's scope → its DestroyRef fires → sourceToSignal
-    // unsubscribes; as the last subscriber, createRouteNodeSource disconnects.
+    // unsubscribes; with its last subscriber gone, the node's source disconnects.
     scope1.destroy();
 
     // Navigate WITHIN the "users" node while no consumer is subscribed.

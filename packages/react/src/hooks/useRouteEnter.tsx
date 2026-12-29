@@ -46,8 +46,8 @@ export interface UseRouteEnterOptions {
  *   - **StrictMode double-mount immunity**: in dev, React's StrictMode
  *     runs every effect twice to surface bugs. Without a guard,
  *     analytics fire twice, animations restart, focus jumps. The hook
- *     tracks the last-handled `route` reference and short-circuits the
- *     second pass.
+ *     fires at most once per transition, which short-circuits the second
+ *     pass.
  *   - **Latest-handler ref**: the handler can change identity on every
  *     render without re-running the effect — the registered wrapper
  *     dispatches to whatever `handlerRef.current` points to.

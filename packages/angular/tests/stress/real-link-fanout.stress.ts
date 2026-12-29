@@ -69,8 +69,9 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     fixture.detectChanges();
 
-    // The 100 links share one cached source and its router subscription.
-    expect(live()).toBe(1);
+    // The 100 links share one cached source and its router subscription. The
+    // provider has one of its own.
+    expect(live()).toBe(2);
 
     const heapBefore = takeHeapSnapshot();
     const routeNames = Array.from({ length: 20 }, (_, i) => `route${i}`);
@@ -90,6 +91,10 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
     expect(heapAfter - heapBefore).toBeLessThan(MB / 4);
 
     fixture.destroy();
+
+    expect(live()).toBe(1);
+
+    TestBed.resetTestingModule();
 
     expect(live()).toBe(0);
   }, 60_000);
@@ -113,8 +118,9 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
       const anchors = grid.element.querySelectorAll("a");
 
       expect(anchors).toHaveLength(50);
-      // The 50 links share one cached source and its router subscription.
-      expect(live()).toBe(1);
+      // The 50 links share one cached source and its router subscription. The
+      // provider has one of its own.
+      expect(live()).toBe(2);
 
       // applyLinkA11y is invoked by RealLinkActive, NOT RealLink. RealLink
       // operates on a native <a> so role/tabindex must remain absent here —
@@ -271,7 +277,8 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
     fixture.detectChanges();
 
     // The 100 directives share one cached source and its router subscription.
-    expect(live()).toBe(1);
+    // The provider has one of its own.
+    expect(live()).toBe(2);
 
     const divs: NodeListOf<HTMLDivElement> =
       fixture.nativeElement.querySelectorAll("div");
@@ -296,12 +303,16 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(live()).toBe(1);
+    expect(live()).toBe(2);
     // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
     // whole stress suite (root CLAUDE.md); the count holds the subscription.
     expect(heapAfter - heapBefore).toBeLessThan(MB / 4);
 
     fixture.destroy();
+
+    expect(live()).toBe(1);
+
+    TestBed.resetTestingModule();
 
     expect(live()).toBe(0);
   }, 60_000);

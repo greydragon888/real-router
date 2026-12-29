@@ -17,7 +17,7 @@ import type { Router } from "@real-router/core";
  * may leak the previous template, leave the host in a stale ngTemplateOutlet
  * state, or fail to surface the error context.
  *
- * JIT-mode caveat (CLAUDE.md "Coverage Ceiling ~95%"): template-driven
+ * JIT-mode caveat (CLAUDE.md "Coverage Ceiling"): template-driven
  * bindings to signal inputs do not propagate, so we cannot assert on the
  * rendered HTML output. The test below verifies the JIT-reachable surface:
  * the boundary's `errorContext()` snapshot stays coherent through:

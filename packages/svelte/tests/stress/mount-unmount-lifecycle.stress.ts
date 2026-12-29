@@ -60,8 +60,8 @@ describe("mount/unmount subscription lifecycle (Svelte)", () => {
     // Throughput guard: what a forgotten release leaves on the router per
     // cycle is a single listener, too small for the reading to resolve at this
     // count. The release is held by the subscription count in
-    // tests/functional/createReactiveSource.test.ts. The bound is max(8–10× the
-    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    // tests/functional/useRouteNode.test.ts. The bound is max(8–10× the healthy
+    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
     expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
   });
 

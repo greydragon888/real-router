@@ -54,10 +54,9 @@ export const RouterProviderCore: FC<RouterProviderCoreProps> = ({
   useEffect(() => {
     primeErrorSource(router);
   }, [router]);
-  // Use snapshot reference directly. createRouteSource via stabilizeState
-  // returns the SAME snapshot reference when route.path is unchanged, so
-  // useMemo below sees stable deps for idempotent navigations and
-  // RouteContext consumers do not re-render.
+  // Use snapshot reference directly. The route source returns the SAME snapshot
+  // until the router announces the next navigation, so a render of the provider
+  // alone keeps the context value and RouteContext consumers do not re-render.
   const snapshot = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,

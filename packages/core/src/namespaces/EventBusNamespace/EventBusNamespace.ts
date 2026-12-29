@@ -731,10 +731,17 @@ export class EventBusNamespace {
       // REQUIRED, so by the TYPE this test is dead — and `toState` may be an
       // object its caller hand-built to that type and did not fill. The door
       // trusts the runtime, not the declaration.
+      //
+      // The one meta that is not copied is the one the router holds: core
+      // sealed it already, and a page that survives `replace()` keeps the
+      // object, because no transition brought it a second time (#2946).
       ...(foreignTransition != null && {
-        transition: adoptForeignTransition(
-          foreignTransition as unknown as Record<string, unknown>,
-        ) as unknown as TransitionMeta,
+        transition:
+          foreignTransition === this.#fsm.getContext().current?.transition
+            ? foreignTransition
+            : (adoptForeignTransition(
+                foreignTransition as unknown as Record<string, unknown>,
+              ) as unknown as TransitionMeta),
       }),
     } as State;
 

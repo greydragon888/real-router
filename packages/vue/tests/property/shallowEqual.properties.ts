@@ -287,9 +287,8 @@ describe("shallowEqual — Property Tests", () => {
   });
 
   describe("Invariant 11: frozen records compare identically to mutable ones", () => {
-    // Route snapshots emitted by `@real-router/core` are always frozen (the
-    // `stabilizeState` helper returns frozen objects). Vue's `shallowRef` holds
-    // them as-is. `shallowEqual` must treat frozen objects identically — both
+    // The route states of `@real-router/core` are frozen, and Vue's `shallowRef`
+    // holds them as-is. `shallowEqual` must treat frozen objects identically — both
     // `Object.keys` and `Object.is` work on frozen instances. Closes §2.4 row
     // "Frozen objects (LOW — route snapshots всегда frozen)".
     test.prop([arbFrozenRecord], { numRuns: NUM_RUNS.thorough })(

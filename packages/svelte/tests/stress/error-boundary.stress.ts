@@ -108,9 +108,10 @@ describe("Stress: RouterErrorBoundary", () => {
 
     // Throughput guard: the router lives across the loop, but a boundary that
     // keeps its subscription leaves a listener too small for the reading to
-    // resolve at this count. tests/functional/createReactiveSource.test.ts
-    // holds the release. The bound is max(8–10× the healthy maximum, 256 KB)
-    // over the whole stress suite (root CLAUDE.md).
+    // resolve at this count. tests/functional/useRouteNode.test.ts holds the
+    // release in `createReactiveSource`, which its error comes through. The
+    // bound is max(8–10× the healthy maximum, 256 KB) over the whole stress
+    // suite (root CLAUDE.md).
     expect(final - baseline).toBeLessThan(4 * MB);
   });
 

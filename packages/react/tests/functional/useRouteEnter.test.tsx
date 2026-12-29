@@ -1,3 +1,4 @@
+import { getRoutesApi } from "@real-router/core/api";
 import { act, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,8 +134,28 @@ describe("useRouteEnter", () => {
       await router.navigate("about");
     });
 
-    // Even with StrictMode's double-effect-run, the lastHandledRouteRef
-    // guard ensures the handler fires only once per real navigation.
+    // Even with StrictMode's double-effect-run, the gate's dedupe ensures the
+    // handler fires only once per real navigation.
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fire when routes.replace() keeps the page shown (#2946)", async () => {
+    const handler = vi.fn();
+
+    render(
+      <RouterProvider router={router}>
+        <Probe handler={handler} options={{ skipSameRoute: false }} />
+      </RouterProvider>,
+    );
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+    act(() => {
+      getRoutesApi(router).replace([{ name: "about", path: "/about" }]);
+    });
+
+    expect(router.getState()?.name).toBe("about");
     expect(handler).toHaveBeenCalledTimes(1);
   });
 

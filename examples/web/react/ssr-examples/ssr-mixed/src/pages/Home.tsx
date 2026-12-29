@@ -15,8 +15,8 @@ export function Home() {
   // Escape hatch: mark "data" stale, then trigger a same-route reload.
   // The plugin's subscribeLeave handler consumes the flag in the next nav's
   // LEAVE_APPROVE phase, re-runs the loader, writes fresh state.context.data.
-  // Reload bypasses stabilizeState dedupe (#605), so useRoute() observers
-  // re-render with the fresh snapshot.
+  // The reload commits a new state, so useRoute() observers re-render with
+  // the fresh snapshot.
   const handleRefresh = (): void => {
     invalidate(router, "data");
     void router.navigate(route.name, route.params, route.search, {

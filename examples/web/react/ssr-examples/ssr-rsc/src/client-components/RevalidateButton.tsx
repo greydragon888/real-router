@@ -26,8 +26,8 @@ export function RevalidateButton(): ReactElement {
       // for the surgical-refresh contract — the actual Flight refresh is
       // driven by the App.tsx subscribe → /__rsc fetch handler, and each
       // /__rsc request creates a fresh server router that always runs the
-      // loader. Reload bypasses stabilizeState dedupe (#605) so subscribers
-      // re-render with the new payload.
+      // loader. The reload commits a new state, so subscribers re-render
+      // with the new payload.
       invalidate(router, "rsc");
       await router.navigate(state.name, state.params, state.search, {
         reload: true,

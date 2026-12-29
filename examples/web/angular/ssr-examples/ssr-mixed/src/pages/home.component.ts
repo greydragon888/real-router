@@ -35,8 +35,8 @@ export class HomeComponent {
   );
 
   // Escape hatch: mark "data" stale, then trigger a same-route reload.
-  // Reload bypasses stabilizeState dedupe (#605), so injectRoute() re-emits
-  // the fresh snapshot written by the plugin's subscribeLeave handler.
+  // The reload commits a new state, so injectRoute() re-emits with the fresh
+  // data written by the plugin's subscribeLeave handler.
   onRefresh(): void {
     const current = this.route.routeState().route;
 

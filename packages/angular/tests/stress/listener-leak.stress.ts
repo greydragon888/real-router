@@ -43,7 +43,8 @@ describe("listener leak stress (Angular)", () => {
 
     fixture.detectChanges();
 
-    expect(live()).toBe(1);
+    // The provider and the consumer's node source.
+    expect(live()).toBe(2);
 
     const routeNames = Array.from({ length: 20 }, (_, i) => `route${i}`);
     const navigateRoundRobin = async (navigations: number): Promise<void> => {
@@ -66,7 +67,7 @@ describe("listener leak stress (Angular)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(live()).toBe(1);
+    expect(live()).toBe(2);
     // Catches a consumer that keeps every route it is handed, as a source
     // bridge pushing each snapshot into a list does. The line sits between
     // max(3× the healthy maximum, 256 KB) and a third of the delta with the
@@ -75,7 +76,8 @@ describe("listener leak stress (Angular)", () => {
 
     fixture.destroy();
 
-    expect(live()).toBe(0);
+    // The provider's.
+    expect(live()).toBe(1);
   }, 120_000);
 
   it("500 inject cycles, each in an environment of its own — no listener accumulation", async () => {
@@ -92,8 +94,8 @@ describe("listener leak stress (Angular)", () => {
         provideRealRouter(router),
       ]);
 
-      // The provider's ROUTE source and the consumer's sync-commit source.
-      expect(live()).toBe(2);
+      // The provider's, its ROUTE's and the consumer's sync-commit source.
+      expect(live()).toBe(3);
 
       const target = `route${i % 20}`;
 

@@ -129,8 +129,9 @@ Refusing to CREATE the shape makes every reader correct by construction.
 5. **Atomic swap** — one pass of pure assignment that never throws.
 6. **State revalidation + notify** — `matchPath(currentPath)` decides:
    **no match** → `revalidateToNotFound`; **survivor** (same route name) → keep it,
-   carrying the prior `context` and route-meta, guards NOT re-run since the user
-   was already legitimately here; **route-identity change** → consult the new
+   carrying the prior `context` and the `transition` object itself, because nothing
+   brought the page a second time (#2946), guards NOT re-run since the user was
+   already legitimately here; **route-identity change** → consult the new
    route's activation guards synchronously, commit on pass, not-found on a block
    or an async guard. The current state is read where the window below opens,
    so a navigation that application code of the steps above started — a guard

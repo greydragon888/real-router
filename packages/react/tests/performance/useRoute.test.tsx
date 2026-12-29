@@ -322,9 +322,9 @@ describe("useRoute - Performance Tests", { tags: ["performance"] }, () => {
     });
 
     // navigate to current route rejects
-    // with SAME_STATES — no TRANSITION_SUCCESS emitted, snapshot
-    // identity preserved by stabilizeState, useMemo([navigator, snapshot])
-    // returns the same RouteContext value → 0 re-renders.
+    // with SAME_STATES — no TRANSITION_SUCCESS emitted, the source keeps
+    // its snapshot, useMemo([navigator, snapshot]) returns the same
+    // RouteContext value → 0 re-renders.
     it("should NOT re-render when navigating to current route", async () => {
       await router.start("/users/list");
 

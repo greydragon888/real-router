@@ -180,7 +180,7 @@ export interface NavigationOptions {
    * binding sits on — `useRouteNode` in five of them, `injectRouteNode` in
    * Angular. The truth table is pinned in
    * `tests/functional/routes/shouldUpdateNode.test.ts`; reach for `reload` when
-   * mounted components must re-render.
+   * a component bound to such a node must re-render.
    *
    * The equality check compares `state.path`, the target's against the current
    * one, query string included — so a key that prints nowhere, such as a

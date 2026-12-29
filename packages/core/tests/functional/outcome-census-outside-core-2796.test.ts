@@ -1554,13 +1554,18 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/sources/src/createRouteEnterGate.ts": {
     "createRouteEnterGate › read:transition": OBJECT,
     "createRouteEnterGate › slot:lastHandledRoute": OBJECT,
+    "createRouteEnterGate › slot:unanswered": OBJECT,
   },
   "packages/sources/src/createRouteNodeSource.ts": {
-    "<module> › slot:nodeSourceCache": NO,
-    "buildRouteNodeSource › slot:computedFor": NO,
-    "buildRouteNodeSource › slot:routerUnsubscribe": NO,
-    "createRouteNodeSource › slot:cached": NO,
-    "createRouteNodeSource › slot:perRouter": NO,
+    "<module> › slot:nodeSourcesCache": NO,
+    "buildNodeSources › slot:answer": NO,
+    "buildNodeSources › slot:answered": NO,
+    "buildNodeSources › slot:computedFor": NO,
+    "buildNodeSources › slot:heardAt": NO,
+    "buildNodeSources › slot:routerUnsubscribe": NO,
+    "getNodeSources › slot:cached": NO,
+    "getNodeSources › slot:perRouter": NO,
+    "isHeard › read:transition": NO,
     "onFirstSubscribe › sign:subscribe": NO,
   },
   "packages/sources/src/createRouteSource.ts": {
@@ -1580,8 +1585,8 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createTransitionSource › slot:shown": CONTEXT,
     "getTransitionSource › slot:cached": NO,
   },
-  "packages/sources/src/stabilizeState.ts": {
-    "readReloadFlag › read:transition": NO,
+  "packages/sources/src/routeSnapshot.ts": {
+    "isSameNotFoundPage › read:transition": NO,
   },
   "packages/ssr-utils/src/completeHydration.ts": {
     "attempt › code:errorCodes.TRANSITION_CANCELLED": NO,
@@ -1897,6 +1902,8 @@ const CELL = {
     "packages/sources/tests/functional/createRouteEnterGate.test.ts › skips the initial commit — transition.from undefined (arm 2, skip-initial)",
   gateDedupe:
     "packages/sources/tests/functional/createRouteEnterGate.test.ts › dedupes the same snapshot reference — dispatches exactly once (arm 4)",
+  gateUnanswered:
+    "packages/sources/tests/functional/createRouteEnterGate.test.ts › answers a state that comes again with its previousRoute, and once (#2946)",
   transitionSource:
     "packages/sources/tests/functional/early-refusal-2779.test.ts › a SAME_STATES refusal equal to the transition in flight in all but its context leaves it in flight",
   errorReset:
@@ -2083,6 +2090,10 @@ const CELLS = new Map<string, string>([
     CELL.gateDedupe,
   ],
   [
+    "packages/sources/src/createRouteEnterGate.ts › createRouteEnterGate › slot:unanswered",
+    CELL.gateUnanswered,
+  ],
+  [
     `${TRANSITION_SOURCE} › sign:addEventListener(TRANSITION_ERROR)`,
     CELL.transitionSource,
   ],
@@ -2179,7 +2190,6 @@ const DIFFERENCE = {
   ],
   // A `transition` read through a cast to a loose shape is not a State's.
   syntacticOnly: [
-    "packages/sources/src/stabilizeState.ts › readReloadFlag › read:transition",
     "shared/browser-env/state-guard.ts › isStateStrict › read:transition",
   ],
 };

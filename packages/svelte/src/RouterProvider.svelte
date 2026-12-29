@@ -172,6 +172,10 @@
   // is created lazily on boundary mount — after the error — and never sees it.
   // svelte-ignore state_referenced_locally
   primeErrorSource(router);
+  // Connected while the app is mounted, whether or not something reads the
+  // route: a source that connected for the page that reads it would miss the
+  // navigation that opened the page, and `useRouteEnter` with it.
+  $effect.pre(() => source.subscribe(() => {}));
   const reactive = createReactiveSource(source);
   const routeContext = createRouteContext(navigator, reactive);
 

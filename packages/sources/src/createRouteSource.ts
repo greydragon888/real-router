@@ -1,6 +1,5 @@
 import { BaseSource } from "./BaseSource";
-import { catchUpSnapshot } from "./computeSnapshot.js";
-import { stabilizeState } from "./stabilizeState.js";
+import { catchUpSnapshot, isSameNotFoundPage } from "./routeSnapshot.js";
 
 import type { RouteSnapshot, RouterSource } from "./types.js";
 import type { Router } from "@real-router/core";
@@ -49,28 +48,13 @@ export function createRouteSource(router: Router): RouterSource<RouteSnapshot> {
         return catchUpSnapshot(current, state);
       },
       onFirstSubscribe: () => {
-        routerUnsubscribe = router.subscribe((next) => {
-          // Read before recording `next.route`: core also calls this listener
-          // for an announcement that began before the last unsubscribe, when a
-          // read reconciles and records the router's state itself.
-          const prev = source.getSnapshot();
+        routerUnsubscribe = router.subscribe(({ route, previousRoute }) => {
+          const shown = computedFor;
 
-          computedFor = next.route;
+          computedFor = route;
 
-          const newRoute = stabilizeState(prev.route, next.route);
-          const newPreviousRoute = stabilizeState(
-            prev.previousRoute,
-            next.previousRoute,
-          );
-
-          if (
-            newRoute !== prev.route ||
-            newPreviousRoute !== prev.previousRoute
-          ) {
-            source.updateSnapshot({
-              route: newRoute,
-              previousRoute: newPreviousRoute,
-            });
+          if (!isSameNotFoundPage(shown, route)) {
+            source.updateSnapshot({ route, previousRoute });
           }
         });
       },

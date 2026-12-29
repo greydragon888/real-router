@@ -129,7 +129,7 @@ Hash-plugin **does not** support this surface — `#` is the route delimiter her
 
 - `pluginBuildUrl` accepts the `{ hash }` option for typing parity (TS interface merge requires identical signatures across all 3 URL plugins) but ignores it at runtime.
 - A one-time `console.warn` is emitted on the first invocation with `opts.hash !== undefined`, telling the user to switch to browser-plugin / navigation-plugin if URL fragments are required. Inline `let warned = false` pattern.
-- `state.context.url` is **not** claimed by hash-plugin → `state.context.url === undefined` at runtime. Hash-aware sources (`createActiveRouteSource({ hash })`, `useIsActiveRoute(..., hash)`) collapse the missing namespace to `""`: a non-empty `hash` never matches, and `hash: ""` matches an active route (`@real-router/sources` CLAUDE.md, "Hash-aware stabilization & active state").
+- `state.context.url` is **not** claimed by hash-plugin → `state.context.url === undefined` at runtime. Hash-aware sources (`createActiveRouteSource({ hash })`, `useIsActiveRoute(..., hash)`) collapse the missing namespace to `""`: a non-empty `hash` never matches, and `hash: ""` matches an active route (`@real-router/sources` CLAUDE.md, "Hash-aware active state").
 - Mutually exclusive with browser-plugin / navigation-plugin: only one URL plugin may be installed per router instance.
 
 See [IMPLEMENTATION_NOTES.md](../../IMPLEMENTATION_NOTES.md) section "URL Fragment ('hash') Support" for design context.

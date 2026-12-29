@@ -52,7 +52,6 @@
   "40acad4b2965": "packages/solid/src/hooks/useRouteEnter.tsx:26 -> packages/solid/CLAUDE.md (73%)",
   "c4e2e5061c11": "packages/solid/src/hooks/useRouteExit.tsx:36 -> packages/solid/CLAUDE.md (91%)",
   "929e362eee18": "packages/sources/src/canonicalJson.ts:21 -> packages/sources/INVARIANTS.md (76%)",
-  "6778466b0abb": "packages/sources/src/createRouteEnterGate.ts:30 -> packages/sources/INVARIANTS.md (71%)",
   "96318457a579": "packages/svelte/src/composables/useRouteEnter.svelte.ts:25 -> packages/svelte/CLAUDE.md (92%)",
   "b385ee105be8": "packages/svelte/src/composables/useRouteEnter.svelte.ts:25 -> packages/svelte/CLAUDE.md (100%)",
   "317dbe7e1b16": "packages/svelte/src/composables/useRouteExit.svelte.ts:36 -> packages/svelte/CLAUDE.md (92%)",

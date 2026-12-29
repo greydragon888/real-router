@@ -5,7 +5,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { Fragment, defineComponent, h } from "vue";
 
-import { RouterProvider, RouteView } from "@real-router/vue";
+import { RouterProvider, RouteView, useRoute } from "@real-router/vue";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -519,6 +519,94 @@ describe("RouteView", () => {
       expect(wrapper.find("[data-testid='users']").exists()).toBe(false);
       expect(wrapper.find("[data-testid='not-found']").exists()).toBe(true);
     });
+
+    it("should render NotFound at the URL of the page that calls navigateToNotFound()", async () => {
+      await notFoundRouter.start("/users/list");
+
+      const wrapper = mountRouteView(
+        notFoundRouter,
+        h(
+          RouteView,
+          { nodeName: "" },
+          {
+            default: () => [
+              h(
+                RouteView.Match,
+                { segment: "users" },
+                {
+                  default: () => h("div", { "data-testid": "users" }, "Users"),
+                },
+              ),
+              h(RouteView.NotFound, null, {
+                default: () =>
+                  h("div", { "data-testid": "not-found" }, "Not Found"),
+              }),
+            ],
+          },
+        ),
+      );
+
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
+
+      notFoundRouter.navigateToNotFound();
+      await flushPromises();
+
+      expect(notFoundRouter.getState()?.path).toBe("/users/list");
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(false);
+      expect(wrapper.find("[data-testid='not-found']").exists()).toBe(true);
+    });
+
+    // The node of such a view is the 404's own, and no segment is under that one.
+    it.each([
+      { at: "the page's own URL", path: undefined },
+      { at: "an unknown URL", path: "/nowhere" },
+    ])(
+      "should render NotFound at $at in a view keyed by the section it shows",
+      async ({ path }) => {
+        await notFoundRouter.start("/users/list");
+
+        const Section = defineComponent({
+          setup() {
+            const { route } = useRoute();
+
+            return () => {
+              const nodeName = route.value.name.replace(/\..*/, "");
+
+              return h(
+                RouteView,
+                { key: nodeName, nodeName },
+                {
+                  default: () => [
+                    h(
+                      RouteView.Match,
+                      { segment: "list" },
+                      {
+                        default: () =>
+                          h("div", { "data-testid": "list" }, "List"),
+                      },
+                    ),
+                    h(RouteView.NotFound, null, {
+                      default: () =>
+                        h("div", { "data-testid": "not-found" }, "Not Found"),
+                    }),
+                  ],
+                },
+              );
+            };
+          },
+        });
+
+        const wrapper = mountRouteView(notFoundRouter, h(Section));
+
+        expect(wrapper.find("[data-testid='list']").exists()).toBe(true);
+
+        notFoundRouter.navigateToNotFound(path);
+        await flushPromises();
+
+        expect(wrapper.find("[data-testid='list']").exists()).toBe(false);
+        expect(wrapper.find("[data-testid='not-found']").exists()).toBe(true);
+      },
+    );
 
     it("should not render NotFound for regular routes without match", async () => {
       await router.start("/about");

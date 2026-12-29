@@ -589,31 +589,25 @@ describe("RouterContext routeSelector (#2947)", () => {
     router.stop();
   });
 
-  it("delivers new answers in one batch on an emission that leaves the route as it was", async () => {
+  it("delivers new answers in the flush that writes the route on a forced navigation to the page shown", async () => {
     const router = createRouter(routes);
 
     await router.start("/settings");
 
-    let routeRuns = 0;
-    const usersLitWhenHomeLit: boolean[] = [];
+    const seen: unknown[] = [];
 
-    function Readers() {
+    function Reader() {
       const route = useRoute();
       const context = useContext(RouterContext);
 
-      createRenderEffect(
-        () => {
-          route();
-          routeRuns++;
-        },
-        () => {},
-      );
       createEffect(
-        () => context?.routeSelector("home"),
-        (lit) => {
-          if (lit) {
-            usersLitWhenHomeLit.push(isLit("users"));
-          }
+        () => ({
+          committed: route().route === router.getState(),
+          home: context?.routeSelector("home"),
+          users: context?.routeSelector("users"),
+        }),
+        (answers) => {
+          seen.push(answers);
         },
       );
 
@@ -622,48 +616,32 @@ describe("RouterContext routeSelector (#2947)", () => {
 
     render(() => (
       <RouterProvider router={router}>
-        <Link routeName="home" data-testid="home">
-          Home
-        </Link>
-        <Link routeName="users" data-testid="users">
-          Users
-        </Link>
-        <Readers />
+        <Reader />
       </RouterProvider>
     ));
 
     const forced = { force: true } as Parameters<typeof router.navigate>[3];
 
-    // A forced navigation to the page shown: after the first one the route
-    // and the previous route both stay what they were, so `useRoute()` does
-    // not change on the second.
+    // The next one repeats it: neither the route's path nor the previous
+    // route's changes.
     await router.navigate("settings", {}, undefined, forced);
 
-    const beforeUpdate = {
-      home: isLit("home"),
-      users: isLit("users"),
-      routeRuns,
-    };
     const routesApi = getRoutesApi(router);
 
     routesApi.update("home", { forwardTo: "settings" });
     routesApi.update("users", { forwardTo: "settings" });
     await router.navigate("settings", {}, undefined, forced);
 
-    expect({
-      beforeUpdate,
-      afterUpdate: { home: isLit("home"), users: isLit("users"), routeRuns },
-      usersLitWhenHomeLit,
-    }).toStrictEqual({
-      beforeUpdate: { home: false, users: false, routeRuns: 2 },
-      afterUpdate: { home: true, users: true, routeRuns: 2 },
-      usersLitWhenHomeLit: [true],
-    });
+    expect(seen).toStrictEqual([
+      { committed: true, home: false, users: false },
+      { committed: true, home: false, users: false },
+      { committed: true, home: true, users: true },
+    ]);
 
     router.stop();
   });
 
-  it("rethrows to the global handlers a throw from answers delivered on an emission that leaves the route as it was", async () => {
+  it("hands a throw of a component shown on a new answer to <Errored>, and nothing to the router's logger", async () => {
     const logged: string[] = [];
     const router = createRouter(routes, {
       logger: {
@@ -720,8 +698,6 @@ describe("RouterContext routeSelector (#2947)", () => {
 
       const forced = { force: true } as Parameters<typeof router.navigate>[3];
 
-      // The second forced navigation leaves `useRoute()` as it was.
-      await router.navigate("settings", {}, undefined, forced);
       getRoutesApi(router).update("users", { forwardTo: "settings" });
       await router.navigate("settings", {}, undefined, forced);
       await new Promise<void>((resolve) => {

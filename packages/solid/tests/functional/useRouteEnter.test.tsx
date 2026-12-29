@@ -11,8 +11,9 @@
 //
 // All other tests mirror the React suite 1:1.
 
+import { getRoutesApi } from "@real-router/core/api";
 import { render, renderHook } from "@solidjs/testing-library";
-import { createSignal, Errored, flush } from "solid-js";
+import { createEffect, createSignal, Errored, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -342,17 +343,43 @@ describe("useRouteEnter", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  // Mini-sprint F.4 (audit-6 Stage-2 #22) — route-reference dedup.
-  // The dedup now lives in the shared `createRouteEnterGate`
-  // (@real-router/sources, #1435) that this hook delegates to: the gate
-  // keeps a closed-over `lastHandledRoute: State | null` and checks
-  // `if (lastHandledRoute === route) return null;` before yielding a
-  // context. This guards against the (theoretically unreachable on Solid,
-  // kept for parity with React) case where the same route ref drives a
-  // second effect activation. The contract: even if the same `route`
-  // reference appears twice in the effect's run sequence, the handler fires
-  // AT MOST ONCE per unique route ref.
-  it("dedups by route reference — same route ref never triggers handler twice (Mini-sprint F.4)", async () => {
+  it("does not fire when routes.replace() keeps the page shown (#2946)", async () => {
+    const handler = vi.fn();
+    const shown = vi.fn();
+
+    const Reader = (): null => {
+      const route = useRoute();
+
+      createEffect(
+        () => route().route,
+        (state) => {
+          shown(state);
+        },
+      );
+
+      return null;
+    };
+
+    render(() => (
+      <RouterProvider router={router}>
+        <ProbeEnter handler={handler} options={{ skipSameRoute: false }} />
+        <Reader />
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+    getRoutesApi(router).replace([{ name: "about", path: "/about" }]);
+    flush();
+
+    // The page has a new state, and nobody has entered it again.
+    expect(shown.mock.lastCall?.[0]).toBe(router.getState());
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  // The shared `createRouteEnterGate` (@real-router/sources, #1435) answers at
+  // most once per `route.transition`. An effect that runs again over the states
+  // of one transition fires the handler AT MOST ONCE.
+  it("fires for every navigation, back to the same page included", async () => {
     const handler = vi.fn();
 
     renderHook(
@@ -373,17 +400,15 @@ describe("useRouteEnter", () => {
 
     expect(firstCallRoute.name).toBe("about");
 
-    // Now navigate to a NEW route and back. Each navigation gives a
-    // FRESH route object (router emits new State per navigation), so
-    // dedup never blocks legitimate flow.
+    // Now navigate to a NEW route and back. Each navigation has a
+    // transition of its own, so the gate never blocks legitimate flow.
     await router.navigate("test");
     await router.navigate("about");
 
     expect(handler).toHaveBeenCalledTimes(3);
 
     // The "about" route the handler received on the third call is a
-    // DIFFERENT reference than the first call — confirms the dedup
-    // guard never accidentally suppresses a real re-entry.
+    // DIFFERENT reference than the first call: a re-entry of the page.
     const thirdCallRoute = (handler.mock.calls[2]?.[0] as RouteEnterContext)
       .route;
 

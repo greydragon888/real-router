@@ -128,7 +128,8 @@ describe("scrollRestoration stress — rapid pushState", () => {
 
       expect(history.scrollRestoration).toBe("manual");
       expect(pagehide()).toBe(1);
-      expect(live()).toBe(1);
+      // The provider's and the utility's.
+      expect(live()).toBe(2);
 
       // Destroying the environment runs the utility's DestroyRef teardown.
       host.destroy();

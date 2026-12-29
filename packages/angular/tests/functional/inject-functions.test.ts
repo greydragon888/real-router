@@ -1,8 +1,10 @@
 import {
   Component,
+  computed,
   createComponent,
   createEnvironmentInjector,
   EnvironmentInjector,
+  inject,
   Injector,
   runInInjectionContext,
 } from "@angular/core";
@@ -20,6 +22,7 @@ import {
   injectRouterTransition,
   injectRouteUtils,
   provideRealRouter,
+  ROUTE,
 } from "@real-router/angular";
 
 import { countLiveSubscriptions } from "./helpers";
@@ -131,6 +134,13 @@ describe("inject functions", () => {
       });
     });
 
+    // A component in a page has one of its own, for the route of that page.
+    it("gives what is in no page the signal of ROUTE itself", () => {
+      runInInjectionContext(TestBed.inject(Injector), () => {
+        expect(injectRoute().routeState).toBe(inject(ROUTE).routeState);
+      });
+    });
+
     it("throws without provider", () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({});
@@ -161,6 +171,22 @@ describe("inject functions", () => {
       );
     });
 
+    it("may be called inside a computed", async () => {
+      const injector = TestBed.inject(Injector);
+      const name = computed(() =>
+        runInInjectionContext(
+          injector,
+          () => injectRoute().routeState().route.name,
+        ),
+      );
+
+      expect(name()).toBe("home");
+
+      await router.navigate("users");
+
+      expect(name()).toBe("users");
+    });
+
     it("propagates generic params type without runtime change", () => {
       type TypedParams = { id: string; tab: string } & Params;
 
@@ -187,9 +213,9 @@ describe("inject functions", () => {
 
       fixture.detectChanges();
 
-      // The provider's ROUTE source, the sync-commit source of injectRoute and
-      // the node source of injectRouteNode each hold a router subscription.
-      expect(live()).toBe(3);
+      // The provider's, its ROUTE's, the sync-commit source of injectRoute and
+      // the node source of injectRouteNode: a router subscription each.
+      expect(live()).toBe(4);
 
       // In a component context the #1466 sync-commit path is active: a
       // navigation drives the route sources and calls detectChanges() on this
@@ -202,14 +228,38 @@ describe("inject functions", () => {
       expect(fixture.componentInstance.node.routeState()).toBeDefined();
 
       // Teardown releases the component's listeners, the sync-commit ones
-      // included; the ROUTE source belongs to the environment and stays.
+      // included; the other two belong to the environment and go with it.
       fixture.destroy();
 
-      expect(live()).toBe(1);
+      expect(live()).toBe(2);
+
+      TestBed.resetTestingModule();
+
+      expect(live()).toBe(0);
     });
   });
 
   describe("injectRouteNode", () => {
+    it("renders the calling component in the task of the navigation (#1466)", async () => {
+      @Component({ template: "{{ node.routeState().route?.name ?? 'none' }}" })
+      class NodeConsumer {
+        protected readonly node = injectRouteNode("users");
+      }
+
+      const fixture = TestBed.createComponent(NodeConsumer);
+      const element = fixture.nativeElement as HTMLElement;
+
+      await fixture.whenStable();
+
+      expect(element.textContent).toBe("none");
+
+      const navigation = router.navigate("users");
+
+      expect(element.textContent).toBe("users");
+
+      await navigation;
+    });
+
     it("returns route signals for a node", () => {
       const injector = TestBed.inject(Injector);
 
@@ -241,7 +291,8 @@ describe("inject functions", () => {
           createEnvironmentInjector([provideRealRouter(router)], root),
           createEnvironmentInjector([provideRealRouter(router)], root),
         ];
-        const providersOwn = live();
+        // Each provider has one of its own.
+        const own = live();
         const trees = environments.map((environmentInjector) => {
           const tree = createComponent(UsersNodeTree, { environmentInjector });
 
@@ -250,24 +301,26 @@ describe("inject functions", () => {
           return tree;
         });
 
-        expect(live()).toBe(providersOwn + 1);
+        expect(live()).toBe(own + 1);
 
         await router.navigate("users");
         await router.navigate("users.profile", { id: "1" });
         await router.navigate("home");
         await router.navigate("users.profile", { id: "2" });
 
-        expect(live()).toBe(providersOwn + 1);
+        expect(live()).toBe(own + 1);
 
         for (const tree of trees) {
           tree.destroy();
         }
 
-        expect(live()).toBe(0);
+        expect(live()).toBe(own);
 
         for (const environment of environments) {
           environment.destroy();
         }
+
+        expect(live()).toBe(own - environments.length);
       });
     });
   });

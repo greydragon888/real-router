@@ -187,13 +187,14 @@ describe("RealLink / RealLinkActive routeParams (AOT)", () => {
       "a",
     )[1] as HTMLAnchorElement;
 
-    expect(live()).toBe(2);
+    // The provider's own, the Home link's and the target's.
+    expect(live()).toBe(3);
 
     fixture.componentInstance.target.set({ name: "users" });
     fixture.detectChanges();
 
     expect({ live: live(), href: anchor.getAttribute("href") }).toStrictEqual({
-      live: 1,
+      live: 2,
       href: "/users",
     });
   });
@@ -212,7 +213,8 @@ describe("RealLink / RealLinkActive routeParams (AOT)", () => {
       "a",
     ) as HTMLAnchorElement;
 
-    expect(live()).toBe(1);
+    // The provider's own, which stays, and the link's.
+    expect(live()).toBe(2);
 
     fixture.destroy();
     await router.navigate("users");
@@ -220,6 +222,6 @@ describe("RealLink / RealLinkActive routeParams (AOT)", () => {
     expect({
       live: live(),
       active: anchor.classList.contains("active"),
-    }).toStrictEqual({ live: 0, active: false });
+    }).toStrictEqual({ live: 1, active: false });
   });
 });

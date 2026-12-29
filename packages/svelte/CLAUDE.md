@@ -23,7 +23,7 @@ import {
 } from "@real-router/svelte/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `svelte` >= 5.29.0 — the first release with `{@attach}`, which `link()` is for
+**Peer dependencies:** `@real-router/core`, `svelte` >= 5.63.0 — the page switch of `RouteView` is written for it and later, and its cells hold from there on
 
 **Architecture:** Primarily flat structure (one `utils/` subdir for `createHttpStatusSink`). All code lives in `src/`. **Two entry points** — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). RouteView included but without `keepAlive` (Svelte has no equivalent).
 
@@ -359,28 +359,62 @@ Files with the `.svelte.ts` extension use Runes (`$state`, `$derived`, `$effect`
 <p>{route.current?.name}</p>
 ```
 
-**Corollary — all readers gone → subscription dropped → reconciled on re-show.**
-The laziness cuts both ways. When **every** `.current` reader disappears at once
-— e.g. the whole app sits behind a plain `{#if loggedIn}` login-gate — the last
-subscriber unwinds and the underlying `createRouteSource` disconnects from the
-router. A navigation that happens _while hidden_ (a post-login deep-link
-redirect, a restored route) fires while the source has no readers; when the gate
-re-opens, the first `.current` read re-subscribes and the source **catches up**
-the missed navigation — a read with no listener and the first subscribe both
-answer from the router — so the reader sees the **current** route (not a stale
-pre-navigation snapshot). Unlike React (needs `<Activity>`) or Solid (needs a
-lifted-source composition), Svelte reaches this hide/show cycle with an ordinary
-`{#if}` around the readers — the widest reachability in the adapter series, and a
-realistic auth-flow pattern.
+**`RouterProvider` keeps the route source connected.** It subscribes in an
+`$effect.pre`, ahead of its children, and leaves when it unmounts. So `useRoute()`
+and `useRouteEnter()` of a page know the navigation that opened the page even when
+nothing else in the application reads the route (#2946).
 
-The subscription simply drops whenever **no** reader is mounted — a single live
-`RouteView`, a `useRoute()` consumer, or a template `{route.current}` anywhere
-keeps it connected. The catch-up on re-show is the `@real-router/sources`
-catch-up ([#765](https://github.com/greydragon888/real-router/issues/765),
+**Corollary — a node's readers all gone → its subscription dropped → reconciled on
+re-show.** A node source has no such holder. When **every** `.current` reader of
+`useRouteNode("users")` disappears at once — they sit behind an ordinary
+`{#if loggedIn}` — the last subscriber unwinds and the source disconnects from the
+router. When the gate re-opens, the first `.current` read re-subscribes and the
+source **catches up** with the navigations made meanwhile — a read with no listener
+and the first subscribe both answer from the router — so the reader sees the
+**current** route, with `previousRoute` unset. The same goes for a whole
+`RouterProvider` behind an `{#if}`. Unlike React (needs `<Activity>`) or Solid
+(needs a lifted-source composition), Svelte reaches this hide/show cycle with an
+ordinary `{#if}` around the readers.
+
+The catch-up is that of `@real-router/sources`
+([#765](https://github.com/greydragon888/real-router/issues/765),
 [#2909](https://github.com/greydragon888/real-router/issues/2909)), pinned by
-`tests/functional/reactive-lifecycle.test.ts` (P1: "a {#if}-gated
-route.current reader is fresh after off → navigate → on"); a `.current` read
-outside a reactive context, by `tests/functional/untracked-read-2909.test.ts`.
+`tests/functional/reactive-lifecycle.test.ts` (P1); a `.current` read outside a
+reactive context, by `tests/functional/untracked-read-2909.test.ts`.
+
+### A Page That Navigates While It Renders (#2946)
+
+A page may find that its record is missing in its `<script>` or in an
+`$effect.pre`, and call `router.navigateToNotFound()` there. Svelte does not run a
+block again for a change made during the block's first run, and the page renders
+inside that run at the URL the application opens at, and in a section that a link has
+just opened. `RouteView` looks at the route again once its blocks have run, and shows
+the 404 a few microtasks after them. The cells:
+`tests/functional/not-found-from-the-page-2946.test.ts` and "pages that send the
+visitor on" in `tests/functional/RouteView.test.ts`.
+
+- **A test waits for the page a visitor is sent to**, with `findBy…` or
+  `await userEvent.click(…)`. Right after `flushSync()`, and after one `await tick()`
+  behind a `navigate()`, the page that sends them on may still be there.
+- **An `{#if}` or a `{#key}` of the application's own does not look again.** At the URL
+  the application opens at, a page that it shows itself stays, and a layout that it
+  puts around `RouteView` by the route is still the one of the first page when the next
+  one opens in it. There, call the router from `$effect` or `onMount`, or in a guard.
+- **The page goes once it has mounted**, so its clean-up runs. The exception, after a
+  link, is a page that calls the router from an `$effect.pre` which reads the route:
+  that effect runs again for the next route, and Svelte runs the blocks with it. The page
+  goes unmounted, as under an `{#if}` of the application's own, and no `onDestroy` of it
+  runs. What an `$effect.pre` returns always runs.
+- **Write `onDestroy` above an effect that navigates.** Svelte takes the page away from
+  under that effect, and calls no `onDestroy` that stands below it. The handler of
+  `useRouteExit` goes with the page wherever it stands.
+- **Two pages that send the visitor to each other as they open** come to rest where
+  `RouteView` is what opens one after the other: after a hundred in a row it shows neither
+  until the next navigation, and an error names the route they stopped at. A loop that
+  Svelte carries by itself, after a link or between the `$effect`s of two pages, is left
+  to Svelte, which ends it with `effect_update_depth_exceeded`. When one of the two waits
+  first, for an `await` or an `async` guard, nothing counts them, and they go on without
+  end.
 
 ### Snippet Names Must Be Valid JS Identifiers
 
@@ -581,6 +615,8 @@ An anchor's `target` names the browsing context the URL should load into. Three 
 
 `self` renders when the active route name equals `nodeName`, and `notFound` is the fallback for `UNKNOWN_ROUTE`. Both are named props of `RouteView`, so the rest of its props — the segment snippets the walk reads — never holds them: even with a literal route named `self` or `notFound` (or `notFound.detail`), the snippet is **never** picked as a regular segment match. Use a different snippet name if you need to render a route literally called `self` or `notFound`.
 
+On a 404 no segment snippet matches, whatever the `nodeName`: a view in `{#key section}` with `nodeName={section}` gets the 404's own name there and shows its `self`, or its `notFound` when it has none.
+
 ### `RouterErrorBoundary.onError` Throws Are Swallowed
 
 If your `onError` callback throws, the boundary catches the error, logs it via `console.error`, and continues to render the fallback. Reactivity is not broken. This is intentional — analytics/logging code in `onError` should not be able to brick the boundary.
@@ -692,4 +728,4 @@ See also: [Svelte Integration — Server-Side Rendering](https://github.com/grey
 - `link()` **delegates events** — one set of `click` and `keydown` listeners on `document` for the page, not two per element → O(1) listeners for any number of links (#1253)
 - `EMPTY_PARAMS`, `EMPTY_OPTIONS` (frozen singletons in `src/constants.ts`) are used as default props in `Link` and as fallbacks in `link()` — avoids `{}` allocation per render / per click
 - `createRouteContext` builds `route`/`previousRoute` getter objects **once** per `RouterProvider` / `useRouteNode` call — avoids the per-access object allocation of a naïve double-getter pattern
-- `createSubscriber` is lazy — no subscription overhead until `.current` is read in a reactive context
+- `createSubscriber` is lazy — a node or an active source has no router subscription until `.current` is read in a reactive context; the provider's route source has one while the provider is mounted
