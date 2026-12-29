@@ -39,7 +39,7 @@ describe("ErrorContext type surface", () => {
 });
 
 describe("RouteView routeNode alias contract", () => {
-  // JIT mode quirk (see CLAUDE.md "Coverage Ceiling ~95%"): `setInput` does
+  // JIT mode quirk (see CLAUDE.md "Coverage Ceiling"): `setInput` does
   // not propagate to signal-based inputs, so we verify the alias contract
   // statically. The runtime contract — that `[routeNode]` is the public
   // template binding (because `nodeName` would collide with

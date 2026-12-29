@@ -388,7 +388,7 @@ describe("RouteView component", () => {
   //   (3) Reactive dependency graph captured by `computed(...)` at
   //       construction does not re-attach when the underlying class fields
   //       are replaced via `Object.defineProperty`.
-  // All three are documented in CLAUDE.md "Coverage Ceiling (~95%)". The
+  // All three are documented in CLAUDE.md "Coverage Ceiling". The
   // production `matchEntries` logic IS exercised end-to-end by the AOT-
   // compiled examples in `examples/web/angular/nested-routes` and the SSR
   // examples. The smoke check below verifies that the `RouteView` class

@@ -334,6 +334,25 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     expect(anchor.classList.contains("current")).toBe(false);
   });
 
+  it("a realLink with an empty activeClassName takes no class on the active flip", async () => {
+    @Component({
+      template: `<a class="tab" realLink routeName="users" activeClassName=""
+        >U</a
+      >`,
+      imports: [RealLink],
+    })
+    class TestHost {}
+
+    const fixture = mount(TestHost);
+    const anchor = fixture.nativeElement.querySelector(
+      "a",
+    ) as HTMLAnchorElement;
+
+    await router.navigate("users");
+
+    expect(anchor.className).toBe("tab");
+  });
+
   it("realLinkActive toggles its custom class on active flips", async () => {
     @Component({
       template: `<div [realLinkActive]="'hl'" routeName="users">tab</div>`,

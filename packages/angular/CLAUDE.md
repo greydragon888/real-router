@@ -491,17 +491,20 @@ Despite the `subscribe` method name and `output()` source, the boundary's `onErr
 
 ## Coverage Ceiling — JIT Limitation, not Poor Testing
 
-Coverage thresholds sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code, the `src/**` glob. The report also takes `shared/dom-utils`, by its real path rather than the `src/dom-utils` symlink, and no threshold of angular's reads it: the `test` task of the `shared` workspace sums it with the other adapters' reports (#2552). The gap is **not untested code**: the ordinary non-JIT gaps are closed in the jit suite, and the aot project exercises every JIT-unreachable path (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, the href of a bound name, class transitions) with mutation-validated assertions.
+The coverage thresholds of branches and functions sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code, the `src/**` glob. The report also takes `shared/dom-utils`, by its real path rather than the `src/dom-utils` symlink, and no threshold of angular's reads it: the `test` task of the `shared` workspace sums it with the other adapters' reports (#2552). The gap is **not untested code**: the ordinary paths run in the jit suite, and the aot project runs every JIT-unreachable one (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, the href of a bound name, class transitions) with mutation-validated assertions.
 
-What keeps the floor below 100 is structural: **merge duplicates** (files tested in BOTH projects reach the merged report twice; the jit copy keeps the paths only AOT runs untaken, and the aot copy's map is too coarse to record them — see the gotcha below) and a few **AOT-emit phantom branches** (the angular#64583 class: branch records on lines whose every semantic path executes). Closing those would require evicting each Angular-entity file's tests wholly into the aot project and would still not guarantee 100% branches — measured and deliberately not pursued.
+What stays untaken is in `RouteView.ts`:
 
-**Root cause:** signal-based initializer APIs (`input()`, `contentChildren()`, …) only register through a compiler transform. Under plain vitest+esbuild there is no Angular transform, so `contentChildren` queries stay empty forever and any `[routeName]="value"` binding to a signal input fails with `NG0303: Can't bind to 'routeName' since it isn't a known property`. AOT compilation is the only way these paths execute.
+- **The jit copy of one conditional expression**, the `fullSegmentName` of `matchEntries`. The report joins the jit and the aot copy of a file by source position. The two copies end this expression at different columns, so it counts twice, and no jit test reaches it.
+- **Three functions the Angular compiler adds for TestBed**, `forwardRef(() => RouteMatch)` and one like it for each of the other two queries. Only an override of `RouteView` calls them.
+
+**Root cause:** signal-based initializer APIs (`input()`, `contentChildren()`, …) only register through a compiler transform. Under Vite's own transform there is no Angular one, so `contentChildren` queries stay empty forever and any `[routeName]="value"` binding to a signal input fails with `NG0303: Can't bind to 'routeName' since it isn't a known property`. AOT compilation is the only way these paths execute.
 
 ### AOT test project (`tests/aot/`) — #1512
 
 The package's `vitest.config.mts` declares two `test.projects` in ONE run:
 
-- **`jit`** — every `tests/**/*.test.ts` outside `tests/aot/**`, esbuild-transpiled. Tests pinning empty-query behavior (`"JIT: notFounds empty"`) belong here and stay valid.
+- **`jit`** — every `tests/**/*.test.ts` outside `tests/aot/**`, transpiled by Vite itself. Tests pinning empty-query behavior (`"JIT: notFounds empty"`) belong here and stay valid.
 - **`aot`** — only `tests/aot/**`, compiled by `@analogjs/vite-plugin-angular` (full Ivy). Hosts the `RouteView` fallback/duplicate-marker fixtures (K0 canary + S1/S2/M1-M4 from RFC #1439 §5) that are structurally unreachable under JIT. Fixtures asserting populated `contentChildren` live ONLY here — added to the jit project they would fail (empty queries), correctly.
 
 Coverage is a root-only vitest option: both projects merge into one report, so AOT-only hits count toward the thresholds and `RouteView.ts` needs no `/* v8 ignore */`.
@@ -509,9 +512,9 @@ Coverage is a root-only vitest option: both projects merge into one report, so A
 Gotchas baked into the setup (RFC `.claude/rfc-1512-aot-unit-coverage-ru.md`):
 
 - **`tsconfig.spec.aot.json` must force `module: ES2022` + `moduleResolution: bundler`.** The analog plugin emits by tsconfig `module`; the root's `NodeNext` + this package's `"type": "commonjs"` produce CJS emit → vitest rejects `require("vitest")`. It is an emit-format issue, solved entirely inside the spec tsconfig.
-- **A transform filter keeps the AOT emit down to the fixtures + `RouteView.ts` + `src/directives/`.** `aotScope`, a plugin listed after `angular()`, registers it from its `analog.setup()` hook: `angular()` takes no filter option and drops one passed to it without a word, so only the coverage floors go red. Every file the Angular compiler emits gets DIFFERENT function/statement source-ranges than esbuild, and the jit+aot coverage merge then double-counts that file's entries (a package-wide filter collapsed the functions metric 98.18% → 87.19%). Widen the filter only together with fixtures that actually execute the newly AOT-compiled file.
-- **`esbuild: {}` in the aot project config is load-bearing.** The plugin disables vite's built-in esbuild transform unless the user config sets one — without it, every `.ts` outside the transformFilter reaches the module runner as raw TS and rollup fails on `import type`.
-- **Merge duplicates in the merged report are expected.** Lines of dual-tested files that only AOT can run show as uncovered: the jit copy cannot run them, and the aot copy's coverage map does not hold them — the Angular emit maps few statements, so `pnpm test --project aot` shows no gap there without showing the lines run. The aot tests' assertions are what show it. Don't chase a line that waits for a bound input with more jit tests; it is unreachable there by construction. `RealLink`'s href write waits for none: a URL plugin's `buildUrl` answers a link that names no route, and a jit cell of `directives.test.ts` holds the write. Nor does compiling the dual-tested files with the Angular compiler in the jit project help: the jit copy then maps as coarsely, and the report reads 100 % on a third of their code (IMPLEMENTATION_NOTES, "Angular keeps its coverage floors").
+- **`AOT_SCOPE` keeps the AOT emit down to the fixtures + `RouteView.ts` + `src/directives/`.** `aotScope`, a plugin listed after `angular()`, registers it from its `analog.setup()` hook: `angular()` takes no filter option and drops one passed to it without a word, so only the coverage floors go red. The merged report can count a conditional or logical expression of a file in the list twice, once per project, so the list stays as short as the fixtures allow.
+- **The `oxc` option of the aot project is load-bearing, and so is `AOT_SCOPE` in its `exclude`.** The plugin turns Vite's own transform off unless the config sets it, and without it every `.ts` outside `AOT_SCOPE` reaches the module runner as TypeScript. A file the Angular compiler compiles stays out of that transform: the compiler reads it from disk, so behind a pass of Oxc its source map is taken for a map of that pass's output. The coverage of the file then lands on wrong lines, and every test stays green.
+- **A line that waits for a bound input is for an aot test**; no jit test reaches it. `RealLink`'s href write waits for none: a URL plugin's `buildUrl` answers a link that names no route, and a jit cell of `directives.test.ts` holds the write.
 - **`tests/aot/setup.ts` deliberately does NOT import `@angular/compiler`** — a present JIT compiler could mask a silent AOT-transform failure behind a partial JIT fallback. The K0 canary (`notFounds()` length) fails loudly instead.
 
 **What IS covered:**
@@ -524,14 +527,7 @@ Gotchas baked into the setup (RFC `.claude/rfc-1512-aot-unit-coverage-ru.md`):
 - `RouterErrorBoundary` 100% coverage via public API access (`boundary.errorContext()`, `boundary.onError.subscribe()`)
 - `src/dom-utils/` — the `shared/dom-utils` symlink: angular's tests run against it, and its report of the dir counts toward the sum the `test` task of the `shared` workspace holds at 100%
 
-**Paths to true 100% (deliberately not pursued):**
-
-1. Evict each Angular-entity file's tests wholly into the aot project (removes the jit-emit twin problem) — days of migration, kills the still-valid "JIT: empty" pins, and AOT-emit phantom branches would still block 100% branches.
-2. Refactor directives to extract logic into pure functions. Breaks component architecture.
-3. Access private fields via `(directive as any).isActive.set(...)`. Violates "test only public API" principle.
-4. Re-add targeted `v8 ignore` on merge-duplicate lines. Trades the honesty this whole effort restored for a number.
-
-**Design decision:** We prioritize honest test coverage over artificially inflated numbers. Every semantic path is executed and asserted somewhere in the two-project run; the residual percentage is a measurement artifact of merging two compiler emits, documented above.
+**No `v8 ignore` on what stays untaken.** The floors say how much that is.
 
 ## SSR Support
 

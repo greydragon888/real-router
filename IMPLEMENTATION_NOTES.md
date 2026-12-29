@@ -15158,6 +15158,8 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 
 ## Angular keeps its coverage floors: the aot copy cannot record the paths only AOT runs (2026-10-05)
 
+> **Updated (2026-12-29).** The map of the aot copy was wrong, not coarse. It is right now, and the floors of statements and lines are 100: "The aot coverage of `packages/angular` lands on the lines it runs".
+
 **Problem.** After Vue, Svelte and Solid, Codecov's remaining Angular lines — 19, in `RouteView.ts`, `RealLink.ts` and `RealLinkActive.ts` — looked like jit-emit twins of lines the aot project covers, as the package's notes said. Measured, the aot side covers nothing there: the Angular emit maps few statements. Of `RouteView.ts`, the aot coverage map holds statements on 19 lines, the merged report on 54, and of the lines Codecov counts as uncovered only one is among the 19. `pnpm test --project aot` shows no gap on those lines because its map does not hold them.
 
 **Probe.** Compiling the three files with the Angular compiler in the jit project as well, so that both projects emit them alike:
@@ -20641,6 +20643,8 @@ Dependabot's refresh of the root's `dev-dependencies` group (run 52042803685) en
 
 ## The aot project of `packages/angular` turns the JIT emit of Analog off (2026-12-27)
 
+> **Updated (2026-12-29).** The coverage figures below were read off a wrong source map: "The aot coverage of `packages/angular` lands on the lines it runs".
+
 **Problem.** The `aot` project of `packages/angular/vitest.config.mts` was not compiled ahead of time. `angular()` takes `jit` from the environment when the option is absent, and under Vitest that is `true`. The plugin then emits `__decorate` calls with signal metadata, and the template is compiled at run time. That metadata registers `input()` and `contentChildren()`, so every fixture passed, the K0 canary included.
 
 **Solution.** `jit: false` in the options of `angular()`.
@@ -21145,3 +21149,17 @@ Each needs an exception of its own. With the rule in the sources core keeps ever
 - Angular: an effect of the page that is still waiting for its run when the page is left does not run. In the release it ran if something above the page read the route. React, Vue and `@angular/router` do not run it either.
 
 **The guard.** `connected-source-shows-the-commit-2946.test.ts` holds the ways above and the borders of the exception, and `routeSource.properties.ts` holds the rule on random sequences of doors, from before `start()`. Neither compares its list with the router: a new door is a line in both. The read ahead of the source's turn has `node-source-read-ahead-2946.test.ts` and a property beside that one. The adapters: `not-found-from-the-page-2946` in React, Solid, Svelte and Angular (`tests/aot/`), `RouteView.hydration-2946` in Svelte for a page of the server, and in Angular `page-keeps-its-route-2946` for the page's own route and `page-being-left-2946` for the order of things.
+
+## The aot coverage of `packages/angular` lands on the lines it runs (2026-12-29)
+
+**Problem.** Codecov's patch check stood at 98.08 % on the pull request of #2946, which changes `RouteView.ts`: the lines of the file that only the aot project runs read as untaken. "Angular keeps its coverage floors" puts that down to a coarse map of the Angular emit. The map was wrong instead. `esbuild: {}` in the aot project turned Vite's own transform on for every `.ts`, the files of the Angular compiler among them. That transform ran first. The Angular plugin then read the file from disk and returned a map of the original source, which Vite took for a map of the Oxc output and chained with the one before it. So the aot copy of `RouteView.ts` held 24 statements on 21 lines, some of them on closing braces or inside the `@Component` metadata.
+
+**Solution.** The `oxc` option, with `AOT_SCOPE` in its `exclude`, in place of `esbuild: {}`. The transform filter of the Angular plugin reads `AOT_SCOPE` too, so one list says which of the two compiles a file. The floors of `src/**` move to what the report shows now, and a cell covers the one branch of the three files that no test took, a `RealLink` with an empty `activeClassName`.
+
+**Why.**
+
+- The option cannot simply go: the Angular plugin turns Vite's transform off unless the config sets it, and all six aot files then fail to parse the TypeScript of the other modules.
+- No test tells a right map from a wrong one, since the modules run the same. The floors do: with `esbuild: {}` back, statements, branches and lines miss them.
+- `AOT_SCOPE` stays narrow. The report can count a conditional or logical expression of a file that both projects compile twice, and with all of `src/` in the list the branches read 95.57 % and the functions 97.95 %.
+
+**Measured (2026-12-29).** The aot copy of `RouteView.ts` holds 56 statements on 48 lines, and the merged report shows every line of the package's own code as run. `src/**` before and after: statements 98.23 → 100 %, branches 93.16 → 99.25 %, functions 99.34 → 98.26 %, lines 98.65 → 100 %. Functions go down for three that the Angular compiler adds for TestBed, which the wrong map had dropped. By Codecov's rules — they give Codecov's own 359 of 366 lines on the reports of run 52287513292 — the patch of the pull request goes from 98.08 % to 100 %.

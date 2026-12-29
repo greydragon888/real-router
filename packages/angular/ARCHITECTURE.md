@@ -348,18 +348,17 @@ tests/
 ├── functional/           # Unit tests per function/component/directive (vitest "jit" project)
 ├── aot/                  # AOT-compiled fixtures (vitest "aot" project)
 │   ├── setup.ts          # TestBed setup WITHOUT @angular/compiler (no JIT fallback masking)
-│   ├── routeview-fallback.aot.test.ts  # RouteView Self/NotFound + first-wins matrix
-│   └── directives.aot.test.ts          # RealLink / RealLinkActive signal-input paths
+│   └── *.aot.test.ts     # RouteView's pages and markers, RealLink / RealLinkActive signal-input paths
 ├── property/             # Property-based tests (separate config, test:properties)
 ├── stress/               # Stress tests (separate config, test:stress)
 └── setup.ts              # Angular TestBed + JSDOM environment setup (jit project)
 ```
 
-**Two vitest projects, one run:** `vitest.config.mts` declares `test.projects` — `jit` (the whole suite, esbuild-transpiled; `contentChildren` queries stay empty there) and `aot` (only `tests/aot/**`, compiled by `@analogjs/vite-plugin-angular` with full Ivy, where the queries populate for real). Coverage is a root-only option, so both projects merge into a single report and AOT-only hits count toward the thresholds — this is what allows `RouteView`'s fallback resolution to be covered without a `v8 ignore`.
+**Two vitest projects, one run:** `vitest.config.mts` declares `test.projects` — `jit` (the whole suite, transpiled by Vite itself; `contentChildren` queries stay empty there) and `aot` (only `tests/aot/**`, compiled by `@analogjs/vite-plugin-angular` with full Ivy, where the queries populate for real). Coverage is a root-only option, so both projects merge into a single report and AOT-only hits count toward the thresholds — this is what allows `RouteView`'s fallback resolution to be covered without a `v8 ignore`.
 
-**Coverage thresholds:** measured floors, enforced in `vitest.config.mts` — see the config comment for the merge-duplicate caveat.
+**Coverage thresholds:** measured floors, enforced in `vitest.config.mts`, whose comment names what stays untaken.
 
-**Why not 100%:** every semantic path is executed and asserted in the two-project run — the ordinary paths in the jit suite, the signal-input paths in the aot project. The residual percentage is a measurement artifact: files tested in BOTH projects reach the merged report twice — the jit copy keeps the paths only AOT runs untaken, and the aot copy's coverage map is too coarse to record them — plus a few phantom branches the AOT emit records on lines whose every semantic path executes. See CLAUDE.md "Coverage Ceiling" for the full analysis and why evicting tests into the aot project wholesale is deliberately not pursued.
+**Why not 100%:** every path of the package's own code runs in one of the two projects — the ordinary paths in the jit suite, the signal-input paths in the aot project. What stays untaken is in `RouteView`: the jit copy of one conditional expression, which the merged report keeps beside the aot copy, and three functions the Angular compiler adds for TestBed. See CLAUDE.md "Coverage Ceiling".
 
 ## See Also
 
