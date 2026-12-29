@@ -1,5 +1,32 @@
 # @real-router/react
 
+## 0.42.0
+
+### Minor Changes
+
+- [#3443](https://github.com/greydragon888/real-router/pull/3443) [`a1dd931`](https://github.com/greydragon888/real-router/commit/a1dd9317494ae7508b07181759a9c67ab995773a) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` ahead of `<RouteView.Self>` on a 404 ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  Both match there in a view whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`. `<RouteView.Self>` came first, so such a view showed the index page of a section at an unknown URL when it had no `<RouteView.Match>`, or only `exact` ones.
+
+  - To show that page at an unknown URL, put it in `<RouteView.NotFound>`.
+
+### Patch Changes
+
+- [#3436](https://github.com/greydragon888/real-router/pull/3436) [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouteView>` shows `<RouteView.NotFound>` when its page calls `router.navigateToNotFound()` ([#2946](https://github.com/greydragon888/real-router/issues/2946))
+
+  The router went to the not-found page at the same URL, and the screen kept the page that had found no record. A page of a nested `<RouteView>` went, and left its layout empty.
+
+  - A `<RouteView>` without a `<RouteView.NotFound>` is empty there, as at any URL the router does not know. Give it one.
+  - A `<RouteView>` whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`, shows its `<RouteView.NotFound>` on a 404. At an unknown URL it threw `Segment contains invalid characters`, and the application was gone from the page.
+  - An answer that comes after the visitor has left the page opens the 404 over the next one, where it went unseen before. Compare `router.getState()?.path` with the path of the request before calling `navigateToNotFound()`.
+  - After `force: true` onto the page shown and after `replace()` of the route table, `useRoute()` renders again, as after any other navigation, and `useRouteEnter()` with `skipSameRoute: false` runs for the `force`. An effect that depends on `route` and itself makes such a call no longer stops: let it depend on `route.path`.
+  - A `replace()` of the route table that drops the route of the page shown puts `<RouteView.NotFound>` on the screen until the next navigation lands. To keep the page, leave its route in the new table.
+  - After `force: true` onto the page shown, what a loader of `@real-router/ssr-data-plugin` published in `route.context` is gone until it runs again, as after a `reload`. Call `invalidate(router, "data")` ahead of the navigation.
+
+- Updated dependencies [[`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf), [`1dae904`](https://github.com/greydragon888/real-router/commit/1dae904be93fc9fc0c84a166ddc9217a28d636cf)]:
+  - @real-router/core@0.193.1
+  - @real-router/sources@0.21.0
+
 ## 0.41.3
 
 ### Patch Changes
