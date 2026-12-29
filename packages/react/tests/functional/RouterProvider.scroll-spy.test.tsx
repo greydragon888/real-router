@@ -1187,7 +1187,7 @@ describe("RouterProvider — scrollSpy", () => {
     expect(navigateSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("does not re-warn on invalid selector across a reconcile (silenced)", () => {
+  it("does not warn of an invalid selector again when the page changes", () => {
     const warnSpy = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
@@ -1204,8 +1204,7 @@ describe("RouterProvider — scrollSpy", () => {
     const afterMount = warnSpy.mock.calls.length;
 
     act(() => {
-      // A reconcile re-queries the invalid selector → the callback re-enters
-      // but returns early (already silenced), so no additional warning.
+      // A spy that has disabled itself does not read the page again.
       moInstances.at(-1)?.trigger([]);
       vi.advanceTimersByTime(300);
     });

@@ -1584,6 +1584,7 @@ const DIFFERENCE = {
     "shared/dom-utils/scroll-spy.ts › meet › getContainer",
     "shared/dom-utils/scroll-spy.ts › observeMatches › getContainer",
     "shared/dom-utils/scroll-spy.ts › reconcile › getContainer",
+    "shared/dom-utils/scroll-spy.ts › scrollsPage › getContainer",
   ],
 };
 

@@ -24,18 +24,23 @@ import type { NavigationOptions, Router, State } from "@real-router/core";
  *
  * **From then on the zone decides**: an anchor that has come into it takes over.
  * With none, the current one goes on while it is in the zone, and gives way to
- * the next one when it has left. See `pick` of `ObserverPair`.
+ * the next one when it has left. An anchor that the page adds while the current
+ * one stays where it was counts as on a page that opens with both (#3428). See
+ * `pick` of `ObserverPair`.
  *
  * **Anti-flicker gates** (RFC §5.2):
  * 1. `getTransitionSource(router).getSnapshot().isTransitioning` — no emit
- *    while a transition is in-flight (re-entrant lock). What it holds back is
- *    emitted when it is over.
+ *    while a transition is in-flight (re-entrant lock), nor before the router has
+ *    a state. What it holds back is emitted when it is over.
  * 2. The cooldown — no emit while a navigation may still be scrolling the page
  *    (e.g. `<Link hash>` click + smooth `scrollIntoView`). Spy's own emits are
  *    excluded via the synchronous `selfEmitting` mark — required so the spy
  *    doesn't rate-limit itself.
  * 3. `commitsAhead` — the page on screen is not the one the router shows yet.
  *    Only a view layer that gives `onShown` has such a time.
+ * 4. `awaitReports` — the page has drawn an anchor, and the browser has not told
+ *    yet whether it is in the zone. It tells that in the next frame, and the spy
+ *    waits for two at most.
  *
  * **Hash-only transition pipeline cost** (RFC §5.3): for same-route same-
  * params hash-only navigations, `getTransitionPath` returns empty
@@ -93,7 +98,7 @@ const NOOP_INSTANCE: ScrollSpy = Object.freeze({
 
 // Hardcoded internals (RFC §5.1 — promote only with evidence).
 const RAF_DEBOUNCE_MS = 150;
-const MUTATION_DEBOUNCE_MS = 250;
+const RECONCILE_MS = 250;
 const COOLDOWN_TIMEOUT_MS = 500;
 const STOP_MS = 150;
 const DEFAULT_ROOT_MARGIN = "-20% 0px -60% 0px";
@@ -378,16 +383,23 @@ const HALF_PX = 0.5;
 
 // =============================================================================
 // Subsystem: Observer pair (IntersectionObserver + MutationObserver)
-// IO + MO genuinely form one subsystem — both write/read `observed` set and
-// `reports` map, and reconcile flow couples them. Per Oracle Q10, splitting
-// would force cross-subsystem references that re-introduce the wiring
-// problem we're trying to solve.
+// IO + MO genuinely form one subsystem — both write/read the `observed` map, and
+// reconcile flow couples them. Per Oracle Q10, splitting would force
+// cross-subsystem references that re-introduce the wiring problem we're trying
+// to solve.
 //
-// Observers write `reports` from IO callbacks, and `flush()` in the main scope
-// compares them through `pick()` with what it saw the last time.
+// The IO callback writes its reports into `observed`, and `flush()` in the main
+// scope compares them through `pick()` with what it saw the last time.
 // =============================================================================
 
 interface ObserverPair {
+  /**
+   * Waits for the report of an anchor, if the browser has not given one yet, and
+   * tells whether it does. `onReady` ends the wait: with a report, or two frames
+   * later. A second wait does not follow it: a page may be drawn anew faster than
+   * the browser reports it.
+   */
+  awaitReports: () => boolean;
   /**
    * The anchor of the section that has taken over from `current` since the last
    * look, if any has. `current` is `null` when the address names no place on the
@@ -428,6 +440,10 @@ const UNKNOWN_ZONE: Box = {
   left: 0,
 };
 
+/** A browser gives this for an element that is not rendered. */
+const isNowhere = ({ right, bottom }: Box): boolean =>
+  right === 0 && bottom === 0;
+
 const isRendered = (element: Element): boolean =>
   // Safari before 17.4 has no `checkVisibility`.
   (element as Partial<Element>).checkVisibility?.() !== false;
@@ -435,6 +451,16 @@ const isRendered = (element: Element): boolean =>
 /** Whether `box` is one around `place`, and a scroll of it moves the place. */
 const isAround = (box: Element | null, place: Element | null): boolean =>
   box !== place && box?.contains(place) === true;
+
+const hasMoved = (from: Box, to: Box): boolean =>
+  Math.abs(to.top - from.top) + Math.abs(to.left - from.left) >= HALF_PX;
+
+/** Whether the two stand side by side, each in a column of its own. */
+const isBeside = (one: Box, other: Box): boolean =>
+  // Two empty anchors at the start of a line do not.
+  Math.abs(one.left - other.left) >= HALF_PX &&
+  // A browser may round the end of a column past the start of the next one.
+  (one.right < other.left + HALF_PX || other.right < one.left + HALF_PX);
 
 /** Whether the reader has gone from the section at `from` to the one at `to`. */
 const hasGivenWay = (from: Box, to: Box, zone: Box): boolean =>
@@ -447,31 +473,24 @@ const createObserverPair = (
   rootMargin: string,
   getContainer: () => HTMLElement | null,
   onIntersection: () => void,
+  onReady: () => void,
   onInvalidSelector: () => void,
   isStopped: () => boolean,
 ): ObserverPair => {
-  const observed = new Set<Element>();
-  // Whether each anchor is in the zone, by the last report of the browser. It
-  // reports changes only (W3C IO §3.2.1). An anchor goes from here when it leaves
-  // the DOM (see `reconcile`), and when it gets a new `id`.
-  const reports = new Map<Element, boolean>();
+  // The anchors on the page, and whether each is in the zone, by the last report
+  // of the browser. It reports an anchor in the first frame after `observe()`, and
+  // then its changes only (W3C IO, "Run the Update Intersection Observations
+  // Steps").
+  const observed = new Map<Element, boolean | undefined>();
   // Where the zone is, by the last report: the window may have changed since the
   // one before it.
   let zone = UNKNOWN_ZONE;
-  // What the spy has seen at the last look. It keeps no page that has left.
+  // What the spy has seen at the last look, and on which page. It keeps no page
+  // that has left.
   let seen = new WeakMap<Element, Sight>();
-
-  const look = (): Sight[] => {
-    const sights = [...reports].map(([anchor, isInZone]) => {
-      const box = anchor.getBoundingClientRect();
-
-      return { anchor, box, isInZone, isAbove: box.bottom < zone.top };
-    });
-
-    seen = new WeakMap(sights.map((sight) => [sight.anchor, sight]));
-
-    return sights;
-  };
+  let seenOn = "";
+  // The frame that ends the wait of a look for its reports, if they do not.
+  let lastFrame: number | null = null;
 
   let duplicateIdWarned = false;
   let mutationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -485,8 +504,20 @@ const createObserverPair = (
     }
 
     for (const { target, isIntersecting, rootBounds } of entries) {
-      reports.set(target, isIntersecting);
-      zone = rootBounds ?? UNKNOWN_ZONE;
+      // The report of one that has just gone may be on its way still.
+      if (observed.has(target)) {
+        observed.set(target, isIntersecting);
+      }
+
+      const bounds = rootBounds ?? UNKNOWN_ZONE;
+
+      if (!isNowhere(bounds)) {
+        zone = bounds;
+      }
+    }
+
+    if (lastFrame !== null) {
+      onReady();
     }
 
     onIntersection();
@@ -514,7 +545,8 @@ const createObserverPair = (
 
   let io = makeIo(observerContainer);
 
-  const observeMatches = (): void => {
+  /** `gone` is what the spy has seen of the anchors that have left, by `id`. */
+  const observeMatches = (gone: Map<string, Sight[]>): void => {
     const scope = getContainer() ?? document;
     let candidates: NodeListOf<Element>;
 
@@ -532,9 +564,14 @@ const createObserverPair = (
       // Detect duplicate ids once (RFC §7.7). The DOM permits duplicate ids
       // even though it is a markup bug; the spy keeps working but picks the
       // first one deterministically via the topmost-visible rule.
-      const id = (element as HTMLElement).id;
+      const { id } = element;
 
-      if (id && !duplicateIdWarned) {
+      // No address can name it.
+      if (!id) {
+        continue;
+      }
+
+      if (!duplicateIdWarned) {
         if (seenIds.has(id)) {
           duplicateIdWarned = true;
 
@@ -552,7 +589,15 @@ const createObserverPair = (
       }
 
       io.observe(element);
-      observed.add(element);
+      observed.set(element, undefined);
+
+      // Two elements may have one `id`, and come back in the same order.
+      const sight = gone.get(id)?.shift();
+
+      // The same section, drawn anew.
+      if (sight) {
+        seen.set(element, sight);
+      }
     }
   };
 
@@ -566,6 +611,7 @@ const createObserverPair = (
     subtree: true,
     attributes: true,
     attributeFilter: ["id"],
+    attributeOldValue: true,
   };
 
   // Null-then-assigned — the same forward-reference idiom as `flush` in the
@@ -575,28 +621,34 @@ const createObserverPair = (
   let mo: MutationObserver | null = null;
 
   const reconcile = (): void => {
+    const gone = new Map<string, Sight[]>();
+
     // Drop observed elements that left the DOM. Avoids observer holding
-    // strong refs to detached nodes. Also drop their accumulated entry so
-    // stale "was intersecting" state for a removed node cannot be picked
-    // by `pickTopmost` after the node is gone.
-    for (const element of observed) {
+    // strong refs to detached nodes, and keeps them from being picked.
+    for (const element of observed.keys()) {
       if (element.isConnected) {
         continue;
       }
 
+      const { id } = element;
+      const sight = seen.get(element);
+
+      // On another page the same `id` names another section.
+      if (sight && location.pathname === seenOn) {
+        gone.set(id, [...(gone.get(id) ?? []), sight]);
+      }
+
       io.unobserve(element);
       observed.delete(element);
-      reports.delete(element);
     }
 
     // Honour a container that mounted (or changed) after construction (#780).
     // The IntersectionObserver root and MutationObserver target cannot be
-    // mutated in place, so rebuild the pair under the new container. Clearing
-    // `observed` + `reports` makes the rebuild equivalent to constructing the
-    // spy with this container from the start: `observeMatches` below
-    // re-populates the tracked set from the new container's scope, and the
-    // stale reports (computed against the old root's geometry) are
-    // dropped — one empty debounce window, acceptable for a rare event.
+    // mutated in place, so rebuild the pair under the new container.
+    // `observeMatches` below re-populates `observed` from the new container's
+    // scope, and the stale reports (computed against the old root's geometry) are
+    // dropped. A page may be drawn anew together with its container: the sections
+    // in `gone` are the same.
     const nextContainer = getContainer();
 
     if (nextContainer !== observerContainer) {
@@ -605,72 +657,143 @@ const createObserverPair = (
       io.disconnect();
       io = makeIo(nextContainer);
       observed.clear();
-      reports.clear();
       seen = new WeakMap();
 
       mo?.disconnect();
       mo?.observe(nextContainer ?? document.body, MUTATION_OBSERVE_INIT);
     }
 
-    observeMatches();
+    observeMatches(gone);
   };
 
-  /**
-   * Whether an anchor has come that `reconcile` is about to observe. The report
-   * of it will have the spy look again.
-   */
-  const isReportDue = (): boolean =>
-    mutationTimer !== null &&
-    [...(observerContainer ?? document).querySelectorAll(selector)].some(
-      (anchor) => !reports.has(anchor),
-    );
+  const endWait = (): void => {
+    if (lastFrame !== null) {
+      cancelAnimationFrame(lastFrame);
+      lastFrame = null;
+    }
+  };
 
-  observeMatches();
+  /** Reconciles now if the page has changed. */
+  const catchUp = (): void => {
+    if (mutationTimer !== null) {
+      clearTimeout(mutationTimer);
+      mutationTimer = null;
+      reconcile();
+    }
+  };
+
+  const look = (): Sight[] => {
+    catchUp();
+
+    const sights = [...observed].map(([anchor, report]) => {
+      const box = anchor.getBoundingClientRect();
+
+      return {
+        anchor,
+        box,
+        // The report of one that has just come may be missing.
+        isInZone:
+          report ??
+          (zone !== UNKNOWN_ZONE && !isNowhere(box) && isIn(box, zone)),
+        isAbove: box.bottom < zone.top,
+      };
+    });
+
+    seen = new WeakMap(sights.map((sight) => [sight.anchor, sight]));
+    seenOn = location.pathname;
+
+    return sights;
+  };
+
+  observeMatches(new Map());
 
   mo = new MutationObserver((records) => {
-    // A new `id` changes no intersection, so nothing would be reported under
-    // it. This is how a framework that reuses its nodes draws the next page.
-    for (const { type, target } of records) {
-      if (type === "attributes" && observed.delete(target as Element)) {
-        io.unobserve(target as Element);
-        reports.delete(target as Element);
+    if (isStopped()) {
+      return;
+    }
+
+    // The `id` that each had: an app may write the same one again.
+    const ids = new Map<Node, string | null>();
+
+    for (const { type, target, oldValue } of records) {
+      if (type === "attributes" && !ids.has(target)) {
+        ids.set(target, oldValue);
       }
     }
 
-    if (mutationTimer !== null) {
-      clearTimeout(mutationTimer);
+    // A new `id` makes another section of the element, and changes no
+    // intersection, so nothing would be reported under it. This is how a
+    // framework that reuses its nodes draws the next page.
+    for (const [target, id] of ids) {
+      const element = target as Element;
+
+      if (id !== element.id && observed.delete(element)) {
+        io.unobserve(element);
+        seen.delete(element);
+      }
     }
 
-    mutationTimer = setTimeout(() => {
-      mutationTimer = null;
-      reconcile();
-    }, MUTATION_DEBOUNCE_MS);
+    // Not started over: a page may never stop changing.
+    mutationTimer ??= setTimeout(catchUp, RECONCILE_MS);
   });
 
   mo.observe(observerContainer ?? document.body, MUTATION_OBSERVE_INIT);
 
   return {
+    awaitReports(): boolean {
+      const isOver = lastFrame !== null;
+
+      endWait();
+      catchUp();
+
+      if (isOver || ![...observed.values()].includes(undefined)) {
+        return false;
+      }
+
+      // The page may be drawn anew before the next frame, which reports what is
+      // observed in its callbacks, too.
+      lastFrame = requestAnimationFrame(() => {
+        catchUp();
+        lastFrame = requestAnimationFrame(onReady);
+      });
+
+      return true;
+    },
     pick(current): Element | undefined {
       const before = seen;
-      const isAnchor = current !== null && reports.has(current);
+      const isAnchor = current !== null && observed.has(current);
       const now = look().filter(
         // A box around the current section is none that the reader comes to.
         ({ anchor }) => !isAnchor || !isAround(anchor, current),
       );
       const inZone = now.filter(({ isInZone }) => isInZone);
-      const come = inZone.filter(
-        ({ anchor }) => before.get(anchor)?.isInZone !== true,
-      );
+      const place = current?.getBoundingClientRect();
+      const last = current ? before.get(current) : undefined;
+      const isMoved = !place || !last || hasMoved(last.box, place);
+      // What grows above it does so, and a reader who scrolls up.
+      const isPushedDown = !!place && !!last && place.top > last.box.top;
+      const come = inZone.filter((sight) => {
+        const { anchor, box } = sight;
+        const from = before.get(anchor);
+
+        // A section that is drawn anew has not come again.
+        if (from) {
+          return !from.isInZone;
+        }
+
+        // While the current section stays where it was, what the page adds counts
+        // as on a page that opens. But a box gives way to what comes into it, for it
+        // may be one around the page, and a title to the text beside it.
+        return (
+          isMoved ||
+          isAround(current, anchor) ||
+          isBeside(last.box, box) ||
+          pickTopmost([last, sight], zone) === anchor
+        );
+      });
 
       if (current && come.length > 0) {
         return pickTopmost(come, zone);
-      }
-
-      // The sections of the next page are reported a while after it is drawn.
-      // Until then what stands in the zone still is a box around them, or a title
-      // beside them.
-      if (!current && come.length === 0 && isReportDue()) {
-        return undefined;
       }
 
       // A long section goes on when its heading has left through the top.
@@ -681,16 +804,18 @@ const createObserverPair = (
           // What is not rendered has its top and its bottom at 0.
           isRendered(anchor),
       );
-      const place = current?.getBoundingClientRect();
       const next = pickTopmost(
-        [...inZone, ...passed].filter(({ anchor, box }) => {
-          const from = before.get(anchor)?.box;
+        // Of two that begin at one line the first in the list is picked: a section
+        // that has come, and not the box around it.
+        [...come, ...inZone, ...passed].filter(({ anchor, box }) => {
+          const from = before.get(anchor);
 
           return (
-            // What stands still while the page scrolls is no section.
+            // What stands still while the page scrolls is no section. One that is
+            // drawn anew may have grown, and moved the current one.
             (!from ||
-              Math.abs(box.top - from.top) + Math.abs(box.left - from.left) >=
-                HALF_PX) &&
+              hasMoved(from.box, box) ||
+              (from.anchor !== anchor && isPushedDown)) &&
             (!place ||
               // A link may name what is no anchor: a part of a section, or a box
               // around the sections.
@@ -719,7 +844,9 @@ const createObserverPair = (
     look,
     scrollsAnchors: (box: Element): boolean =>
       box.scrollTop > 0 &&
-      [...observed].some((element) => box !== element && box.contains(element)),
+      [...observed.keys()].some(
+        (element) => box !== element && box.contains(element),
+      ),
     destroy(): void {
       io.disconnect();
       mo.disconnect();
@@ -729,8 +856,8 @@ const createObserverPair = (
         mutationTimer = null;
       }
 
+      endWait();
       observed.clear();
-      reports.clear();
     },
   };
 };
@@ -845,8 +972,8 @@ const createNamedPlace = (
   let page: Whereabouts = "away";
   // What has scrolled since the navigation.
   let scroller: Element | null = null;
-  // Where the last scroll has left what it moved.
-  let lastTop = Number.POSITIVE_INFINITY;
+  // How far up the page has gone since then, when the address names no place.
+  let highest = Number.POSITIVE_INFINITY;
   let rest: Position = { offset: 0, room: 0, at: 0, isOnScreen: false };
   // Nothing has scrolled since the navigation, and the page is not at the place.
   let isOverdue = false;
@@ -993,6 +1120,10 @@ const createNamedPlace = (
     );
   };
 
+  /** Whether `box` scrolls the page. A log or a ticker has a box of its own. */
+  const scrollsPage = (box: Element): boolean =>
+    box === (getContainer() ?? rootBox()) || observers.scrollsAnchors(box);
+
   const onScroll = (event: Event): void => {
     const box = scrolledBy(event);
 
@@ -1001,13 +1132,11 @@ const createNamedPlace = (
     }
 
     const place = findPlace();
-    const isGoingUp = box.scrollTop < lastTop;
-
-    lastTop = box.scrollTop;
 
     if (!place) {
       // A navigation that names none takes the page to its top.
-      if (isGoingUp && cooldown.active) {
+      if (cooldown.active && box.scrollTop < highest && scrollsPage(box)) {
+        highest = box.scrollTop;
         cooldown.start();
       }
 
@@ -1049,7 +1178,11 @@ const createNamedPlace = (
       place
         ? isAround(box, place) &&
           (page === "unasked" || hasScrolled() || isRightAt(place))
-        : page === "unasked"
+        : // Each turn of a wheel may end, and on the way down would put the end off.
+          page === "unasked" &&
+          box !== null &&
+          box.scrollTop <= highest &&
+          scrollsPage(box)
     ) {
       cooldown.endSoon();
     }
@@ -1064,6 +1197,7 @@ const createNamedPlace = (
   const start = (next: Whereabouts): void => {
     page = next;
     scroller = null;
+    highest = Number.POSITIVE_INFINITY;
     listen();
 
     if (next === "asked") {
@@ -1123,12 +1257,7 @@ const createNamedPlace = (
         (isHashNew || (page !== "away" && (isSamePage || isReplace(route))));
 
       start(isNamed ? "asked" : "unasked");
-
-      if (isNamed || isHashNew) {
-        cooldown.start();
-      } else {
-        judgeSoon();
-      }
+      cooldown.start();
     },
     isCurrent(): boolean {
       const place = findPlace();
@@ -1214,17 +1343,18 @@ export function createScrollSpy(
     silenced = true;
   });
 
-  const debouncer = createDebouncer(() => {
+  const judge = (): void => {
     flush?.();
-  }, RAF_DEBOUNCE_MS);
+  };
+
+  const debouncer = createDebouncer(judge, RAF_DEBOUNCE_MS);
 
   const observers = createObserverPair(
     selector,
     rootMargin,
     resolveContainer,
-    () => {
-      debouncer.schedule();
-    },
+    debouncer.schedule,
+    judge,
     () => {
       if (silenced) {
         return;
@@ -1247,21 +1377,26 @@ export function createScrollSpy(
   );
 
   flush = (): void => {
-    if (silenced) {
-      return;
-    }
-
-    // What has been reported stays for the next flush.
-    if (transitionSource.getSnapshot().isTransitioning || commitsAhead > 0) {
-      debouncer.holdBack();
-
+    // The end of the wait calls for a flush.
+    if (silenced || observers.awaitReports()) {
       return;
     }
 
     const state = router.getState();
 
-    // The end of the wait calls for a flush.
-    if (!state || place.isAwaited) {
+    // What has been reported stays for the next flush.
+    if (
+      !state ||
+      transitionSource.getSnapshot().isTransitioning ||
+      commitsAhead > 0
+    ) {
+      debouncer.holdBack();
+
+      return;
+    }
+
+    // So does the end of this one.
+    if (place.isAwaited) {
       return;
     }
 
