@@ -1,5 +1,13 @@
 # @real-router/react
 
+## 0.42.1
+
+### Patch Changes
+
+- [#3453](https://github.com/greydragon888/real-router/pull/3453) [`19caebf`](https://github.com/greydragon888/real-router/commit/19caebfdcf29b960ba7bd2c9a27ea0ff3e702a1c) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove a redundant `?? undefined` from the class name of `<Link>` for `typescript-eslint` 8.79; behavior is unchanged ([#3452](https://github.com/greydragon888/real-router/issues/3452))
+
+  A link that adds no active class passes its `className` on as it is.
+
 ## 0.42.0
 
 ### Minor Changes

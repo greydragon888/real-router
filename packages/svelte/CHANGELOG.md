@@ -1,5 +1,21 @@
 # @real-router/svelte
 
+## 0.29.1
+
+### Patch Changes
+
+- [#3457](https://github.com/greydragon888/real-router/pull/3457) [`4b47962`](https://github.com/greydragon888/real-router/commit/4b47962704de81c94c0db2b46d87a97880a8323e) Thanks [@greydragon888](https://github.com/greydragon888)! - The types hold under `moduleResolution: "nodenext"`, and webpack and Rspack find every module of the package ([#3450](https://github.com/greydragon888/real-router/issues/3450))
+
+  The files of the package imported one another without a file extension, which the resolution of ES modules requires.
+
+  - Under `node16` and `nodenext` TypeScript lost every type of the package's own: a composable was `any`, a component took any props, and with `skipLibCheck: true` no error named the cause. The types are the same as under `bundler` now.
+  - Code that passed only because of that may get the error it gets under `bundler`. Correct code can get one too: a library with `declaration: true` that exports `const MyLink = Link`, or a wrapper such as `() => useRouteUtils()`, and writes no type for it may get TS2883 or TS4023. Write the type, `typeof Link` or `ReturnType<typeof useRouteUtils>`. A re-export needs none.
+  - webpack and Rspack did not find the modules unless a rule set `fullySpecified: false` for the `.js` files of the package. The rule is not needed any more.
+
+- [#3453](https://github.com/greydragon888/real-router/pull/3453) [`19caebf`](https://github.com/greydragon888/real-router/commit/19caebfdcf29b960ba7bd2c9a27ea0ff3e702a1c) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove a redundant `?? undefined` from the class of `<Link>` for `typescript-eslint` 8.79; behavior is unchanged ([#3452](https://github.com/greydragon888/real-router/issues/3452))
+
+  A link that adds no active class passes its `class` prop on as it is.
+
 ## 0.29.0
 
 ### Minor Changes

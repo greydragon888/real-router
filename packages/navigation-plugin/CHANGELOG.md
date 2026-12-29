@@ -1,5 +1,13 @@
 # @real-router/navigation-plugin
 
+## 0.23.2
+
+### Patch Changes
+
+- [#3453](https://github.com/greydragon888/real-router/pull/3453) [`19caebf`](https://github.com/greydragon888/real-router/commit/19caebfdcf29b960ba7bd2c9a27ea0ff3e702a1c) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove a redundant `?? undefined` from `matchUrl()` for `typescript-eslint` 8.79; behavior is unchanged ([#3452](https://github.com/greydragon888/real-router/issues/3452))
+
+  `sourceElement` of the navigation metadata stays `null` in a browser whose `NavigateEvent` lacks that field.
+
 ## 0.23.1
 
 ### Patch Changes
