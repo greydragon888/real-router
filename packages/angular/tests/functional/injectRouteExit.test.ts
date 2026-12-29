@@ -12,12 +12,26 @@
 // All other tests mirror the React suite 1:1, but driven via TestBed
 // `runInInjectionContext` instead of `render(<RouterProvider>...)`.
 
-import { Component, Injector, runInInjectionContext } from "@angular/core";
+import {
+  ChangeDetectorRef,
+  Component,
+  Directive,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  NgZone,
+  runInInjectionContext,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { injectRouteExit, provideRealRouter } from "@real-router/angular";
+import {
+  injectRouteExit,
+  provideRealRouter,
+  ROUTER,
+} from "@real-router/angular";
 
 import type {
   RouteExitHandler,
@@ -218,6 +232,141 @@ describe("injectRouteExit", () => {
     // Three navigations → three observed values, each picking up the latest
     // `this.state` at the moment the handler runs.
     expect(observed).toStrictEqual(["initial", "changed", "changed-again"]);
+  });
+
+  it("may be called in an effect of the component", async () => {
+    const handler = vi.fn();
+
+    @Component({ template: "" })
+    class HostComponent {
+      readonly injector = inject(Injector);
+
+      readonly attached = effect(() => {
+        runInInjectionContext(this.injector, () => {
+          injectRouteExit(handler);
+        });
+      });
+    }
+
+    TestBed.configureTestingModule({ imports: [HostComponent] });
+
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await fixture.whenStable();
+    await router.navigate("about");
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the render in a directive as well", async () => {
+    const handler = vi.fn();
+
+    @Directive({ selector: "[fades]" })
+    class Fades {
+      readonly attached = (() => {
+        injectRouteExit(handler);
+
+        return true;
+      })();
+    }
+
+    @Component({ imports: [Fades], template: "<p fades>{{ name }}</p>" })
+    class HostComponent {
+      readonly name = "a page";
+    }
+
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigate("about");
+
+    expect(handler).not.toHaveBeenCalled();
+
+    fixture.detectChanges();
+    await router.navigate("home");
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  // An application may test the class of a component or a directive alone, with
+  // a stand-in for what the class asks Angular for. Nothing renders it there.
+  const elementRef = { provide: ElementRef, useValue: {} };
+  const changeDetectorRef = { provide: ChangeDetectorRef, useValue: {} };
+
+  it.each([
+    ["an ElementRef", elementRef],
+    ["a ChangeDetectorRef", changeDetectorRef],
+  ])(
+    "invokes the handler in a class that a test gives %s",
+    async (_what, standIn) => {
+      const handler = vi.fn();
+
+      TestBed.configureTestingModule({ providers: [standIn] });
+      setup(handler);
+      await router.navigate("home");
+
+      expect(handler).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("invokes the handler in a class that a test gives both without TestBed", async () => {
+    const handler = vi.fn();
+    const alone = Injector.create({
+      providers: [
+        { provide: ROUTER, useValue: router },
+        elementRef,
+        changeDetectorRef,
+      ],
+    });
+
+    runInInjectionContext(alone, () => {
+      injectRouteExit(handler);
+    });
+    await router.navigate("home");
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  describe("in a class that a test gives both, with no element", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      TestBed.configureTestingModule({
+        providers: [elementRef, changeDetectorRef],
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("leaves no error behind when the test ends at once", () => {
+      setup(vi.fn());
+      TestBed.resetTestingModule();
+
+      expect(() => {
+        vi.runAllTimers();
+      }).not.toThrow();
+    });
+
+    it("leaves no timer behind once Angular has rendered", () => {
+      setup(vi.fn());
+      TestBed.tick();
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // Under ZoneJS a timer of Angular's zone renders the application once more.
+    it("starts no timer in Angular's zone", () => {
+      const outside = vi
+        .spyOn(TestBed.inject(NgZone), "runOutsideAngular")
+        .mockReturnValue(undefined);
+      const timers = vi.getTimerCount();
+
+      setup(vi.fn());
+
+      expect(outside).toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(timers);
+    });
   });
 
   it("unsubscribes when the injection context is destroyed", async () => {

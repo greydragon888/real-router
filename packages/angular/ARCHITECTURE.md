@@ -56,7 +56,7 @@ src/                            # Main entry — client API
 │   ├── injectRouteUtils.ts     # RouteUtils from route tree (never reactive)
 │   ├── injectRouterTransition.ts  # Transition lifecycle Signal (isTransitioning, toRoute, fromRoute)
 │   ├── injectIsActiveRoute.ts  # Active state Signal
-│   ├── injectRouteExit.ts      # Wrap subscribeLeave with abort + same-route guards (cleanup via DestroyRef)
+│   ├── injectRouteExit.ts      # Wrap subscribeLeave with abort + same-route guards, once the component is rendered (cleanup via DestroyRef)
 │   ├── injectRouteEnter.ts     # Fire at mount and on later navigations via injectRoute() + effect() + transition.from
 │   ├── injectOrThrow.ts        # Internal helper — non-null inject() wrapper
 │   └── index.ts
@@ -64,6 +64,7 @@ src/                            # Main entry — client API
 │   ├── install.ts              # installPages + installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers
 │   ├── pages.ts                # PAGES — the pages of an application between two routes: one the router has left is paused and keeps its route, and the next one opens behind the announcement; SHOWN — what a RouteView keeps for its content
 │   ├── PageOutlet.ts           # RouteView's outlet: closes the page that is left in the view's turn, and opens the next one when PAGES lets it
+│   ├── render.ts               # renderNow — a render the adapter makes itself; injectIsRendered — whether the component or directive that asks has been rendered
 │   ├── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern used by RealLink/RealLinkActive (RouteView subscribes inline)
 │   └── createStableParams.ts   # shallowEqual content-stabilization of routeParams for RealLink/RealLinkActive
 ├── directives/                 # Directives
@@ -273,7 +274,7 @@ Opt-in via `provideRealRouter(router, { viewTransitions: true })`. Same wiring p
 
 `injectRouteExit(handler, options?)` and `injectRouteEnter(handler, options?)` mirror the React `useRouteExit` / `useRouteEnter` API in idiomatic Angular form (must be called inside an injection context).
 
-- **`injectRouteExit`** wraps `router.subscribeLeave` with the universal guards: reentrant abort pre-check, same-route skip default. Cleanup is bound to the injection context's `DestroyRef`. Handler can return a `Promise` — the router awaits it before committing the new state, giving router-coordinated exit timing for animations or auto-save scenarios.
+- **`injectRouteExit`** wraps `router.subscribeLeave` with the universal guards: reentrant abort pre-check, same-route skip default. In a component or a directive it waits for the render (`internal/render.ts`), so that the handler finds the elements it reads. Cleanup is bound to the injection context's `DestroyRef`. Handler can return a `Promise` — the router awaits it before committing the new state, giving router-coordinated exit timing for animations or auto-save scenarios.
 - **`injectRouteEnter`** runs its handler at creation and on each landing until the component is destroyed. Skip-initial via `route.transition.from` (undefined on the very first state); skip-same-route via `transition.from === route.name`. Reads from `injectRoute()` inside `effect()`; the effect is owned by the active context's `DestroyRef`.
 
 **Handler-reactivity caveat:** `inject*` functions run **once** during component construction; the handler is captured at injection time and is NOT swapped between change-detection cycles. The common pattern is to pass a class method (or arrow-property) — its identity is stable. To vary behavior over time, read signals **inside** the handler body. This contrasts with React/Preact, where the hook keeps a `handlerRef` updated on every render.

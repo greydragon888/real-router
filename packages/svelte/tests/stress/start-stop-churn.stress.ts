@@ -113,8 +113,8 @@ describe("Stress: start/stop churn (no navigation)", () => {
     const heapAfterMain = takeHeapSnapshot();
 
     // Active leave listeners must return to the same level after every cycle —
-    // useRouteExit's onDestroy(off) releases the subscribeLeave callback. A
-    // forgotten cleanup would leave 1000 dangling closures here.
+    // the clean-up of useRouteExit's effect releases the subscribeLeave
+    // callback. A forgotten one would leave 1000 dangling closures here.
     expect(probe.leaveActive()).toBe(leaveAfterWarmup);
 
     // router.subscribe is wired through @real-router/sources WeakMap cache;

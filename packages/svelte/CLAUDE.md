@@ -49,7 +49,7 @@ src/
 │   ├── useIsActiveRoute.svelte.ts        # Internal — used by Link only
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
-│   ├── useRouteExit.svelte.ts            # Wraps subscribeLeave with abort + same-route guards
+│   ├── useRouteExit.svelte.ts            # Wraps subscribeLeave with abort + same-route guards, from an $effect on
 │   ├── useRouteEnter.svelte.ts           # Fires at mount and on later navigations via $effect + transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                           # Svelte components (.svelte) — 10 total (4 client + 6 SSR)
@@ -292,6 +292,25 @@ prop changes). To vary behavior over time, read `$state` / `$derived` values
 
 Same applies to `useRouteEnter`. This contrasts with React/Preact, where
 `useRouteExit` keeps a `handlerRef` that's updated on every render.
+
+### `useRouteExit` Subscribes In `$effect` (#3376)
+
+So a page that has not mounted stays out of the leave cycle: its `bind:this` is not
+set yet, and a handler that reads it would throw and refuse the navigation. The rule
+is the docblock of `src/composables/useRouteExit.svelte.ts`. The rest follows from the
+order in which Svelte runs effects:
+
+- **Of components that mount together, the inner one is heard first.** A layout that
+  opens together with its page, at the URL the application opens at or in a section that
+  a link opens, mounts after the page, and does not hear a redirect that the page makes
+  as it mounts.
+- **A component that throws in its `onMount`**, with no `<svelte:boundary>` around it,
+  holds back the effects of the page it is in, and of a layout that mounts with the page,
+  until their state changes. The exit handlers wait with them.
+- **A test that calls `mount()` or `hydrate()` and navigates in the same task** calls
+  `flushSync()` in between.
+
+The cells: `tests/functional/exit-of-a-page-not-shown-3376.test.ts`.
 
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 

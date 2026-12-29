@@ -47,6 +47,12 @@ export type RouteExitHandler = (
  * The handler goes with the component. Must be called during component
  * initialization (synchronous in `<script>`).
  *
+ * **Only once mounted:** the handler subscribes in an `$effect`, when `bind:this`
+ * has run, and a page left before that effect runs nothing (#3376). Such is one
+ * that sends the visitor on from its `<script>` or an `$effect.pre`, or from an
+ * `$effect` or `onMount` that runs first: of a component in it, or its own above
+ * this call. So is one left while its `<script>` waits for an `await`.
+ *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
  * rejects `navigate()` with the handler's **original error** (a value that
@@ -118,10 +124,7 @@ export function useRouteExit(
   // The same-route + reentrant-abort guards and the Promise passthrough live
   // in the shared listener (@real-router/sources, #1435); the handler is
   // captured at init (Svelte composables run once).
-  //
-  // The effect's own cleanup, not `onDestroy`: Svelte calls no `onDestroy` of a
-  // page that an effect above it has taken away (#2946).
-  $effect.pre(() =>
+  $effect(() =>
     router.subscribeLeave(guardLeaveListener(handler, { skipSameRoute })),
   );
 }

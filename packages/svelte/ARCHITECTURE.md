@@ -92,7 +92,7 @@ src/
 │   ├── useIsActiveRoute.svelte.ts        # Active state subscription (internal — used by Link)
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
-│   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort + same-route guards (handler captured at init)
+│   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort + same-route guards, from an $effect on (handler captured at init)
 │   ├── useRouteEnter.svelte.ts           # Fire at mount and on later navigations via $effect + route.transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── attachments/

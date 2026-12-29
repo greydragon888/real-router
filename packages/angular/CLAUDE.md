@@ -43,7 +43,7 @@ src/                            # Main entry — client API
 │   ├── injectRouteUtils.ts
 │   ├── injectRouterTransition.ts
 │   ├── injectIsActiveRoute.ts
-│   ├── injectRouteExit.ts        # Wraps subscribeLeave with abort + same-route guards
+│   ├── injectRouteExit.ts        # Wraps subscribeLeave with abort + same-route guards, once the component is rendered
 │   ├── injectRouteEnter.ts       # Fires at mount and on later navigations via effect() + transition.from
 │   ├── injectOrThrow.ts          # Internal helper — non-null inject() wrapper
 │   └── index.ts
@@ -70,6 +70,7 @@ src/                            # Main entry — client API
 │   ├── install.ts              # installPages + installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers; the /ssr functions reach them through provideRealRouter
 │   ├── pages.ts                # PAGES — the pages of an application between two routes: one the router has left is paused and keeps its route, and the next one opens behind the announcement. SHOWN — what a RouteView keeps for its content (#2946)
 │   ├── PageOutlet.ts           # RouteView's outlet: closes the page that is left in the view's turn, and opens the next one when PAGES lets it (#2946)
+│   ├── render.ts               # renderNow — a render the adapter makes itself; injectIsRendered — whether the component or directive that asks has been rendered (#3447)
 │   ├── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern (RealLink, RealLinkActive; RouteView subscribes inline so it can call `detectChanges()`)
 │   └── createStableParams.ts   # shallowEqual content-stabilization for routeParams (RealLink, RealLinkActive) — #988
 ├── tokens.ts                   # ROUTER, NAVIGATOR, ROUTE InjectionTokens (leaf module — providers.ts re-exports them; declaring them in providers formed a value cycle with internal/install.ts, #1525)
@@ -279,6 +280,44 @@ class FormComponent {
 
 Same applies to `injectRouteEnter`. This contrasts with React/Preact, where
 `useRouteExit` keeps a `handlerRef` that's updated on every render.
+
+### `injectRouteExit` Waits For The Component To Be Rendered (#3447)
+
+An exit handler reads the page: an element, a `viewChild()`. So the listener asks first
+whether the component or directive has been rendered; the rule is the docblock of
+`injectRouteExit`. `injectIsRendered()` in `src/internal/render.ts` learns of the render
+in three ways, since no one of them covers all:
+
+1. **The adapter's own render.** `RouteView` and the route readers render in the task of
+   the navigation (#1466), and Angular calls no `afterNextRender()` for that. So the
+   adapter renders through `renderNow()`, which marks the render. An `effect()` of the
+   component notes the mark as the render reaches it, and the component is rendered when
+   that render is over. A plain `detectChanges()` in the adapter leaves no mark.
+2. **Angular's own pass**, through `afterNextRender()`. It takes the first phase,
+   `earlyRead`, because a page may navigate from an `afterNextRender()` of its own.
+3. **A timer**, for a component that stays on the page while an error, or a `detach()`
+   above it, keeps it from both. It asks whether the element is on the page. It is set
+   below the `effect()`, whose creation asks Angular for a pass, for that pass to come
+   first, and outside of Angular's zone, where every hook would cost one pass more.
+
+A component and a directive have both a `ChangeDetectorRef` and an `ElementRef`. Any
+other context, a root service or an initializer, has nothing to render, and neither has a
+class that a test makes without an application, where there is no `NgZone`. The handler
+hears every leave from the call on there, on the server too.
+
+What this does not cover:
+
+- **A component that the application renders with a `detectChanges()` of its own**, and
+  one that calls `injectRouteExit` when it is already on the page. Each is heard from
+  Angular's next pass or the next task on, whichever comes first.
+- **A handler that reads `viewChild.required()` after an error on its page.** The element
+  of the page is there, the query may have no answer, and the handler throws `NG0951`.
+- **A test that has not rendered the component.** `fixture.detectChanges()` renders it.
+  Under ZoneJS `await fixture.whenStable()` alone does not.
+
+The cells: `tests/aot/exit-of-a-page-not-shown-3447.aot.test.ts`, and
+`tests/functional/injectRouteExit.test.ts` for the class of a component that a test makes
+alone.
 
 ### Synchronous `router.navigate()` inside an `injectRouteExit` handler throws `REENTRANT_NAVIGATION`
 
