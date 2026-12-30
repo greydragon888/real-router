@@ -21459,6 +21459,18 @@ A page whose child suspends is not affected, nor is one behind `lazy()`: the hoo
 
 An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of its own has the same leftover in a component that suspends. `useRouteExit` is the way there.
 
+## The mutants of a fix are listed from its syntax tree (2026-12-30)
+
+**Problem.** Phase 4.5 of `/bugfix` mutates every condition and statement that a fix adds. Stryker lists them in a package with a config, and three packages of 23 have one: `core`, `logger-plugin` and `rx`. Elsewhere the author of the fix wrote the battery, and such a battery holds what its author thought of. In #3428 75 of 77 mutants met their expectation, and an enumeration of the same lines found five conditions that no test held. In #3375 44 of 44 did, and enumerations found four.
+
+**Solution.** `.claude/prompts/enum-mutants.mjs <base> <battery.json>` takes the lines that the working tree adds to `<base>` in `packages/*/src` and `shared/*`, in files that git does not track yet too, and writes their mutants as a battery for `.claude/prompts/mutants.mjs`. `/bugfix` names it in place of "by hand".
+
+**Why.**
+
+- **The list does not ask its author.** Each of the two tasks wrote an enumerator of its own. This one has the kinds of both.
+- **It says what it leaves out.** A kind of mutant that the script does not know is missing without a word. So it prints each added line of code on which no mutant starts, and each changed file that is not TypeScript.
+- **Measured.** On #3375, 194 added lines, it lists 177 mutants in half a second. All 155 of the task's own enumerator are among them, four as the deletion of the same statement. On #3346, 844 added lines, it lists 1175 in 15 seconds. esbuild parses every one.
+
 ## A page that has left runs no exit handler in React (#3375, 2026-12-30)
 
 **Problem.** `useRouteExit` of React subscribes in `useEffect`. React cleans that effect up after the layout effects of the page that opens in the same commit. So "no access, go to the login page", sent from the `useLayoutEffect` of the new page, asked the page that had just gone. Its refs were `null`, its handler threw, the router refused the redirect, and the visitor stayed on the page in between.
