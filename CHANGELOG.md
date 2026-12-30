@@ -7,6 +7,129 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-30]
 
+### @real-router/angular@0.31.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `<navigation-announcer>` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The application renders then over a router that runs and shows no page, and a link opens one. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the application, `navigateToNotFound(path)`. It is announced, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+
+  **Breaking Change:** a page that the application itself opens after the failure is announced, too.
+
+  - On a login page that `router.navigate("login")` opens then, the `<h1>` takes the focus from a field with `autofocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+### @real-router/navigation-plugin@0.24.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - A page that a `<Link>` opens after a failed `start()` no longer passes for the page of the document's load ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  Under `allowNotFound: false` an address that no route matches fails `start()`. The router runs then, and a `<Link>` opens a page. That page had the `navigationType` of the load: `"reload"` after F5, `"traverse"` after Back from another site, `"push"` on a visit. With the first two `scrollRestoration: { mode: "restore" }` opened it where the visitor had left it before, not at the top. So it was after a route's codec had refused the address, or a `start` interceptor had thrown.
+
+  - Such a page has the `navigationType` of its own navigation, `"replace"`, and opens as the page of any link does. The same goes for a page of `router.navigate()`, and for one that a `start` interceptor opens itself after the failure.
+  - A page that stays at the address belongs to the load, as before: the not-found page of `navigateToNotFound(path)`, or a route that the app adds for the address and opens. So does the page of another `start()`.
+
+  **Breaking Change:** on such a page `state.context.navigation` tells nothing of the load. Its `direction` is `"unknown"`, after a visit too, and a `canActivate` guard of the page finds no `state.context.navigation`, as in any `router.navigate()`. To learn how the document was opened, read `globalThis.navigation?.activation?.navigationType`.
+
+### @real-router/preact@0.30.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `announceNavigation` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The router runs then, and a link opens a page. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the app, `navigateToNotFound(path)`. It is announced, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+
+  **Breaking Change:** a page that the app itself opens after the failure is announced, too.
+
+  - On the login page of `start().catch(() => router.navigate("login"))` the `<h1>` takes the focus from a field with `autofocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+### @real-router/react@0.44.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `announceNavigation` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The router runs then, and a link opens a page. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the app, `navigateToNotFound(path)`. It is announced, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+
+  **Breaking Change:** a page that the app itself opens after the failure is announced, too.
+
+  - On the login page of `start().catch(() => router.navigate("login"))` the `<h1>` takes the focus from a field with `autoFocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+### @real-router/solid@0.33.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `announceNavigation` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The router runs then, and a link opens a page. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the app, `navigateToNotFound(path)`. It is announced once it is on screen, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+
+  **Breaking Change:** a page that the app itself opens after the failure is announced, too.
+
+  - On the login page of `start().catch(() => router.navigate("login"))` the `<h1>` takes the focus from a field with `autofocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+### @real-router/svelte@0.31.0
+
+### Minor Changes
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `announceNavigation` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The router runs then, and a link opens a page. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the app, `navigateToNotFound(path)`. It is announced, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+
+  **Breaking Change:** a page that the app itself opens after the failure is announced, too.
+
+  - On the login page of `start().catch(() => router.navigate("login"))` the `<h1>` takes the focus from a field with `autofocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+### @real-router/vue@0.32.0
+
+### Minor Changes
+
+- [#3490](https://github.com/greydragon888/real-router/pull/3490) [`4372a98`](https://github.com/greydragon888/real-router/commit/4372a9811f5f7376cbabf38f688f59d2aa75d76c) Thanks [@greydragon888](https://github.com/greydragon888)! - The adapter needs Vue 3.5.48 or later ([#3433](https://github.com/greydragon888/real-router/issues/3433))
+
+  **Breaking Change:** the peer dependency is `vue` `>=3.5.48`, where it was `>=3.3.0`. On an earlier Vue a page can fail to show as the route changes: up to 3.5.44 a `<Transition mode="out-in">` can leave the screen empty, and on 3.5.44 and 3.5.45 a page that comes back while it leaves a `<Transition>` can stay out of sight. What the adapter kept for Vue 3.3 and 3.4 is gone as well: there `createRouterPlugin` throws, for `app.onUnmount` came in 3.5.0.
+
+  **Migration:** update `vue` to 3.5.48 or later. With an earlier one npm refuses the install, pnpm and Bun warn. An application that stays on Vue 3.5 below 3.5.48 keeps `@real-router/vue` 0.31.1. On Vue 3.3 and 3.4 it keeps 0.31.0.
+
+- [#3489](https://github.com/greydragon888/real-router/pull/3489) [`87f963f`](https://github.com/greydragon888/real-router/commit/87f963f21684596487b978a1898191c757dddb3c) Thanks [@greydragon888](https://github.com/greydragon888)! - `announceNavigation` announces the page that a link opens after a first page that did not open ([#3364](https://github.com/greydragon888/real-router/issues/3364))
+
+  A guard can refuse the first page, or no route can match its address under `allowNotFound: false`. The router runs then, and a link opens a page. The announcer took that page for the page load: it said nothing, and the focus did not move to the `<h1>`.
+
+  - The page load is the page that `start()` opens, or the one that a guard sends it to. It is not announced, as before.
+  - When that page does not open, the next one is a navigation, whoever opens it: a link, the app, `navigateToNotFound(path)`. It is announced, and its `<h1>` takes the focus, as after any link.
+  - Another `start()` after the failure loads the page anew, and its page is not announced.
+  - A router that the app keeps in `ref()` or `reactive()` reaches the provider as a `Proxy`, and the page after a failure stays silent there, as before. Keep the router in `shallowRef()`, or pass it through `markRaw()`.
+
+  **Breaking Change:** a page that the app itself opens after the failure is announced, too.
+
+  - On the login page of `start().catch(() => router.navigate("login"))` the `<h1>` takes the focus from a field with `autofocus`. To leave the focus in the field, redirect in the guard, or open the page with `router.start("/login")`.
+  - The page that a `start` interceptor opens by a second `next()` is announced, though `start()` ends with it. To keep it silent, redirect in the guard; for an address that no route matches, ask `api.matchPath(path)` first and call `next()` once.
+
+
 ### @real-router/angular@0.30.1
 
 ### Patch Changes
