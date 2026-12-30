@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 // prefers-reduced-motion: reduce → @media rule sets `animation: none` on
 // [data-route-root]. With no animation registered, getAnimations() returns
-// [] and animateExit() resolves on the next rAF — the router unblocks
-// without waiting for the (non-existent) animationend event. Navigation
-// should complete in well under the normal 300 ms fade duration.
+// [] and the exit Promise of usePageAnimator resolves at once — the router
+// has nothing to wait for. Navigation should complete in well under the
+// normal 900 ms fade duration.
 test.describe("Reduced motion fallback", () => {
   test("navigation completes quickly without an animationend event", async ({
     page,
@@ -33,9 +33,9 @@ test.describe("Reduced motion fallback", () => {
     );
     const elapsed = Date.now() - t0;
 
-    // Without reduced-motion the fade keyframe runs 300 ms; the no-animation
-    // path resolves on the next rAF (~16 ms) plus React commit overhead.
-    // 200 ms is well below the normal 300 ms, so this catches the regression
+    // Without reduced-motion the fade keyframe runs 900 ms; with no animation
+    // the exit resolves at once, and only Svelte's change of the page is left.
+    // 200 ms is well below the normal 900 ms, so this catches the regression
     // where the keyframe accidentally still runs.
     expect(elapsed).toBeLessThan(200);
   });

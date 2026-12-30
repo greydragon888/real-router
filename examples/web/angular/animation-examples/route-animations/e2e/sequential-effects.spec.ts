@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-// Sequential semantics: subscribeLeave returns a Promise, the router blocks
-// until animationend fires. The new page's heading should not be visible
-// before the exit animation has had a chance to play through.
+// Sequential semantics: the leave listener returns a Promise, and the router
+// blocks until the exit animation is over. The new page's heading should not
+// be visible before the exit animation has had a chance to play through.
 //
 // Timing-based assertion: between Link.click() and the new heading becoming
 // visible, at least the duration of the exit animation (minus a small

@@ -67,14 +67,14 @@ click
   │     2. Same-route check → skip animation, return synchronously
   │     3. Hero-morph check → capture sourceRect via getBoundingClientRect
   │     4. Find [data-route-root] on the active leaf, set data-leaving="true"
-  │     5. Return animateExit(target) — a Promise<void>
+  │     5. Return Promise.allSettled(getAnimations().map(a => a.finished))
   │
   ├─ router.subscribeLeave Promise pending → router blocks
   │
   ├─ CSS @keyframes plays on [data-route-anim="…"][data-leaving]
   │     (900–2100 ms depending on route)
   │
-  ├─ animationend fires → animateExit Promise resolves → router unblocks
+  ├─ every .finished settles → the listener's Promise resolves → router unblocks
   │
   ├─ Activation guards run → setState → TRANSITION_SUCCESS
   │
@@ -133,7 +133,7 @@ This is the trade-off the recipe makes vs View Transitions, which gets persisten
 
 The sibling `view-transitions/` example needs `setTimeout(0)` inside its `subscribe` listener — a non-obvious detail explained at length in its README. The reason: VT enters a `update-callback-called` phase after `startViewTransition` is invoked, during which Chromium suppresses the rendering pipeline, and `requestAnimationFrame` callbacks scheduled during that window never fire.
 
-The CSS-classes recipe has no equivalent suppression. `subscribeLeave` returns a Promise; the router is genuinely waiting on `animationend`, not on a deferred coordinated through the rendering pipeline. After `animationend` resolves, the router activates the new state synchronously, Angular commits, and the entry keyframe plays on the new `[data-route-root]:not([data-leaving])` element via the natural CSS animation-on-mount semantics.
+The CSS-classes recipe has no equivalent suppression. The leave listener returns a Promise; the router is genuinely waiting on the `finished` promises of the page's animations, not on a deferred coordinated through the rendering pipeline. Once they settle, the router activates the new state, Angular commits, and the entry keyframe plays on the new `[data-route-root]:not([data-leaving])` element via the natural CSS animation-on-mount semantics.
 
 The only `setTimeout(0)` in this example is in the hero-morph branch (after `subscribe` fires) — and there it is needed because Angular's signal system flushes its DOM updates on the next microtask. `router.subscribe` fires synchronously when the router commits the new state, but the destination element does not exist in the DOM yet. We need to wait one task for Angular to commit before measuring the destination element's rect.
 

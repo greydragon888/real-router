@@ -31,9 +31,9 @@ test.describe("Abort safety", () => {
       page.getByRole("heading", { name: /Three approaches/ }),
     ).toBeVisible();
 
-    // After the dust settles, no leftover exit class. The cancelled
-    // navigations had their useEffect cleanup remove the wrapper anyway,
-    // but verify defensively.
+    // After the dust settles, no leftover exit class. The abort signal of a
+    // cancelled navigation took the class off, and Home has left the document
+    // since, but verify defensively.
     await page.waitForFunction(
       () =>
         document.querySelectorAll(".fade-out, .slide-out").length === 0,

@@ -82,9 +82,10 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Reduced motion — animationend never fires when animation:none, so   */
-/* useRouteAnimation falls back to a 50 ms timeout to release the      */
-/* router. The visual is an instant swap.                              */
+/* Reduced motion — when animation:none is applied, getAnimations()    */
+/* returns [], so Promise.allSettled([]) in useRouteAnimation          */
+/* resolves synchronously and the router unblocks instantly. The       */
+/* visual is an instant swap.                                          */
 /* ------------------------------------------------------------------ */
 
 @media (prefers-reduced-motion: reduce) {

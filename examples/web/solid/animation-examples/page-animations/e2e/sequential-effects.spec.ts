@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-// Same sequential semantics as route-animations: subscribeLeave returns a
-// Promise, the router blocks until animationend, only then does the new
-// page mount. Timing-based assertion: elapsed between click and the new
-// heading appearing must be ≥ exit duration minus a small epsilon.
+// Same sequential semantics as route-animations: the exit handler returns a
+// Promise, the router blocks until the exit animation is over, only then
+// does the new page mount. Timing-based assertion: elapsed between click and
+// the new heading appearing must be ≥ exit duration minus a small epsilon.
 test.describe("Sequential exit then entry", () => {
   test("router blocks the next page until the exit animation finishes", async ({
     page,

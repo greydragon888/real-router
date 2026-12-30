@@ -153,8 +153,9 @@ html[data-nav-direction="back"] [data-route-anim="slide"]:not(.leaving) {
 
 /* ------------------------------------------------------------------ */
 /* 4. Reduced motion                                                   */
-/* `animation: none` makes `animationend` never fire — animations.ts   */
-/* `Promise.race`s with a 50 ms timeout so the router still unblocks.  */
+/* `animation: none` means getAnimations() returns [], so              */
+/* `Promise.allSettled([])` in usePageAnimator resolves                */
+/* synchronously — the router unblocks instantly without animation.    */
 /* ------------------------------------------------------------------ */
 
 @media (prefers-reduced-motion: reduce) {

@@ -44,7 +44,7 @@ test.describe("Abort safety", () => {
     );
 
     // getAnimations() should also drain — only the entry animation on
-    // About's [data-route-root] is allowed (it finishes within 300 ms).
+    // About's [data-route-root] is allowed (it runs for 900 ms).
     await page.waitForFunction(
       () => document.getAnimations().length <= 1,
       null,
