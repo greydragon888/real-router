@@ -414,6 +414,7 @@ const HOPS = new Map<string, string>([
   ["packages/solid/src/RouterProvider.tsx › createPageQueue()", OWN],
   ["packages/solid/src/RouterProvider.tsx › mountFeature()", OWN],
   ["packages/solid/src/context.ts", OWN],
+  ["packages/solid/src/page.ts", OWN],
   ["packages/solid/src/createRouteSelector.ts › Reader", OWN],
   ["packages/solid/src/directives/link.tsx › activations.navigate", OWN],
   ["packages/solid/src/directives/link.tsx › settlers", OWN],
@@ -453,6 +454,7 @@ const HOPS = new Map<string, string>([
     "packages/svelte/src/components/RouteView.helpers.ts › lookAgain().look",
     OWN,
   ],
+  ["packages/svelte/src/page.svelte.ts", OWN],
   ["packages/validation-plugin/src", OWN],
   ["packages/vue/src/RouterProvider.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
@@ -554,6 +556,9 @@ const OWN_PROTOCOL = new Map<string, string>([
     NAVIGATIONS,
   ],
   ["packages/solid/src/directives/link.tsx › link › then:catch", NAVIGATIONS],
+  ["packages/solid/src/page.ts › ownExit › then:Promise.race", ITS_OWN],
+  ["packages/solid/src/page.ts › ownExit › then:Promise.resolve", ITS_OWN],
+  ["packages/solid/src/page.ts › ownExit › then:then", ITS_OWN],
   ["packages/sources/src/canonicalJson.ts › spellDate › then:call", INTRINSIC],
   [
     "packages/sources/src/internal/notifyIsolated.ts › notifyIsolated › then:catch",
@@ -602,6 +607,12 @@ const OWN_PROTOCOL = new Map<string, string>([
     "packages/svelte/src/attachments/link.ts › stopPropagation › then:call",
     INTRINSIC,
   ],
+  ["packages/svelte/src/page.svelte.ts › ownExit › then:Promise.race", ITS_OWN],
+  [
+    "packages/svelte/src/page.svelte.ts › ownExit › then:Promise.resolve",
+    ITS_OWN,
+  ],
+  ["packages/svelte/src/page.svelte.ts › ownExit › then:then", ITS_OWN],
   [
     "packages/validation-plugin/src/type-guards/guards/params.ts › visitContainer › then:call",
     INTRINSIC,
@@ -664,6 +675,16 @@ const HOLDERS = new Map<string, string>([
     "packages/core/src/types/api.ts › PluginApi.addInterceptor#1",
     "consumed:addInterceptor",
   ],
+]);
+
+/** The calls that give what a function handed to them returns. */
+const RUNNERS: ReadonlySet<string> = new Set([
+  "@angular/core/types/core.d.ts › untracked()#0",
+  "@solidjs/signals/dist/types/core/core.d.ts › runWithOwner()#1",
+  "@solidjs/signals/dist/types/core/core.d.ts › untrack()#0",
+  "packages/vue/src/untracked.ts › untracked()#0",
+  "svelte/types/index.d.ts › untrack()#0",
+  "typescript/lib/lib.es5.d.ts › Promise.then#0",
 ]);
 
 /** A holder's verdict → the cell that holds what it holds. */
@@ -1081,6 +1102,10 @@ const RESULTS = new Map<string, string>([
     PLATFORM_STANDARD,
   ],
   [
+    "packages/solid/src/components/RouteView/RouteView.tsx › ownExit › call:RouteExitHandler",
+    "consumed:subscribeLeave",
+  ],
+  [
     "packages/solid/src/components/RouteView/components.tsx › children › call:createMarker().getChildren",
     RENDER_PROP,
   ],
@@ -1099,6 +1124,14 @@ const RESULTS = new Map<string, string>([
   [
     "packages/solid/src/hooks/useRouteEnter.tsx › useRouteEnter › call:RouteEnterHandler",
     PLATFORM_STANDARD,
+  ],
+  [
+    "packages/solid/src/hooks/useRouteExit.tsx › onLeave › call:RouteExitHandler",
+    "consumed:subscribeLeave",
+  ],
+  [
+    "packages/solid/src/page.ts › ownExit › call:RouteExitHandler",
+    "consumed:subscribeLeave",
   ],
   [
     "packages/sources/src/guardLeaveListener.ts › guardLeaveListener › call:LeaveHandler",
@@ -1135,6 +1168,14 @@ const RESULTS = new Map<string, string>([
   [
     "packages/svelte/src/composables/useRouteEnter.svelte.ts › useRouteEnter › call:RouteEnterHandler",
     PLATFORM_STANDARD,
+  ],
+  [
+    "packages/svelte/src/composables/useRouteExit.svelte.ts › onLeave › call:RouteExitHandler",
+    "consumed:subscribeLeave",
+  ],
+  [
+    "packages/svelte/src/page.svelte.ts › ownExit › call:RouteExitHandler",
+    "consumed:subscribeLeave",
   ],
   [
     "packages/vue/src/components/Link.ts › invokeUserOnClick › call:OnClickHandler",
@@ -1496,6 +1537,10 @@ const TOKEN_PLACES = new Map([
     PLATFORM_STANDARD,
   ],
   [
+    "packages/svelte/src/components/RouteView.svelte › ownExit › onExit",
+    "returned:RouteView",
+  ],
+  [
     "packages/svelte/src/components/RouterErrorBoundary.svelte › <module> › onError",
     PLATFORM_STANDARD,
   ],
@@ -1506,6 +1551,10 @@ const TOKEN_CELLS = new Map<string, string>([
   [
     "consumed:Lazy",
     "packages/svelte/tests/functional/Lazy.test.ts › should handle loader errors gracefully",
+  ],
+  [
+    "returned:RouteView",
+    "packages/svelte/tests/functional/exit-of-a-page-that-has-left-3463.test.ts › $whose holds the visitor for as long as it asks to",
   ],
 ]);
 
@@ -1534,6 +1583,7 @@ const TOKEN_NAMES = new Set([
   "loader",
   "onClick",
   "onError",
+  "onExit",
   "onSelect",
   "operator",
   "predicate",
@@ -1699,6 +1749,7 @@ function layoutOf(package_: string): Layout {
     emitter: "none › none",
     adopter: "packages/core/src/utils/thenable.ts › adoptThenable()",
     holders: HOLDERS,
+    runners: RUNNERS,
   };
 }
 
@@ -2308,11 +2359,11 @@ describe("the census of the calls into the application's code outside core (#311
     ).toStrictEqual([]);
   });
 
-  it("every holder holds a hand-off, and its verdict names the cell that holds it", () => {
+  it("every holder and every runner takes a hand-off, and a holder's verdict names the cell that holds it", () => {
     const held = union((unit) => unit.results.held);
 
     expect(
-      [...HOLDERS.keys()].filter((holder) => !held.has(holder)),
+      [...HOLDERS.keys(), ...RUNNERS].filter((taker) => !held.has(taker)),
     ).toStrictEqual([]);
     expect([...new Set(HOLDERS.values())].toSorted(byText)).toStrictEqual(
       [...HOLDER_CELLS.keys()].toSorted(byText),
@@ -2421,6 +2472,7 @@ describe("the census reads what the packages outside core hand the application (
     export type Unlisted = () => unknown;
     export declare function watch(source: unknown, callback: () => unknown): void;
     export declare function later(callback: () => unknown): void;
+    export declare function run<T>(callback: () => T): T;
     export declare function useSlots(): { default?: Slot; other?: Unlisted };
     export declare function adopt(value: unknown): Promise<unknown> | undefined;
   `;
@@ -2444,7 +2496,7 @@ describe("the census reads what the packages outside core hand the application (
     }
   `;
   const VIEW = `
-    import { adopt, later, useSlots, watch } from "lib";
+    import { adopt, later, run, useSlots, watch } from "lib";
     import type { Options } from "./types";
     export class View {
       onDone: (() => void) | undefined;
@@ -2456,6 +2508,8 @@ describe("the census reads what the packages outside core hand the application (
       watched(): void { watch(1, () => this.#options.onValue()); }
       adopted(): void { watch(1, () => adopt(this.#options.onValue())); }
       handedOn(): void { later(() => this.#options.onValue()); }
+      ran(): void { watch(1, () => run(() => this.#options.onValue())); }
+      ranFor(): void { run(() => this.#options.onValue()); }
       slotted(): unknown[] { return useSlots().default?.() ?? []; }
       unlisted(): void { useSlots().other?.(); }
       effected(): void { this.#options.onEffect(); }
@@ -2492,6 +2546,7 @@ describe("the census reads what the packages outside core hand the application (
     emitter: "none › none",
     adopter: "node_modules/lib/index.d.ts › adopt()",
     holders: new Map([["lib/index.d.ts › watch()#1", "consumed:watch"]]),
+    runners: new Set(["lib/index.d.ts › run()#0"]),
   };
   const found = census(layout, [...overrides.keys()], new Set(), overrides);
   const results = deriveResults(found, layout);
@@ -2525,14 +2580,23 @@ describe("the census reads what the packages outside core hand the application (
     return calls;
   };
 
-  it("a function handed to a holder is held by it, and to any other library call escapes", () => {
+  it("a function handed to a holder is held by it, one handed to a runner goes as the call does, and to any other library call escapes", () => {
     expect(results.verdicts.get("view.ts › watched › call:Listener")).toBe(
       "consumed:watch",
+    );
+    expect(results.verdicts.get("view.ts › ran › call:Listener")).toBe(
+      "consumed:watch",
+    );
+    expect(results.verdicts.get("view.ts › ranFor › call:Listener")).toBe(
+      "dropped:ranFor",
     );
     expect(results.verdicts.get("view.ts › handedOn › call:Listener")).toBe(
       "escaped:handedOn (an argument of later)",
     );
-    expect([...results.held]).toStrictEqual(["lib/index.d.ts › watch()#1"]);
+    expect([...results.held].toSorted(byText)).toStrictEqual([
+      "lib/index.d.ts › run()#0",
+      "lib/index.d.ts › watch()#1",
+    ]);
   });
 
   it("a library's function type a transport names is a place, and one no ledger names is not", () => {

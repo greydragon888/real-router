@@ -313,6 +313,11 @@ export interface Layout {
    * its verdict.
    */
   readonly holders: ReadonlyMap<string, string>;
+  /**
+   * The calls that give what a function handed to them returns, printed as the
+   * holders are.
+   */
+  readonly runners: ReadonlySet<string>;
 }
 
 const LIB = /[/\\]node_modules[/\\]/u;
@@ -2152,7 +2157,7 @@ class ResultWalker {
   readonly discarded = new Map<string, number>();
   /** `file:line` of each adoption, `allSettled` and `catch` the walks reached. */
   readonly reached = new Set<string>();
-  /** The holders a hand-off reached, as `Layout.holders` names them. */
+  /** The holders and the runners a hand-off reached, as `Layout` names them. */
   readonly held = new Set<string>();
   #seam: Seam | undefined;
   #enclosing: ReadonlySet<ts.Node> = new Set();
@@ -3069,6 +3074,12 @@ class ResultWalker {
       this.held.add(holder);
 
       return lost(held);
+    }
+
+    if (holder !== undefined && this.layout.runners.has(holder)) {
+      this.held.add(holder);
+
+      return { calls: [call], ends: new Set() };
     }
 
     if (this.#placeCalls.has(call)) {

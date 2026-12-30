@@ -85,6 +85,7 @@ src/
 ├── context.ts                  # Four InjectionKeys — three public (RouterKey, NavigatorKey, RouteKey) + one @internal (HTTP_STATUS_KEY for /ssr)
 ├── useRefFromSource.ts         # Ref bridge (shallowRef + onScopeDispose)
 ├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
+├── untracked.ts                # Internal — runs a function whose reads are no dependency of the effect around it, for useRouteExit
 ├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # /ssr — SSR-feature subpath (8 exports)

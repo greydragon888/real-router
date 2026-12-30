@@ -49,7 +49,7 @@ src/
 │   ├── useIsActiveRoute.svelte.ts        # Internal — used by Link only
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
-│   ├── useRouteExit.svelte.ts            # Wraps subscribeLeave with abort + same-route guards, from an $effect on
+│   ├── useRouteExit.svelte.ts            # Wraps subscribeLeave with the guards of its docblock, from an $effect on
 │   ├── useRouteEnter.svelte.ts           # Fires at mount and on later navigations via $effect + transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                           # Svelte components (.svelte) — 10 total (4 client + 6 SSR)
@@ -77,6 +77,7 @@ src/
 │   └── createHttpStatusSink.ts           # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.svelte
 ├── context.ts                            # Four string keys (ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY, HTTP_STATUS_KEY — last is internal)
+├── page.svelte.ts                        # Internal — the page that a component is on, for useRouteExit (#3463)
 ├── constants.ts                          # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons), NOOP
 ├── createReactiveSource.svelte.ts        # Reactive bridge (createSubscriber from svelte/reactivity)
 ├── createRouteContext.svelte.ts          # Helper that builds RouteContext from a reactive source (used by RouterProvider + useRouteNode)
@@ -131,6 +132,8 @@ An `exports` path that names no file does not fail the build: `svelte-package` p
 - `NAVIGATOR_KEY` (`"real-router:navigator"`) — Navigator (stable, derived from router)
 - `ROUTE_KEY` (`"real-router:route"`) — `{ navigator, route: { current }, previousRoute: { current } }` (reactive `.current` getters update on navigation)
 
+The page that a component is on is a context too, internal and for `useRouteExit` alone (`src/page.svelte.ts`). Its key is the router itself: a page of one router may hold a provider of another. `RouterProvider` sets the root around all the views, and each `<RouteView>` sets the page that it shows.
+
 **Subscription Layer:** Composables use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`, `createDismissableError`) via `createReactiveSource` (createSubscriber from `svelte/reactivity`).
 
 ## Composables
@@ -144,7 +147,7 @@ An `exports` path that names no file does not fail the build: `svelte-package` p
 | `useRouteUtils()`                  | `RouteUtils`                                                                                     | Never                                          |
 | `useRouterTransition()`            | `{ current: RouterTransitionSnapshot }` — includes `isLeaveApproved` field                       | `.current` changes on transition start/end     |
 | `useIsActiveRoute()`               | `{ current: boolean }`                                                                           | **INTERNAL ONLY**                              |
-| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured at init) | Never (subscription is stable)                 |
+| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort, same-route and own-page guards (handler captured at init) | Never (subscription is stable)                 |
 | `useRouteEnter(handler, options?)` | `void` — fires at mount and on each later navigation while mounted, via `useRoute()` + `$effect` (handler captured at init)  | Never (effect runs on `route.current` changes) |
 
 ## Exports
@@ -162,7 +165,7 @@ An `exports` path that names no file does not fail the build: `svelte-package` p
 | `useRouteNode(name)`                                             | Composable | Subscribe to specific node changes                           |
 | `useRouteUtils()`                                                | Composable | Get route tree utilities                                     |
 | `useRouterTransition()`                                          | Composable | Subscribe to transition state                                |
-| `useRouteExit(handler, options?)`                                | Composable | Subscribe to `subscribeLeave` with abort + same-route guards |
+| `useRouteExit(handler, options?)`                                | Composable | Subscribe to `subscribeLeave` with abort, same-route and own-page guards |
 | `useRouteEnter(handler, options?)`                               | Composable | Fire at mount and on each later navigation via `$effect`                  |
 | `link(params)`                                                   | Attachment | Make an element of your own a link: `{@attach link(…)}`      |
 | `createDirectionTracker` / `DirectionTracker`                    | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |
@@ -312,6 +315,29 @@ order in which Svelte runs effects:
 
 The cells: `tests/functional/exit-of-a-page-not-shown-3376.test.ts`.
 
+### A `useRouteExit` Handler Hears the Exit From Its Own Page (#3463)
+
+A page is still there, and its handler with it, while Svelte creates the next one, and for
+as long as its `out:` plays. The rule is the docblock of
+`src/composables/useRouteExit.svelte.ts`. How the hook knows its own exit:
+
+- **On a page of a `<RouteView>`** a handler no longer runs once the view has opened another
+  page, or none. Every view around the component is asked.
+- **Elsewhere**, in a header or on a page under an `{#if}` of the application's own, it runs
+  only if the component stays on the screen. In the middle of an update that is not known of
+  a component that Svelte has not come to: one behind the page that it creates, or the page
+  before. There the handler waits for the next microtask, and `navigate()` with it: when the
+  call in a page's `<script>` returns, the router is still on that page.
+
+Of two navigations in one task a handler hears both (#3484): Svelte has not shown the route
+between them. One that waits for an animation of its page has seen it play by then, and holds
+the second. A redirect by `forwardTo` is one navigation. By a guard, or from
+`router.subscribe()` a microtask later, it is two.
+
+What a handler reads is no dependency of an `$effect` that calls `navigate()`.
+
+The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.ts`.
+
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 
 A `useRouteExit` exit handler runs as a transition-event listener — it is
@@ -335,6 +361,10 @@ stack, where navigation is allowed):
   });
 </script>
 ```
+
+A handler that has waited for the next microtask (the section above) is off that stack,
+and a `router.navigate()` right in it goes through. Defer it all the same: the same
+handler runs at once for most exits.
 
 A `useRouteEnter` handler runs in an effect, after the router has announced the
 navigation: `router.navigate()` works there.
@@ -382,10 +412,10 @@ Files with the `.svelte.ts` extension use Runes (`$state`, `$derived`, `$effect`
 <p>{route.current?.name}</p>
 ```
 
-**`RouterProvider` keeps the route source connected.** It subscribes in an
-`$effect.pre`, ahead of its children, and leaves when it unmounts. So `useRoute()`
-and `useRouteEnter()` of a page know the navigation that opened the page even when
-nothing else in the application reads the route (#2946).
+**`RouterProvider` keeps the route source connected.** The block that renders its
+children reads the route, from before they are created until the provider unmounts.
+So `useRoute()` and `useRouteEnter()` of a page know the navigation that opened the
+page even when nothing else in the application reads the route (#2946).
 
 **Corollary — a node's readers all gone → its subscription dropped → reconciled on
 re-show.** A node source has no such holder. When **every** `.current` reader of
@@ -426,8 +456,8 @@ visitor on" in `tests/functional/RouteView.test.ts`.
 - **The page goes once it has mounted**, so its clean-up runs. The exception, after a
   link, is a page that calls the router from an `$effect.pre` which reads the route:
   that effect runs again for the next route, and Svelte runs the blocks with it. The page
-  goes unmounted, as under an `{#if}` of the application's own, and no `onDestroy` of it
-  runs. What an `$effect.pre` returns always runs.
+  may go unmounted then, as under an `{#if}` of the application's own, and no `onDestroy`
+  of it runs. What an `$effect.pre` returns always runs.
 - **Write `onDestroy` above an effect that navigates.** Svelte takes the page away from
   under that effect, and calls no `onDestroy` that stands below it. The handler of
   `useRouteExit` goes with the page wherever it stands.

@@ -71,6 +71,7 @@ src/
 ├── ssr.ts                                # /ssr subpath — 8 SSR-feature exports
 ├── RouterProvider.svelte                 # Context provider — wires router to Svelte tree
 ├── context.ts                            # Four string context keys (ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY, HTTP_STATUS_KEY — last is internal)
+├── page.svelte.ts                        # Internal — the page that a component is on, for useRouteExit
 ├── constants.ts                          # EMPTY_PARAMS, EMPTY_OPTIONS, EMPTY_ACTIVE_OPTIONS, NOOP (frozen singletons)
 ├── createReactiveSource.svelte.ts        # Reactive bridge — createSubscriber from svelte/reactivity
 ├── createRouteContext.svelte.ts          # Helper — builds RouteContext from a reactive source (RouterProvider + useRouteNode)
@@ -92,7 +93,7 @@ src/
 │   ├── useIsActiveRoute.svelte.ts        # Active state subscription (internal — used by Link)
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
-│   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort + same-route guards, from an $effect on (handler captured at init)
+│   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort, same-route and own-page guards, from an $effect on (handler captured at init)
 │   ├── useRouteEnter.svelte.ts           # Fire at mount and on later navigations via $effect + route.transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── attachments/
@@ -169,18 +170,19 @@ export function createReactiveSource<T>(source: RouterSource<T>): {
 
 This is the idiomatic Svelte 5 pattern for bridging external subscriptions into the Runes reactive graph.
 
-`RouterProvider` adds a listener of its own to its route source, from an `$effect.pre`, for as long as it is mounted. A source that connected with its first reader would connect after the navigation that opened the reader's page, and could not name the previous route.
+The block in which `RouterProvider` renders its children reads the route, so its route source is connected for as long as the provider is mounted. A source that connected with a reader on a page would connect after the navigation that opened the page, and could not name the previous route.
 
 ## Context Architecture
 
-Three separate string keys serve different update frequencies:
+Three string keys serve the application, at different update frequencies. The router itself is the key of an internal context, for `useRouteExit`:
 
 ```
 RouterProvider
 ├── setContext(ROUTER_KEY, router)                              # Stable — never changes
 ├── setContext(NAVIGATOR_KEY, navigator)                        # Stable — derived from router
-└── setContext(ROUTE_KEY, { navigator, route, previousRoute }) # Reactive — .current getters update on navigation
-    └── {@render children()}
+├── setContext(ROUTE_KEY, { navigator, route, previousRoute }) # Reactive — .current getters update on navigation
+└── setContext(router, the root page)                           # Internal; each <RouteView> sets a page of its own
+    └── {@render show(children)()}                              # `show` notes the route that Svelte begins to show
 ```
 
 **Why string keys, not typed InjectionKeys:**
@@ -196,6 +198,16 @@ Separating `ROUTER_KEY` and `NAVIGATOR_KEY` keeps each context value focused. `R
 | `ROUTER_KEY`    | `Router` instance                                               | No — stable object reference                       | `useRouter`, `useRouteUtils`, `useRouterTransition`, `useRouteNode` |
 | `NAVIGATOR_KEY` | `Navigator`                                                     | No — stable object reference                       | `useNavigator`                                                      |
 | `ROUTE_KEY`     | `{ navigator, route: { current }, previousRoute: { current } }` | Yes — `.current` getters read from reactive source | `useRoute`                                                          |
+
+### The Page a Component Is On
+
+Svelte creates the next page before it removes the one that the router has left, and keeps that one for as long as its `out:` plays. The subscription of `useRouteExit` lives as long as the component, so by itself it hears the exits of the pages that come after. The page context, `src/page.svelte.ts`, says which exit is the component's own. Its key is the router itself, for a page of one router may hold a provider of another. `Page.ownExit(handler)` gives a function that runs the handler unless the exit is known to be another page's:
+
+- **On a page of a `<RouteView>`** the exit is another page's once the view has drawn another page, or none. Until then the page around the view is asked, whatever route is being left. The view does not look up which page that route opens: a log-out that removes the route of the page puts a 404 in its place and asks no handler, so the page's exit is the one from the 404.
+- **The root**, in `RouterProvider`, is a page of every route, and asks whether the component stays on screen. From the moment when Svelte begins to show a route until it has come to the component there is no answer, so the handler waits for the next microtask, by which Svelte has come to every component that stays.
+- **`Page.turn()`** is called by a `<RouteView>` as it opens another page. What is around the view stays then, so the handler runs at once, and its promise holds the router only while the component is there. Waiting there would mount a page that goes unmounted otherwise: one that sends the visitor on from an `$effect.pre` which reads the route.
+
+A provider may be on a page of another provider of the same router, so a root asks the page around it, and hands `turn` on to it.
 
 ## Subscription Patterns
 
@@ -254,6 +266,7 @@ RouteView (.svelte)
 ├── page = $derived — the snippet of the active route: getActiveSegment(routeName, nodeName, snippets) finds the first matching segment key, else notFound on UNKNOWN_ROUTE, else self on the node itself, else none
 ├── again = $state.raw({}) — page reads it. An $effect behind the blocks has a microtask write it when the router is on another route than the one they have run for, which is so after a page that navigates while it renders, and after a route that has left the node: the blocks have closed then, and the write draws nothing. It has its turn ahead of the effects of the page, so a page that throws as it mounts does not take it away
 ├── lookAgain / beginRun / isOneTooMany — that write, and the count of the pages that Svelte draws for it, one after another. Past a hundred the view opens none until the next navigation. The count is one for all views of a router. It goes from the run of the blocks at the route the write has found until Svelte has drawn, so an ordinary navigation is not in it, one that comes ahead of that run included. Svelte draws in its own time: a flush of the view's own that a page throws in would stop every component on the document
+├── setPage(router, …) — the page of the components in the view, for useRouteExit (see "The Page a Component Is On")
 └── {#if the node is active}
         {#key page}
             {@render page?.()}

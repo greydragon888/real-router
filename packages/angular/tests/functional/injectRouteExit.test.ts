@@ -22,6 +22,7 @@ import {
   Injector,
   NgZone,
   runInInjectionContext,
+  signal,
 } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
@@ -232,6 +233,33 @@ describe("injectRouteExit", () => {
     // Three navigations → three observed values, each picking up the latest
     // `this.state` at the moment the handler runs.
     expect(observed).toStrictEqual(["initial", "changed", "changed-again"]);
+  });
+
+  it("what the handler reads is no dependency of an effect that navigates", async () => {
+    const exits = signal(0);
+
+    setup(async () => {
+      // The bound ends the loop of an effect that depends on the signal.
+      if (exits() < 5) {
+        exits.set(exits() + 1);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+
+    @Component({ template: "" })
+    class SendsTheVisitorOn {
+      readonly attached = effect(() => {
+        void router.navigate("about");
+      });
+    }
+
+    TestBed.createComponent(SendsTheVisitorOn).autoDetectChanges();
+    await vi.waitFor(() => {
+      expect(router.getState()?.name).toBe("about");
+    });
+
+    expect(exits()).toBe(1);
   });
 
   it("may be called in an effect of the component", async () => {

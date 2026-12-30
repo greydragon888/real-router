@@ -52,6 +52,7 @@ src/
 ├── useRefFromSource.ts         # Ref bridge — converts RouterSource to ShallowRef
 ├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
 ├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
+├── untracked.ts                # Internal — runs a function whose reads are no dependency of the effect around it, for useRouteExit
 ├── composables/
 │   ├── useRouter.ts            # Router instance from inject (never reactive)
 │   ├── useNavigator.ts         # Navigator from inject (never reactive)

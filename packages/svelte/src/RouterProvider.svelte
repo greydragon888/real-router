@@ -14,6 +14,7 @@
     createViewTransitions,
     skipPageLoadCommits,
   } from "./dom-utils/index.js";
+  import { setRootPage } from "./page.svelte.js";
 
   import type {
     RouteAnnouncerOptions,
@@ -199,10 +200,6 @@
   // is created lazily on boundary mount — after the error — and never sees it.
   // svelte-ignore state_referenced_locally
   primeErrorSource(router);
-  // Connected while the app is mounted, whether or not something reads the
-  // route: a source that connected for the page that reads it would miss the
-  // navigation that opened the page, and `useRouteEnter` with it.
-  $effect.pre(() => source.subscribe(() => {}));
   const reactive = createReactiveSource(source);
   const routeContext = createRouteContext(navigator, reactive);
 
@@ -212,6 +209,9 @@
   // Context exposes the navigator derived once from the stable router.
   setContext(NAVIGATOR_KEY, navigator);
   setContext(ROUTE_KEY, routeContext);
+  // svelte-ignore state_referenced_locally
+  // The router instance is stable for the provider lifetime.
+  const show = setRootPage(router, routeContext.route);
 
   // After the first render, and after the effects above, which hear the
   // commit it makes: the router moves from the server's state to the one the
@@ -221,4 +221,4 @@
   });
 </script>
 
-{@render children()}
+{@render show(children)()}
