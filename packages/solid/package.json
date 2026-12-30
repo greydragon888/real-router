@@ -1,6 +1,6 @@
 {
   "name": "@real-router/solid",
-  "version": "0.31.0",
+  "version": "0.31.1",
   "type": "commonjs",
   "description": "Solid.js integration for Real-Router",
   "exports": {
