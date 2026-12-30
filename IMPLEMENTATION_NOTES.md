@@ -21348,23 +21348,23 @@ On the not-found page the spy writes nothing.
 
 On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "The release" is `24258c609`.
 
-| Right answers                                                                                                 | In the release | Now        |
-| ------------------------------------------------------------------------------------------------------------- | -------------- | ---------- |
-| Pages with a box of their own, in six adapters: the page before stays for 0, 400 or 1000 ms                   | 12 of 216      | 216 of 216 |
-| The page before leaves at once, and the next box comes with its data, after 100, 600 or 1200 ms               | 36 of 216      | 216 of 216 |
-| The page before leaves at once, and the next page has no box and scrolls the window                           | 12 of 108      | 108 of 108 |
-| The app keeps its box in a `ref`, a variable or a state, and the page before stays for 0 or 1000 ms           | 27 of 108      | 108 of 108 |
-| Random walks among such pages and pages without a box, in six adapters                                        | 93 of 204      | 201 of 201 |
-| A dialog over such a page is scrolled and closed, in six adapters                                             | 0 of 18        | 18 of 18   |
-| Tabs that unmount, or hide by `hidden` or `display: none`, in six adapters                                    | 0 of 108       | 108 of 108 |
-| Tabs one over the other that hide by `visibility: hidden`: the hash goes over as the reader scrolls           | 0 of 36        | 36 of 36   |
-| A low list whose box a component keeps in its state, in six adapters                                          | 12 of 36       | 36 of 36   |
-| The not-found page is opened and scrolled, in six adapters: no navigation error                               | 0 of 36        | 36 of 36   |
-| Tabs, two panes, drawers, a `<Suspense>` around the pages and the not-found page, in React and Preact         | 0 of 120       | 120 of 120 |
-| Pages that sleep in React and Vue, and in Vue a `<Suspense>` around the pages and the options in the template | 0 of 24        | 24 of 24   |
-| Panels, dialogs and tabs in React, 83 scenes in each browser                                                  | 62 of 83       | 78 of 83   |
+| Right answers                                                                                                 | In the release  | Now        |
+| ------------------------------------------------------------------------------------------------------------- | --------------- | ---------- |
+| Pages with a box of their own, in six adapters: the page before stays for 0, 400 or 1000 ms                   | 12 of 216       | 216 of 216 |
+| The page before leaves at once, and the next box comes with its data, after 100, 600 or 1200 ms               | 36 of 216       | 216 of 216 |
+| The page before leaves at once, and the next page has no box and scrolls the window                           | 12 of 108       | 108 of 108 |
+| The app keeps its box in a `ref`, a variable or a state, and the page before stays for 0 or 1000 ms           | 27 of 108       | 108 of 108 |
+| Random walks among such pages and pages without a box, in six adapters                                        | 92 or 93 of 204 | 201 of 201 |
+| A dialog over such a page is scrolled and closed, in six adapters                                             | 0 of 18         | 18 of 18   |
+| Tabs that unmount, or hide by `hidden` or `display: none`, in six adapters                                    | 0 of 108        | 108 of 108 |
+| Tabs one over the other that hide by `visibility: hidden`: the hash goes over as the reader scrolls           | 0 of 36         | 36 of 36   |
+| A low list whose box a component keeps in its state, in six adapters                                          | 12 of 36        | 36 of 36   |
+| The not-found page is opened and scrolled, in six adapters: no navigation error                               | 0 of 36         | 36 of 36   |
+| Tabs, two panes, drawers, a `<Suspense>` around the pages and the not-found page, in React and Preact         | 0 of 120        | 120 of 120 |
+| Pages that sleep in React and Vue, and in Vue a `<Suspense>` around the pages and the options in the template | 0 of 24         | 24 of 24   |
+| Panels, dialogs and tabs in React, 83 scenes in each browser                                                  | 62 of 83        | 78 of 83   |
 
-In the walks a page has to get the hashes that it gets when it is opened directly. Of the five scenes that are wrong now the release has three right: two with `scrollRestoration`, named below, and a page that the reader moves by 60 px under an open panel, where the spy names the section that it names without a panel.
+In the walks a page has to get the hashes that it gets when it is opened directly. In the release a walk races with the timers of the spy, so the count moves by one from run to run. Of the five scenes that are wrong now the release has three right: two with `scrollRestoration`, named below, and a page that the reader moves by 60 px under an open panel, where the spy names the section that it names without a panel.
 
 - **The price.** In a scroll of 300 frames the app's function is called 16 to 32 times, against none in the release, and 300 times where another box scrolls, once for each `scroll` event. A chat that grows beside the box costs nothing, as in the release. In Chromium a React app that renders in each frame of the scroll, with the options inline, comes to 351 calls against 62, with 31 scans of the page as in the release; one in Vue to 351 against 603, with 31 scans against 301 and no new observer against 300. `@real-router/react` has grown from 10.80 to 12.17 kB gzip.
 
