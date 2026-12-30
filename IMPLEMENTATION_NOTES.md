@@ -21485,6 +21485,18 @@ An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of it
 - **It says what it leaves out.** A kind of mutant that the script does not know is missing without a word. So it prints each added line of code on which no mutant starts, and each changed file that is not TypeScript.
 - **Measured.** On #3375, 194 added lines, it lists 177 mutants in half a second. All 155 of the task's own enumerator are among them, four as the deletion of the same statement. On #3346, 844 added lines, it lists 1175 in 15 seconds. esbuild parses every one.
 
+## A release seeds its own turbo cache from the main checkout's (2026-12-30)
+
+**Problem.** `/release-issue` runs both hooks in a worktree, where turbo reads and writes the cache of the main checkout. `TURBO_CACHE=local:r` leaves that cache alone and caches no miss, so the push runs again what the commit has just run. A cache of the run's own keeps the misses and starts without the hits. The skill took `local:r` when a dry run showed more hits than misses, and an empty cache otherwise, and lost one or the other either way. On #3476 it was 44 hits against 43 misses.
+
+**Solution.** `.claude/prompts/seed-turbo-cache.mjs <worktree> <cache dir>` makes a dry run of each turbo step of the hooks and copies what the main cache holds for it into the run's own cache. `/release-issue` seeds before the commit and after the rebase, and gives both hooks that cache to read and write.
+
+**Why.**
+
+- **The main cache is only read**, as under `local:r`.
+- **The list of the steps is a copy** of what `scripts/checks.mjs` runs. A step that it lacks runs anew, which costs time and changes no verdict.
+- **Measured.** On `master` the seed took three seconds and found 126 of 150 tasks. For each step turbo then names as many hits in the run's own cache as in the main one. On #3476 the push took 116 of the 128 tasks of its build from the cache, and 91 of the 95 of its stress step.
+
 ## A page that has left runs no exit handler in React (#3375, 2026-12-30)
 
 **Problem.** `useRouteExit` of React subscribes in `useEffect`. React cleans that effect up after the layout effects of the page that opens in the same commit. So "no access, go to the login page", sent from the `useLayoutEffect` of the new page, asked the page that had just gone. Its refs were `null`, its handler threw, the router refused the redirect, and the visitor stayed on the page in between.
