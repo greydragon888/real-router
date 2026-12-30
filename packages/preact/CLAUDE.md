@@ -91,7 +91,7 @@ src/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.tsx
 ├── context.ts                  # RouterContext, RouteContext, NavigatorContext + createUseContextOrThrow factory
-├── useSyncExternalStore.ts     # Polyfill (Preact has no native implementation)
+├── useSyncExternalStore.ts     # The adapter's own: subscribes before the paint, where the one of preact/compat does after it (#3270)
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
 ├── types.ts
@@ -136,7 +136,7 @@ dist/
 - `NavigatorContext` - Navigator (stable ref, derived from router)
 - `RouteContext` - Navigator + current route + previous route (reactive): `{ navigator: Navigator } & RouteState`
 
-**Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`) via a custom `useSyncExternalStore` polyfill (useState + useEffect). `RouterErrorBoundary` consumes `createDismissableError`, which wraps the cached `getErrorSource` with dismissal state.
+**Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`) via a `useSyncExternalStore` of the adapter's own: the algorithm of the one in `preact/compat`, subscribed in `useLayoutEffect`, so a navigation that lands before the paint is in the painted frame (#3270; ARCHITECTURE.md § The Adapter's Own `useSyncExternalStore`). `RouterErrorBoundary` consumes `createDismissableError`, which wraps the cached `getErrorSource` with dismissal state.
 
 ## Hooks
 
@@ -155,7 +155,7 @@ dist/
 
 | Aspect                  | React                                                 | Preact                                     |
 | ----------------------- | ----------------------------------------------------- | ------------------------------------------ |
-| `useSyncExternalStore`  | Native (React 18+)                                    | Custom polyfill (`useState` + `useEffect`) |
+| `useSyncExternalStore`  | Native (React 18+)                                    | Its own, subscribed before the paint       |
 | `memo()`                | `react`                                               | `preact/compat`                            |
 | Child iteration         | `Children.forEach` from `react`                       | `toChildArray` from `preact`               |
 | `keepAlive` / Activity  | React 19.2+                                           | Not available                              |

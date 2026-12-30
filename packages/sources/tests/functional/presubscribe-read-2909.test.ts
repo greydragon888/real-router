@@ -13,8 +13,8 @@ import {
 
 import type { Router } from "@real-router/core";
 
-// `useSyncExternalStore` reads `getSnapshot()` during render, BEFORE it
-// subscribes, and Preact's polyfill seeds its state the same way. A lazy source
+// `useSyncExternalStore`, React's and the one of the Preact adapter, reads
+// `getSnapshot()` during render, BEFORE it subscribes. A lazy source
 // is disconnected while it has no listener, so a read in that window must
 // answer from the router, not from the snapshot it held at disconnect (#2909).
 describe("lazy sources — a read before the first subscribe (#2909)", () => {

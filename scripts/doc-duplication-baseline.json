@@ -33,7 +33,6 @@
   "36e004a1624c": "packages/navigation-plugin/src/href-utils.ts:20 -> packages/navigation-plugin/ARCHITECTURE.md (62%)",
   "f92359e4d887": "packages/preact/src/components/HttpStatusCode.tsx:12 -> packages/preact/CLAUDE.md (100%)",
   "8adcd1aa8f0e": "packages/preact/src/components/HttpStatusCode.tsx:12 -> packages/preact/CLAUDE.md (81%)",
-  "36ffd92df759": "packages/preact/src/useSyncExternalStore.ts:3 -> packages/preact/ARCHITECTURE.md (70%)",
   "39607366d01c": "packages/react/src/components/HttpStatusCode.tsx:12 -> packages/react/CLAUDE.md (100%)",
   "38f0b5b517a5": "packages/react/src/components/HttpStatusCode.tsx:12 -> packages/react/CLAUDE.md (63%)",
   "35e58498c45c": "packages/react/src/components/HttpStatusCode.tsx:12 -> packages/react/CLAUDE.md (100%)",

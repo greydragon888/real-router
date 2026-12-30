@@ -204,7 +204,7 @@ under the same rule. That is the price of the two rows above, not a blanket pass
 | Aspect                    | React/Preact                            | Vue                             | Solid                       | Svelte                           |
 | ------------------------- | --------------------------------------- | ------------------------------- | --------------------------- | -------------------------------- |
 | Composable return types   | Values                                  | Values with ShallowRefs         | Accessors (`Accessor<T>`)   | `{ current: T }` getter objects  |
-| External store bridge     | `useSyncExternalStore` / polyfill       | `useRefFromSource`              | `createSignalFromSource`    | `createReactiveSource`           |
+| External store bridge     | `useSyncExternalStore`, native or own   | `useRefFromSource`              | `createSignalFromSource`    | `createReactiveSource`           |
 | `memo()`                  | Required                                | Not needed                      | Not needed                  | Not needed                       |
 | Params stabilization      | `canonicalJson` in sources              | Same                            | Same                        | Same                             |
 | Active class on Link      | `className` string concat               | `class` string concat           | `class` string concat       | `class` string concat            |

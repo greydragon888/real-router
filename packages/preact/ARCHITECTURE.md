@@ -53,7 +53,7 @@ src/
 ├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory
 ├── types.ts                    # RouteState, RouteContext, LinkProps
 ├── constants.ts                # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
-├── useSyncExternalStore.ts     # Polyfill — Preact has no native useSyncExternalStore
+├── useSyncExternalStore.ts     # The adapter's own: subscribes before the paint
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (shared across all framework adapters)
 │   ├── index.ts                # Barrel re-exports
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
@@ -95,7 +95,7 @@ src/
 
 | Aspect                      | React                              | Preact                                              |
 | --------------------------- | ---------------------------------- | --------------------------------------------------- |
-| External store subscription | `useSyncExternalStore` (native)    | Custom polyfill via `useState` + `useEffect`        |
+| External store subscription | `useSyncExternalStore` (native)    | `useSyncExternalStore` of its own                   |
 | Hooks import                | `react`                            | `preact/hooks`                                      |
 | Context provider syntax     | `<Context value={...}>` (React 19) | `<Context.Provider value={...}>`                    |
 | `memo()`                    | `react`                            | `preact/compat`                                     |
@@ -104,15 +104,19 @@ src/
 | `fallback` / `Suspense`     | `react`                            | `preact/compat`                                     |
 | Entry points                | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC | Main + `/ssr`                            |
 
-### useSyncExternalStore Polyfill
+### The Adapter's Own `useSyncExternalStore`
 
-Preact has no native `useSyncExternalStore`. The polyfill in `src/useSyncExternalStore.ts` uses `useState` + `useEffect`:
+`src/useSyncExternalStore.ts` has the algorithm of the hook in `preact/compat`, but it subscribes in `useLayoutEffect`. It takes no server snapshot: on the server and in hydration it calls the same `getSnapshot`.
 
-1. `useState(getSnapshot)` — initial value from store
-2. `useEffect` — synchronizes value before subscribing (handles race condition between render and commit phase)
-3. Subscribe callback calls `setValue(getSnapshot())` on store change
+1. Every render reads the snapshot, so a component given another source (a `nodeName` that follows the route, a link whose params change) answers from the new one at once.
+2. A layout effect records what the commit shows and reads the snapshot again, since the router may have moved after the render.
+3. The listener draws the component again when the snapshot is not the one it shows, so a notification that brings nothing new costs no render.
 
-This does not handle tearing (concurrent rendering), but Preact has no concurrent mode, so this is correct.
+`preact/compat` subscribes in `useEffect`, which Preact runs after the paint. A component that has just mounted misses a navigation that lands in between: when the first of two navigations in a row opens a section, the browser paints that section on the page of the first. `tests/integration/no-wrong-frame-3270.test.tsx` holds both hooks to that, and its cell on `preact/compat` fails on a Preact that subscribes in time. Once every Preact of the peer range does, the adapter's hook can go.
+
+A page that redirects from its own `useEffect` is painted for a frame all the same: Preact runs that effect after the paint, too.
+
+Preact has no concurrent rendering, so there is no tearing to handle.
 
 ## Context Architecture
 
@@ -144,7 +148,7 @@ useRouter()     — reads RouterContext → never re-renders
 useNavigator()  — reads NavigatorContext → never re-renders
 ```
 
-### External Store (via useSyncExternalStore polyfill)
+### External Store (via useSyncExternalStore)
 
 ```
 useRouteNode(name)              — cached createRouteNodeSource(router, name)
@@ -164,7 +168,7 @@ Link (memo + areLinkPropsEqual)
 └── onClick → void router.navigate(...)   # fire-and-forget
 
 RouterErrorBoundary
-├── useSyncExternalStore polyfill over createDismissableError(router) — shared per-router source
+├── useSyncExternalStore over createDismissableError(router) — shared per-router source
 │     (integrated dismissedVersion + resetError — no local state)
 ├── onErrorRef — useRef for callback stability (avoids closure churn)
 └── Renders: children + fallback(error, resetError) via Fragment
@@ -200,16 +204,16 @@ router.navigate("users.profile", { id: "123" })
 router emits TRANSITION_SUCCESS
     │
     ├──► createRouteSource.subscribe callback → new snapshot { route, previousRoute }
-    │       └──► useSyncExternalStore polyfill triggers RouterProvider re-render
+    │       └──► useSyncExternalStore triggers RouterProvider re-render
     │               └──► RouteContext.Provider value changes
     │                       └──► useRoute() consumers re-render
     │
     ├──► createRouteNodeSource.subscribe callback → shouldUpdateNode() filter
-    │       └──► if node relevant: new snapshot → polyfill triggers re-render
+    │       └──► if node relevant: new snapshot → useSyncExternalStore triggers re-render
     │               └──► useRouteNode("users") consumers re-render
     │
     └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
-            └──► if changed: polyfill triggers re-render
+            └──► if changed: useSyncExternalStore triggers re-render
                     └──► Link active CSS updates (via internal useIsActiveRoute)
 ```
 
@@ -234,7 +238,7 @@ tests/
 The stress files in `tests/stress/` validate behavior under extreme conditions across
 core hook fan-out, Link mass-rendering, deep trees, scope/cache isolation, transition
 lifecycle, SSR streaming, route deletion mid-session, view-transitions interruption,
-hash navigation, lazy-loaded RouteView, polyfill race conditions, and the announcer.
+hash navigation, lazy-loaded RouteView, races at mount, and the announcer.
 `pnpm -F @real-router/preact test:stress` runs them and reports how many there are.
 
 | Category                      | File(s)                                                                  | What they verify                                                                                                                                                                                        |
@@ -250,7 +254,7 @@ hash navigation, lazy-loaded RouteView, polyfill race conditions, and the announ
 | SSR streaming                 | `http-status-streaming.stress.tsx`                                       | 50 concurrent renders, 100 sequential, last-write-wins on 20 sibling HttpStatusCode instances                                                                                                            |
 | Combined SPA                  | `combined-spa.stress.tsx`                                                | Full app with RouteView + Links + useRouteNode + 200 navs; transition progress; tab layout; remount after unmount                                                                                       |
 | Suspense + lazy RouteView     | `suspense-lazy-routeview.stress.tsx`                                     | RouteView.Match with `fallback` + `lazy()` under rapid navigation churn                                                                                                                                 |
-| useSyncExternalStore race     | `use-sync-external-store-race.stress.tsx`                                | Polyfill race between `useState(getSnapshot)` render and `useEffect` commit phase across 50+ concurrent mounts                                                                                          |
+| useSyncExternalStore race     | `use-sync-external-store-race.stress.tsx`                                | A router that moves between the render of a component and its subscription; 50 unmount → navigate → mount cycles; an unchanged snapshot does not re-render                                              |
 | Route announcer rapid nav     | `announce-navigation-rapid.stress.tsx`                                   | 30 navs across Safari-ready window, repeat-dedup, double rAF + pendingRoute buffering                                                                                                                   |
 
 ## See Also

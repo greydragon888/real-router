@@ -50,8 +50,8 @@ function countSubscriptions(target: Subscribable): () => number {
   return () => live;
 }
 
-// The `useSyncExternalStore` polyfill seeds its state with `getSnapshot()`
-// during render and subscribes in an effect. A component that mounts after a
+// `useSyncExternalStore` calls `getSnapshot()` during render and subscribes in
+// an effect. A component that mounts after a
 // navigation it did not see must render the route the router is on, not the
 // one its cached source held when the last subscriber left (#2909).
 describe("remount after a navigation at zero subscribers (#2909)", () => {

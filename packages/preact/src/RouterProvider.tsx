@@ -161,7 +161,7 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
 
   // Stable-ref against parent re-renders: when parent re-renders RouterProvider
   // without a route change (e.g. consumer re-renders the root), navigator /
-  // route / previousRoute references stay identical (the polyfill hands back
+  // route / previousRoute references stay identical (the source hands back
   // the snapshot it holds). Without `useMemo` the object literal is fresh every
   // render, propagating spurious re-renders to every `useRoute()` consumer.
   // The memo bails out whenever the three deps are referentially equal.

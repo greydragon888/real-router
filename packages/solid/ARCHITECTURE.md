@@ -95,7 +95,7 @@ src/
 | Aspect                      | React                                           | Preact                                     | Solid                                                   |
 | --------------------------- | ----------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
 | Reactivity model            | Re-renders (virtual DOM diffing)                | Re-renders (virtual DOM diffing)           | Fine-grained signals (no re-renders)                    |
-| External store subscription | `useSyncExternalStore` (native)                 | Custom polyfill (`useState` + `useEffect`) | `createSignalFromSource` (`createSignal` + `onCleanup`) |
+| External store subscription | `useSyncExternalStore` (native)                 | `useSyncExternalStore` of its own          | `createSignalFromSource` (`createSignal` + `onCleanup`) |
 | Hook return types           | Values (`RouteState`)                           | Values (`RouteState`)                      | Accessors (`Accessor<RouteState>`)                      |
 | Props access                | Destructure freely                              | Destructure freely                         | Never destructure — use getters                         |
 | `memo()`                    | Required for optimization                       | Required for optimization                  | Not needed — components run once                        |
