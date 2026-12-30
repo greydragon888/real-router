@@ -17,7 +17,7 @@ interface UseRouteAnimationOptions {
 
 /**
  * Per-page route animation recipe — the **distributed** counterpart to
- * the centralised policy in `route-animations/`. Each page mounts this
+ * the centralised hooks in `route-animations/`. Each page mounts this
  * hook with a ref to its outer wrapper.
  *
  * Router-side coordination is fully delegated to two hooks from

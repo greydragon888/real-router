@@ -1,15 +1,15 @@
 /*
  * Route Animations CSS
  *
- * `createRouteAnimator` (from `shared/dom-utils/route-animator.ts`) adds
- * `.leaving` to the active `[data-route-root]` when the router emits
- * LEAVE_APPROVED, then resolves its `subscribeLeave` Promise when the
- * element's CSS animations finish (`Element.getAnimations() + .finished`,
- * which short-circuits to immediate resolution under
+ * `usePageAnimator` (from `src/animations/usePageAnimator.ts`) adds
+ * `.leaving` to the active `[data-route-root]` when a navigation leaves the
+ * page, then resolves the Promise the router awaits when the element's CSS
+ * animations finish (`Element.getAnimations() + .finished`, which
+ * short-circuits to immediate resolution under
  * `prefers-reduced-motion: reduce`). All visual decisions live here — three
  * exit/entry recipes keyed off `[data-route-anim]` plus direction-aware
- * slide variants keyed off `html[data-nav-direction]` (also driven by the
- * utility's `trackDirection: true` option).
+ * slide variants keyed off `html[data-nav-direction]`, which
+ * `createDirectionTracker` sets.
  *
  * Per-route knobs:
  *   - Home / About / QueryDemo → `[data-route-anim="fade"]`  (900 ms)

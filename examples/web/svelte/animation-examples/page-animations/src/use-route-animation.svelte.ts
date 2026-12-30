@@ -15,7 +15,7 @@ interface UseRouteAnimationOptions {
 
 /**
  * Per-page route animation recipe — the **distributed** counterpart to
- * the centralised policy in `route-animations/`. Each page mounts this
+ * the centralised composables in `route-animations/`. Each page mounts this
  * composable with a getter for its outer wrapper element.
  *
  * Svelte pattern: pages declare `let el: HTMLDivElement | undefined`,

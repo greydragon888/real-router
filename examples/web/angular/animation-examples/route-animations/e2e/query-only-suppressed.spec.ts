@@ -10,8 +10,8 @@ test.describe("Query-only navigation suppression", () => {
     ).toBeVisible();
     await expect(page.getByText("Alpha").first()).toBeVisible();
 
-    // Same-route navigation: route.name === nextRoute.name → policy returns
-    // synchronously without setting .leaving class. The page must not animate.
+    // Same-route navigation: route.name === nextRoute.name → injectRouteExit
+    // skips the handler, and .leaving is not set. The page must not animate.
     await page.getByRole("link", { name: "number", exact: true }).click();
     await page.waitForURL(/filter=number/);
     await expect(page.getByText("One").first()).toBeVisible();

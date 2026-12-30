@@ -17,7 +17,7 @@ interface UseRouteAnimationOptions {
 
 /**
  * Per-page route animation recipe — the **distributed** counterpart to
- * the centralised policy in `route-animations/`. Each page mounts this
+ * the centralised composables in `route-animations/`. Each page mounts this
  * composable with a template ref to its outer wrapper.
  *
  * Vue pattern: pages declare `const ref = useTemplateRef<HTMLElement>("name")`

@@ -15,7 +15,7 @@ interface UseRouteAnimationOptions {
 
 /**
  * Per-page route animation recipe — the **distributed** counterpart to
- * the centralised policy in `route-animations/`. Each page mounts this
+ * the centralised hooks in `route-animations/`. Each page mounts this
  * hook with a getter for its outer wrapper element.
  *
  * Solid pattern: pages declare a `let el: HTMLDivElement | undefined`

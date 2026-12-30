@@ -10,9 +10,7 @@ const EXIT_CLASS = "leaving";
  * Discovery: `document.querySelector("[data-route-root]")` first-match.
  * Each leaf page is responsible for putting `data-route-root` on its
  * outermost contentful element so this hook finds the active page at
- * leave-time. The persistent `<Products>` shell intentionally lacks
- * the marker so its heading + intro do not fade on
- * products ↔ products.detail navigations.
+ * leave-time.
  *
  * The recipe lives in-place rather than behind a shared utility — the
  * production-grade quirks (style flush, element-scoped getAnimations,

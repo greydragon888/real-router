@@ -20,8 +20,8 @@ const EXIT_CLASS = "leaving";
  * pre-check, same-route skip, a subscription that goes with the component).
  *
  * Symmetric with `useHeroMorph` and `useListFlip` — three thin
- * composables called once from `App.svelte`'s `<script>`, each owning
- * one animation concern.
+ * composables called once from `AnimationHost.svelte`'s `<script>`, each
+ * owning one animation concern.
  *
  * Svelte handler-reactivity caveat: composables run once at component
  * init and the handler is captured in closure. The recipe above is

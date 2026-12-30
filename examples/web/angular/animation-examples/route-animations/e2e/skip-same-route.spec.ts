@@ -10,8 +10,8 @@ test.describe("Skip same-route navigation", () => {
     ).toBeVisible();
 
     // Same-route navigation rejects with SAME_STATES before subscribeLeave
-    // fires. Even if it fired (it won't), policy short-circuits via
-    // `route.name === nextRoute.name` and never sets the marker.
+    // fires. Even if it fired (it won't), injectRouteExit skips the handler on
+    // `route.name === nextRoute.name`, and the marker is never set.
     await page.getByRole("link", { name: "About" }).first().click();
     await page.waitForTimeout(200);
 

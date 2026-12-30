@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // WAAPI animations on the [data-flip-key] items via installListFlip.
 //
 // `<li>` carries no CSS animations of its own — every animation visible on
-// it is policy-emitted (FLIP translate or new-item fade-in), so a live
+// it comes from installListFlip (FLIP translate or new-item fade-in), so a live
 // running animation on a card is a clean signal of recipe activity. (Page-
 // level CSS slide on [data-route-root] uses `fill-mode: forwards` and stays
 // in getAnimations() forever, so we cannot wait for it to drain — but it
@@ -22,9 +22,9 @@ test.describe("List reorder FLIP", () => {
     await page.getByRole("link", { name: "Z → A" }).click();
     await page.waitForURL(/sort=desc/);
 
-    // Reverse-sort moves all 6 cards. After setTimeout(0) policy applies
+    // Reverse-sort moves all 6 cards. In the next frame installListFlip applies
     // WAAPI translate animations on each — at least 2 should be running
-    // during the 600 ms FLIP window.
+    // during the 1800 ms FLIP window.
     await page.waitForFunction(
       () => {
         const cards =
@@ -52,8 +52,8 @@ test.describe("List reorder FLIP", () => {
     ).toBeVisible();
 
     // letter → number: Alpha + Bravo unmount, One + Two mount at top. The
-    // mounting items had no captured sourceRect → policy fades them in via
-    // opacity 0 → 1.
+    // mounting items had no captured sourceRect → installListFlip fades them in
+    // via opacity 0 → 1.
     await page.getByRole("link", { name: "number", exact: true }).click();
     await page.waitForURL(/filter=number/);
 

@@ -16,11 +16,9 @@ test.describe("Per-route timing", () => {
         return new Promise<number>((resolve, reject) => {
           const deadline = Date.now() + 2000;
           const check = (): void => {
-            // Multiple [data-route-root] markers can coexist (Products
-            // shell + nested ProductsList / ProductDetail). Collect
-            // animations from all entry-state ones and return the longest
-            // duration, which identifies the most expensive route's
-            // signature animation.
+            // One leaf is mounted at a time, and it carries the only
+            // [data-route-root]. The longest of its animations is the
+            // route's signature animation.
             const roots = document.querySelectorAll(
               "[data-route-root]:not(.leaving)",
             );

@@ -22,7 +22,7 @@ test.describe("Basic transition", () => {
       page.getByRole("heading", { name: "Route Animations" }),
     ).toBeVisible();
 
-    // Click the link and wait until policy has set .leaving. At that
+    // Click the link and wait until installPageAnimator has set .leaving. At that
     // moment the @keyframes on [data-route-anim="fade"].leaving is
     // running — getAnimations() must return at least one.
     await Promise.all([

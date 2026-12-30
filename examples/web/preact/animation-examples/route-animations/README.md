@@ -29,7 +29,7 @@ Pick `route-animations/` if you need Firefox 143- support, custom timing per rou
 - **Query-only suppression** — sort/filter changes (`route.name === nextRoute.name`) skip the leave marker so the page does not fade for an in-place re-sort
 - **List reorder FLIP** — sort / filter on the same route runs three coordinated WAAPI animations: survivors translate from old to new position, newly-visible items fade in, and items removed by a narrowing filter fade out via `cloneNode` ghosts pinned at their old rect (Preact unmounts the originals before subscribe fires, so the recipe keeps offscreen copies)
 - **Manual hero-FLIP** — thumb rect captured before leave + inverse-FLIP transform via Web Animations API after destination commits. The recipe pays ~30 LOC of policy code for what View Transitions does in two CSS rules
-- **Abort safety** — rapid clicks fire `signal.abort` from `LeaveState`; cleanup removes `data-leaving` from cancelled exits
+- **Abort safety** — rapid clicks fire `signal.abort` from `LeaveState`; cleanup removes the `.leaving` class from cancelled exits
 - **Reduced motion** — `@media (prefers-reduced-motion: reduce)` collapses keyframes to `animation: none`; `getAnimations()` returns `[]`, `Promise.allSettled([])` resolves synchronously, the router unblocks immediately
 
 ## Run
@@ -63,15 +63,15 @@ For `prefers-reduced-motion`, the recipe degrades to instant swaps via the empty
 click
   │
   ├─ router.subscribeLeave fires →
-  │     1. Set data-nav-direction on <html> (popstate-aware)
-  │     2. Same-route check → skip animation, return synchronously
-  │     3. Hero-morph check → capture sourceRect via getBoundingClientRect
-  │     4. Find [data-route-root] on the active leaf, set data-leaving="true"
-  │     5. Return Promise.allSettled(getAnimations().map(a => a.finished))
+  │     1. createDirectionTracker sets data-nav-direction on <html> (popstate-aware)
+  │     2. Same-route check inside useRouteExit → usePageAnimator and useHeroMorph sit it out
+  │     3. usePageAnimator finds [data-route-root] on the active leaf, adds the class .leaving
+  │     4. usePageAnimator returns Promise.allSettled(getAnimations().map(a => a.finished))
+  │     5. useHeroMorph, between the list and a product → capture sourceRect via getBoundingClientRect
   │
   ├─ router.subscribeLeave Promise pending → router blocks
   │
-  ├─ CSS @keyframes plays on [data-route-anim="…"][data-leaving]
+  ├─ CSS @keyframes plays on [data-route-anim="…"].leaving
   │     (900–2100 ms depending on route)
   │
   ├─ every .finished settles → the listener's Promise resolves → router unblocks
@@ -79,7 +79,7 @@ click
   ├─ Activation guards run → setState → TRANSITION_SUCCESS
   │
   ├─ Preact commits new DOM → entry @keyframe plays on
-  │     [data-route-anim="…"]:not([data-leaving])
+  │     [data-route-anim="…"]:not(.leaving)
   │
   └─ For hero-morph only: subscribe + setTimeout(0) →
         measure destRect → compute delta → element.animate([…])
@@ -92,7 +92,7 @@ The recipe relies on three router behaviours and two CSS conventions:
 | Router | `subscribeLeave` listener returns Promise; router awaits with `Promise.allSettled` |
 | Router | `LeaveState.signal` aborts on cancelled navigations (rapid clicks)     |
 | Router | `subscribe` callback runs synchronously at TRANSITION_SUCCESS           |
-| CSS    | Selectors `[data-route-anim="…"][data-leaving]` (exit) + `:not([data-leaving])` (entry, plays on mount) |
+| CSS    | Selectors `[data-route-anim="…"].leaving` (exit) + `:not(.leaving)` (entry, plays on mount) |
 | CSS    | Direction-aware via `html[data-nav-direction]` ancestor selector        |
 
 ## Nested routes
@@ -135,7 +135,7 @@ This is the trade-off the recipe makes vs View Transitions, which gets persisten
 
 The sibling `view-transitions/` example needs `setTimeout(0)` inside its `subscribe` listener — a non-obvious detail explained at length in its README. The reason: VT enters a `update-callback-called` phase after `startViewTransition` is invoked, during which Chromium suppresses the rendering pipeline, and `requestAnimationFrame` callbacks scheduled during that window never fire.
 
-The CSS-classes recipe has no equivalent suppression. The leave listener returns a Promise; the router is genuinely waiting on the `finished` promises of the page's animations, not on a deferred coordinated through the rendering pipeline. Once they settle, the router activates the new state, Preact commits, and the entry keyframe plays on the new `[data-route-root]:not([data-leaving])` element via the natural CSS animation-on-mount semantics.
+The CSS-classes recipe has no equivalent suppression. The leave listener returns a Promise; the router is genuinely waiting on the `finished` promises of the page's animations, not on a deferred coordinated through the rendering pipeline. Once they settle, the router activates the new state, Preact commits, and the entry keyframe plays on the new `[data-route-root]:not(.leaving)` element via the natural CSS animation-on-mount semantics.
 
 The only `setTimeout(0)` in this example is in the hero-morph branch (after `subscribe` fires) — and there it is needed for the same reason `useSyncExternalStore` has commit-phase subtleties: we need to wait one task for Preact to commit before measuring the destination element's rect.
 
