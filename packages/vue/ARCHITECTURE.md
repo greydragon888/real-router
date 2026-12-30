@@ -16,7 +16,7 @@
 Two entry points via `package.json` subpath exports. Vue has native `<KeepAlive>`, so no modern/legacy split is needed.
 
 ```
-@real-router/vue      →  src/index.ts  →  Client API (Vue 3.3+)
+@real-router/vue      →  src/index.ts  →  Client API (Vue 3.5.45+)
 @real-router/vue/ssr  →  src/ssr.ts    →  SSR-feature components and composables
 ```
 
@@ -110,7 +110,7 @@ src/
 | Context count               | 2 (React), 3 (Preact)                        | 3                                          | 2                                                       | 3                                                    |
 | Components                  | JSX (.tsx)                                   | JSX (.tsx)                                 | JSX (.tsx)                                              | `defineComponent` + `h()` (.ts)                      |
 | Build tool                  | tsdown                                       | tsdown                                     | rollup + `@solidjs/compiler`                            | tsdown                                               |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 11.3.0                         | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.3.0                                       |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 11.3.0                         | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.5.45                                      |
 | Children access             | `{children}` / slots                         | `{children}` / slots                       | slots                                                   | `slots.default?.()`                                  |
 | File extensions             | .tsx                                         | .tsx                                       | .tsx                                                    | .ts                                                  |
 
@@ -284,7 +284,7 @@ The stress tests in `tests/stress/` validate behavior under extreme conditions; 
 | Link mass rendering     | 200 Links mount — correct DOM; active class toggle; 50 round-robin navigations; deep routeParams; 50 rapid clicks; 100 dynamic routeName updates                                                                                                                                                                                                            |
 | keepAlive cycling       | 10 keepAlive segments × 100 round-robin navs — state preserved via Vue `<KeepAlive>`; wrapper cache bounded (markRaw reuse); mixed keepAlive/non-keepAlive — both modes count > 0; DOM element count stability                                                                                                                                              |
 | v-link directive        | 200 v-link elements — cursor:pointer + role + tabindex; mount/unmount × 100 cycles — bounded heap (WeakMap cleanup); v-link update × 100 — final-route navigation still works; click navigation after mass mount                                                                                                                                            |
-| Router retention        | Apps with a router of their own that end in a server render (for `<RouterProvider>` also on a server with a `document`), an `app.unmount()`, an `app.unmount()` on a Vue without `app.onUnmount` — no router stays reachable; pages of one app, each with a provider — the one on the screen alone stays reachable                                          |
+| Router retention        | Apps with a router of their own that end in a server render (for `<RouterProvider>` also on a server with a `document`) or an `app.unmount()` — no router stays reachable; pages of one app, each with a provider — the one on the screen alone stays reachable                                                                                             |
 | Deep tree context       | 30-deep useRouteNode — only relevant nodes re-render; useRouter — 0 re-renders; wide tree 25 leaves — all re-render; nested RouterProviders — isolated                                                                                                                                                                                                      |
 | Transition hook         | 50 async guard cycles — isTransitioning true→false; 50 concurrent — last wins; 20 consumers — consistent; navigate + cancel × 50 — never stuck; mid-transition `router.stop()` — no unhandled rejections; mixed-duration concurrent guards (10/40/80 ms) — no zombie isTransitioning, last navigate wins                                                    |
 | shouldUpdateCache       | 200 unique node names — cache scales; 100 same-node — cache hit; router stop + GC + new router; 2 routers × 50 nodes — isolated                                                                                                                                                                                                                             |

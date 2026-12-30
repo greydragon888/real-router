@@ -27,7 +27,7 @@ function isHiddenBy(
   const root = keepAlive.subTree;
   const { suspense } = root;
   // While a `mode="out-in"` leave holds the fallback back, the branch being
-  // left is still the active one; Vue flags that wait from 3.5.31.
+  // left is still the active one; Vue flags that wait.
   const fallback =
     suspense?.isInFallback && !suspense.isFallbackMountPending
       ? suspense.activeBranch

@@ -3,7 +3,7 @@ import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
-import { Fragment, defineComponent, h } from "vue";
+import { Fragment, Transition, defineComponent, h } from "vue";
 
 import { RouterProvider, RouteView, useRoute } from "@real-router/vue";
 
@@ -2017,6 +2017,88 @@ describe("RouteView", () => {
 
       expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
     });
+  });
+
+  describe('Right in a <Transition mode="out-in">', () => {
+    // The peer range starts where Vue no longer leaves the screen empty here: it does
+    // up to 3.5.43 whichever way the leave ends, on 3.5.44 when it ends at once (#3433).
+    const endings = {
+      "at once": (done: () => void) => {
+        done();
+      },
+      later: (done: () => void) => {
+        setTimeout(done);
+      },
+    };
+
+    it.each([
+      { ends: "at once", keepAlive: false },
+      { ends: "at once", keepAlive: true },
+      { ends: "later", keepAlive: false },
+      { ends: "later", keepAlive: true },
+    ] as const)(
+      "a view with a key of its own gives way to the next page and back: the leave ends $ends, keepAlive: $keepAlive",
+      async ({ ends, keepAlive }) => {
+        const Shell = defineComponent({
+          setup() {
+            const { route } = useRoute();
+            const pages = ["home", "about"].map((segment) =>
+              h(
+                RouteView.Match,
+                { segment },
+                { default: () => h("p", segment) },
+              ),
+            );
+
+            return () =>
+              h(
+                Transition,
+                {
+                  mode: "out-in",
+                  css: false,
+                  onLeave: (_page, done) => {
+                    endings[ends](done);
+                  },
+                },
+                {
+                  default: () =>
+                    h(
+                      RouteView,
+                      { key: route.value.name, nodeName: "", keepAlive },
+                      { default: () => pages },
+                    ),
+                },
+              );
+          },
+        });
+        const host = document.createElement("div");
+
+        await router.start("/home");
+
+        const wrapper = mount(
+          () => h(RouterProvider, { router }, { default: () => h(Shell) }),
+          {
+            attachTo: host,
+            // The library puts a stub in the place of a `<Transition>` by default.
+            global: { stubs: { transition: false } },
+          },
+        );
+
+        expect(host.textContent).toBe("home");
+
+        await router.navigate("about");
+        await vi.waitFor(() => {
+          expect(host.textContent).toBe("about");
+        });
+
+        await router.navigate("home");
+        await vi.waitFor(() => {
+          expect(host.textContent).toBe("home");
+        });
+
+        wrapper.unmount();
+      },
+    );
   });
 
   describe('CLAUDE.md gotcha #11 — Empty segment="" Never Matches', () => {

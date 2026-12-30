@@ -1,4 +1,4 @@
-// SSR-feature entry — Vue 3.3+
+// SSR-feature entry
 //
 // Server-side and SSR-aware components/composables. Mirror of `@real-router/react/ssr`
 // — same exports, Vue-native idioms (defineComponent + h(), async setup()

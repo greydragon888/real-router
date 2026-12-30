@@ -180,7 +180,7 @@ const link = (id: string, value = ABOUT): VNode =>
 const providerOf = (router: Router, content: () => unknown): VNode =>
   h(RouterProvider, { router }, { default: content });
 
-/** Made outside a render, as Vue before 3.5 makes the static elements of a template. */
+/** Made outside a render, as a constant of the app: no component has written it. */
 const STATIC = h("a", { "data-testid": "static" });
 
 /** Renders its slot inside an element of its own. */
@@ -1150,31 +1150,6 @@ describe("v-link directive", () => {
 
       expect(navigatedBy("step")).toStrictEqual(["widget"]);
       expect(document.querySelector('[data-testid="step"]')).toBeNull();
-    });
-
-    // Vue marks the near end since 3.4.32; the package supports 3.3 too.
-    it("a <Teleport> on a Vue that marks only its far end", () => {
-      let modal: VNode | undefined;
-
-      mountPage(() =>
-        providerOf(page, () => {
-          modal = h(Teleport, { to: "body" }, [link("modal")]);
-
-          return [modal, h(Widget)];
-        }),
-      );
-
-      const { targetStart } = modal!;
-
-      modal!.targetStart = null;
-
-      const navigated = navigatedBy("modal");
-
-      // This Vue needs it to unmount the modal.
-      modal!.targetStart = targetStart;
-
-      expect(targetStart).not.toBeNull();
-      expect(navigated).toStrictEqual(["page"]);
     });
 
     it("a link in a form that is not on the page and has a field named host", () => {

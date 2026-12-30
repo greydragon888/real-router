@@ -77,16 +77,13 @@ async function renderOnServer(create: Create): Promise<WeakRef<object>> {
   }
 }
 
-async function mountAndUnmount(
-  create: Create,
-  makeApp: MakeApp,
-): Promise<WeakRef<object>> {
+async function mountAndUnmount(create: Create): Promise<WeakRef<object>> {
   const router = createStressRouter(5);
   const host = document.createElement("div");
 
   await router.start("/route0");
 
-  const app = create(makeApp, router);
+  const app = create(createApp, router);
 
   app.mount(host);
   host.querySelector("a")!.click();
@@ -100,24 +97,7 @@ const runs: {
   run: (create: Create) => Promise<WeakRef<object>>;
 }[] = [
   { end: "a server render", run: renderOnServer },
-  {
-    end: "an unmount",
-    run: (create) => mountAndUnmount(create, createApp),
-  },
-  {
-    // Vue 3.3 and 3.4 have none.
-    end: "an unmount without app.onUnmount",
-    run: (create) =>
-      mountAndUnmount(create, (root) => {
-        const app = createApp(root);
-
-        delete (app as Partial<App>).onUnmount;
-
-        expect(app).not.toHaveProperty("onUnmount");
-
-        return app;
-      }),
-  },
+  { end: "an unmount", run: mountAndUnmount },
 ];
 
 describe("a finished app leaves its router to the garbage collector", () => {

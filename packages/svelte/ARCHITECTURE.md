@@ -135,7 +135,7 @@ A relative import names the published file whole: `./context.js`, `./composables
 | Components                  | JSX (.tsx)                                                                      | `defineComponent` + `h()` (.ts)                  | JSX (.tsx)                                          | `.svelte` SFC                             |
 | Composable files            | .tsx                                                                            | .ts                                              | .tsx                                                | `.svelte.ts`                              |
 | Build tool                  | tsdown                                                                          | tsdown                                           | rollup + `@solidjs/compiler`                        | svelte-package                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 11.3.0               | `vue` >= 3.3.0                                   | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.63.0                        |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 11.3.0               | `vue` >= 3.5.45                                  | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.63.0                        |
 | RouteView children          | Element type markers                                                            | `vnode.type === Match`                           | Symbol `$$type` markers                             | Named snippets (rest `$props()`)          |
 
 ### createReactiveSource

@@ -190,7 +190,7 @@ describe("createRouterPlugin", () => {
     app.unmount();
   });
 
-  it("should call app.onUnmount with unsubscribe when available", () => {
+  it("should call app.onUnmount with unsubscribe", () => {
     const onUnmountSpy = vi.fn();
 
     const TestComponent = defineComponent({
@@ -206,23 +206,6 @@ describe("createRouterPlugin", () => {
 
     expect(onUnmountSpy).toHaveBeenCalledTimes(1);
     expect(onUnmountSpy).toHaveBeenCalledWith(expect.any(Function));
-
-    app.unmount();
-  });
-
-  it("should not throw when app.onUnmount is unavailable", () => {
-    const TestComponent = defineComponent({
-      setup: () => () => h("div"),
-    });
-
-    const app = createApp(TestComponent);
-
-    delete (app as any).onUnmount;
-
-    expect(() => {
-      app.use(createRouterPlugin(router));
-      app.mount(document.createElement("div"));
-    }).not.toThrow();
 
     app.unmount();
   });
