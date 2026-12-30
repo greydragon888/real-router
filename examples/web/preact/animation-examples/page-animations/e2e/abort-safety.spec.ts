@@ -28,7 +28,7 @@ test.describe("Abort safety", () => {
 
     await page.waitForURL(/\/about/);
     await expect(
-      page.getByRole("heading", { name: /Three approaches/ }),
+      page.getByRole("heading", { name: /Four approaches/ }),
     ).toBeVisible();
 
     // After the dust settles, no leftover exit class. The abort signal of a

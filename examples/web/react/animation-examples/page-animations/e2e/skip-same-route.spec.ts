@@ -6,7 +6,7 @@ test.describe("Skip same-route navigation", () => {
   }) => {
     await page.goto("/about");
     await expect(
-      page.getByRole("heading", { name: /Three approaches/ }),
+      page.getByRole("heading", { name: /Four approaches/ }),
     ).toBeVisible();
 
     // SAME_STATES short-circuits before subscribeLeave fires; the hook's

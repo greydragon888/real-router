@@ -66,11 +66,12 @@
   <h2>What this approach gives up</h2>
   <p>
     See <em>About</em> for the full comparison with
-    <code>view-transitions/</code> and <code>route-animations/</code>.
-    The short version: distributed per-page composables cover entry +
-    exit cleanly, but cross-page coordination (hero morph between
-    routes, list FLIP with ghost exits) needs shared state — module-level
-    variables or a custom event bus — because each page's composable
-    only sees its own lifecycle.
+    <code>view-transitions/</code>, <code>route-animations/</code> and
+    <code>motion-animations/</code>. The short version: distributed
+    per-page composables cover entry + exit and the reorder of a list
+    inside one page, but cross-page coordination (hero morph between
+    routes) needs shared state — module-level variables or a custom
+    event bus — because each page's composable only sees its own
+    lifecycle.
   </p>
 </div>

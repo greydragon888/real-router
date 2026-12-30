@@ -27,8 +27,7 @@ export function About(): JSX.Element {
         <code>@real-router/react</code> with its own DOM recipe; pages stay
         declarative — they only mark <code>[data-route-root]</code> /{" "}
         <code>[data-flip-key]</code> attributes. Cross-route coordination (hero
-        rects, list FLIP, ghost clones) lives in module-level refs inside the
-        hooks.
+        rects, list FLIP, ghost clones) lives in refs inside the hooks.
       </p>
 
       <h2>page-animations/</h2>

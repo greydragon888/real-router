@@ -5,9 +5,9 @@ import { installRouteAnimation } from "../route-animation";
 @Component({
   selector: "about-page",
   template: `
-    <h1>Three approaches, side by side</h1>
+    <h1>Four approaches, side by side</h1>
     <p>
-      This monorepo ships three first-class examples of router-coordinated
+      This monorepo ships four first-class examples of router-coordinated
       animations. They cover overlapping ground but emphasise different
       trade-offs.
     </p>
@@ -43,9 +43,9 @@ import { installRouteAnimation } from "../route-animation";
       Encapsulated, simpler mental model, less boilerplate per new page after
       the factory is in place. The trade-off: each component instance only sees
       its own lifecycle. Hero morph between routes needs shared state because
-      the source rect is captured in page A but the destination is in page B.
-      Same for list FLIP with ghost exits — survivors live in the new page's
-      DOM, ghosts live nowhere unless something orchestrates them centrally.
+      the source rect is captured in page A but the destination is in page B. A
+      list inside one page needs none: <code>installListFlip</code> animates its
+      sort and its filter there, with ghosts for the removed items.
     </p>
 
     <h2>motion-animations/</h2>

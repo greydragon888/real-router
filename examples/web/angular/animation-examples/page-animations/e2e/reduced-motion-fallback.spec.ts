@@ -16,7 +16,7 @@ test.describe("Reduced motion fallback", () => {
 
     const t0 = Date.now();
     await page.getByRole("link", { name: "About" }).first().click();
-    await page.waitForSelector("h1:has-text('Three approaches')");
+    await page.waitForSelector("h1:has-text('Four approaches')");
     const elapsed = Date.now() - t0;
 
     // Without reduced-motion the exit fade runs 900 ms; here the exit has

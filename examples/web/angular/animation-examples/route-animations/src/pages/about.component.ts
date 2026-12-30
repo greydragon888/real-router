@@ -6,9 +6,10 @@ import { Component } from "@angular/core";
     <div data-route-root data-route-anim="fade">
       <h1>CSS-classes recipe vs View Transitions</h1>
       <p>
-        Two first-class approaches ship side-by-side in this monorepo. They
-        target different problems — pick by browser support, the kind of
-        animation you need, and how much custom JS you're willing to write.
+        This monorepo ships four first-class examples of route animations. This
+        page compares two of them, and the decision tree below covers all four —
+        pick by browser support, the kind of animation you need, and how much
+        custom JS you're willing to write.
       </p>
 
       <h2>What the recipe gives you for free</h2>
@@ -45,8 +46,8 @@ import { Component } from "@angular/core";
           measuring <code>getBoundingClientRect()</code> on leave + applying an
           inverse-FLIP transform via the Web Animations API after the
           destination mounts. It works (see <em>Products</em> →
-          <em>ProductDetail</em>) but pays ~30 lines of policy code for what VT
-          does in two CSS rules.
+          <em>ProductDetail</em>) but pays ~110 lines of
+          <code>installHeroMorph</code> for what VT does in two CSS rules.
         </li>
         <li>
           <strong>Persistent shell "free crossfade"</strong>: VT does a

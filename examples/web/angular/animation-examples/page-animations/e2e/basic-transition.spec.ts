@@ -33,7 +33,7 @@ test.describe("Basic transition", () => {
 
     await page.waitForURL(/\/about/);
     await expect(
-      page.getByRole("heading", { name: /Three approaches/ }),
+      page.getByRole("heading", { name: /Four approaches/ }),
     ).toBeVisible();
   });
 });

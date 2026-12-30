@@ -13,9 +13,9 @@ export function About(): JSX.Element {
 
   return (
     <div ref={ref}>
-      <h1>Three approaches, side by side</h1>
+      <h1>Four approaches, side by side</h1>
       <p>
-        This monorepo ships three first-class examples of router-coordinated
+        This monorepo ships four first-class examples of router-coordinated
         animations. They cover overlapping ground but emphasise different
         trade-offs.
       </p>
@@ -50,9 +50,9 @@ export function About(): JSX.Element {
         new page after the hook is in place. The trade-off: each component
         instance only sees its own lifecycle. Hero morph between routes needs
         shared state because the source rect is captured in page A but the
-        destination is in page B. Same for list FLIP with ghost exits —
-        survivors live in the new page's DOM, ghosts live nowhere unless
-        something orchestrates them centrally.
+        destination is in page B. A list inside one page needs none:{" "}
+        <code>useListFlip</code> animates its sort and its filter there, with
+        ghosts for the removed items.
       </p>
 
       <h2>motion-animations/</h2>
@@ -87,7 +87,7 @@ export function About(): JSX.Element {
 
       <h2>The hook</h2>
       <p>
-        See <code>src/use-route-animation.ts</code> (~120 LOC).{" "}
+        See <code>src/use-route-animation.ts</code> (~130 LOC).{" "}
         <code>useRouteExit</code> from <code>@real-router/solid</code> wraps{" "}
         <code>subscribeLeave</code> with abort/skip-same-route guards; the
         handler awaits <code>Element.getAnimations() + .finished</code>{" "}

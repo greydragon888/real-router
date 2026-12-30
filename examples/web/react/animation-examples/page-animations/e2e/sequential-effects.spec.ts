@@ -18,7 +18,7 @@ test.describe("Sequential exit then entry", () => {
 
     const t0 = Date.now();
     await page.getByRole("link", { name: "About" }).first().click();
-    await page.waitForSelector("h1:has-text('Three approaches')");
+    await page.waitForSelector("h1:has-text('Four approaches')");
     const elapsed = Date.now() - t0;
 
     expect(elapsed).toBeGreaterThan(FADE_DURATION - EPSILON);
