@@ -154,12 +154,12 @@ export function useRouteExit(
   // observe a stale closure.
   useLayoutEffect(() => {
     handlerRef.current = handler;
-    // Here, and not once beside the cleanup below: Preact 10 may drop a layout
+    // Here, and not once beside the cleanup below: Preact may drop a layout
     // effect that runs once (the reason is in `useSyncExternalStore`).
     shownRef.current = true;
   });
 
-  // A page falls silent as it unmounts. Preact 11 leaves the cleanup of the
+  // A page falls silent as it unmounts. Preact leaves the cleanup of the
   // `useEffect` below until after the next paint, and a navigation that starts
   // before it would call the handler of a page that is gone (#2659).
   useLayoutEffect(

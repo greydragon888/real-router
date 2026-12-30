@@ -293,14 +293,21 @@ describe("a page that suspends leaves nothing behind (#3470)", () => {
       exits.length = 0;
     });
 
+    // Each step to another page draws the one that waits again. Preact runs the
+    // `useEffect` of a render that has suspended as it starts the next one, so
+    // the page hears the router though it has never been on the screen.
     it("while it hydrates", async () => {
-      waits.set("1", [pending()]);
+      for (const id of ["1", "2", "3"]) {
+        waits.set(id, [pending()]);
+      }
+
       await go("page", "1");
       container.innerHTML = "<p>page 1</p>";
       await act(() => {
         hydrate(app(useExit), container);
       });
-
+      await go("page", "2");
+      await go("page", "3");
       await go("home");
 
       expect(router.getState()?.name).toBe("home");
@@ -484,20 +491,37 @@ describe("ahead of the paint (#3470)", () => {
     });
   });
 
-  // Preact 10 runs the `useEffect` of such a page as it renders the page again. A
-  // state set there makes it drop the layout effects whose deps have not changed.
-  describe("a page that has suspended while it hydrates", () => {
+  // Preact runs the `useEffect` of the second render as it starts the third, when
+  // the data has come. A state set there makes it drop the layout effects whose
+  // deps have not changed.
+  describe("a page that is drawn again while it waits and hydrates", () => {
     const hydrated = async (Page: () => ComponentChildren): Promise<void> => {
+      let drawAgain!: () => void;
+
+      const App = (): ComponentChildren => {
+        const [, setDraws] = useState(1);
+
+        drawAgain = () => {
+          setDraws(2);
+        };
+
+        return (
+          <Suspense fallback="wait">
+            <Page />
+          </Suspense>
+        );
+      };
+
       await router.navigate("user", { id: "1" });
       root.innerHTML = "<p>1</p>";
       hydrate(
         <RouterProvider router={router}>
-          <Suspense fallback="wait">
-            <Page />
-          </Suspense>
+          <App />
         </RouterProvider>,
         root,
       );
+      drawAgain();
+      await pass(0);
     };
 
     it("keeps its layout effects when the route has changed meanwhile", async () => {

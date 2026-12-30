@@ -874,7 +874,6 @@ const RESULTS = new Map<string, string>([
     "packages/preact/src/components/Await.tsx › Await › call:AwaitProps.children",
     "returned:Await",
   ],
-  ["packages/preact/src/components/Await.tsx › track › then:then", THEN_RETURN],
   [
     "packages/preact/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
     RENDER_PROP,

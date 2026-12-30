@@ -77,9 +77,10 @@ export function useSyncExternalStore<T>(
   // `shown` is one object for the life of the component.
   const [{ shown }, draw] = useState<{ shown: Shown<T> }>({ shown: {} });
 
-  // Draws nothing before the first commit. When a page has suspended while it
-  // hydrates, Preact 10 runs its `useEffect` as it renders the page again, and a
-  // state set there makes it drop the layout effects whose deps have not changed.
+  // Draws nothing before the first commit. When a page that hydrates is drawn
+  // again while it waits, Preact runs the `useEffect` of that render as it starts
+  // the next one, and a state set there makes it drop the layout effects whose
+  // deps have not changed.
   const drawIfChanged = (): void => {
     if (shown.getSnapshot && !Object.is(shown.value, shown.getSnapshot())) {
       draw({ shown });

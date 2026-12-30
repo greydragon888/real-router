@@ -114,7 +114,7 @@ export const Link: FunctionComponent<LinkProps> = memo<LinkProps>(
       className,
     );
 
-    // Preact 11 types an `<a>` with an `href` apart from one without, each with
+    // Preact types an `<a>` with an `href` apart from one without, each with
     // its own roles. A link can be either: `buildHref` returns `undefined` for a
     // route it cannot print, and `role` comes from the app.
     return (

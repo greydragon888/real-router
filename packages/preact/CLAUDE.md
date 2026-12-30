@@ -32,7 +32,7 @@ import {
 } from "@real-router/preact/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, and `preact` ">=10.28.0 || ^11.0.0-0" — compatible with Preact 10.28+ and Preact 11 (beta and stable). The adapter pulls `HTMLAttributes` / `TargetedMouseEvent` from the top-level `preact` namespace, the only import shape that survives Preact 11's JSX-namespace restructure. Preact exports it since 10.27.2 (`dom.d.ts`), so that import is not what holds the floor at 10.28.
+**Peer dependencies:** `@real-router/core`, and `preact` ">=11.3.0", the first release on which every scene of `tests/integration/left-page-3476.test.tsx` passes (#3476). The suite runs on the devDependency alone, so run it by hand on a release before you lower the floor to it: IMPLEMENTATION_NOTES "The Preact adapter starts at Preact 11.3".
 
 **Architecture:** Flat structure. All code lives in `src/`. Two entry points (main + `/ssr`) — no legacy/modern split. `RouteView` included but without `keepAlive` (Preact has no Activity API).
 
@@ -69,7 +69,7 @@ src/
 │   ├── ClientOnly.tsx          # /ssr — server fallback → client children swap after mount
 │   ├── ServerOnly.tsx          # /ssr — symmetric inverse of ClientOnly
 │   ├── Streamed.tsx            # /ssr — cross-adapter <Suspense> alias (preact/compat)
-│   ├── Await.tsx               # /ssr — <Await name="key">{(v) => …}</Await> via Suspense-thenable convention
+│   ├── Await.tsx               # /ssr — <Await name="key">{(v) => …}</Await> via use() of preact/compat
 │   ├── HttpStatusCode.tsx      # /ssr — render-time HTTP status (sink write)
 │   ├── HttpStatusProvider.tsx  # /ssr — provides HttpStatusSink via Preact context
 │   └── RouteView/             # Declarative route matching (no keepAlive)
@@ -196,7 +196,7 @@ All SSR-aware components/hooks live at the `/ssr` subpath. Eight exports total �
 | `<ClientOnly fallback={…}>`                   | component | Server emits `fallback` (default `null`); a single `useEffect` post-hydration swaps in `children`.                                                                         |
 | `<ServerOnly fallback={…}>`                   | component | Symmetric inverse: server emits `children`; client swaps to `fallback` after mount.                                                                                        |
 | `<Streamed fallback={…}>`                     | component | Cross-adapter alias for Preact `Suspense` boundaries.                                                                                                                      |
-| `<Await<T> name="key">{(value) => …}</Await>` | component | Reads a deferred promise published by `defer({ deferred: { <name>: Promise } })`. Throws-then-renders pattern via Preact `Suspense`.                                       |
+| `<Await<T> name="key">{(value) => …}</Await>` | component | Reads a deferred promise published by `defer({ deferred: { <name>: Promise } })` with `use()` of `preact/compat`.                                                          |
 | `<HttpStatusCode code={N}/>`                  | component | Render-time HTTP status declaration. Writes `code` to the nearest `<HttpStatusProvider>`'s sink during render and returns `null`. Last write wins. No-op without provider. |
 | `<HttpStatusProvider sink={...}>`             | component | Provides an `HttpStatusSink` to descendant `<HttpStatusCode />` instances via Preact context.                                                                              |
 | `useDeferred<T>(key)`                         | hook      | Reads `state.context.ssrDataDeferred[key]`.                                                                                                                                |
@@ -330,7 +330,7 @@ RouteView renders only the active match. On navigation, the previous component u
 
 ### fallback and Lazy Pages
 
-`fallback` wraps children in `<Suspense>` from `preact/compat`. On Preact 10 a lazy page that hydrates must render exactly one root node: with none, what follows the boundary appears twice; with two or more, only the first is on screen until the code of the page has loaded. Preact 11 has no such limit.
+`fallback` wraps children in `<Suspense>` from `preact/compat`. A lazy page that hydrates must render exactly one root node. The server marks where a boundary begins and ends only when it had to wait for it, and it waits for the code of a page once, so the responses after the first carry no marks and Preact takes one node for the page. With none, what follows the boundary appears twice until the code of the page has loaded. With two or more, only the first is on screen until then, and the others of a page that lies directly in the root container stay there after the user has left it.
 
 ```tsx
 import { lazy } from "preact/compat";

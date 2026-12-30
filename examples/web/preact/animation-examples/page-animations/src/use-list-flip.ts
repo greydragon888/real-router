@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 
+import type { RefObject } from "preact";
+
 const FLIP_DURATION_MS = 1800;
 const FLIP_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
 const LIST_FADE_EASING = "linear";
@@ -51,10 +53,8 @@ interface Snapshot {
  * commits, which is when this kind of choreography conceptually
  * belongs.
  */
-export function useListFlip<T extends HTMLElement>() {
-  // Its type is left to inference: Preact 10 calls it `RefObject<T>`, and
-  // Preact 11 `RefObject<T | null>`.
-  const containerRef = useRef<T>(null);
+export function useListFlip<T extends HTMLElement>(): RefObject<T | null> {
+  const containerRef = useRef<T | null>(null);
   const previousRef = useRef<Map<string, Snapshot>>(new Map());
 
   useLayoutEffect(() => {
