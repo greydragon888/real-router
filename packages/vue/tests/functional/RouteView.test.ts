@@ -2020,8 +2020,8 @@ describe("RouteView", () => {
   });
 
   describe('Right in a <Transition mode="out-in">', () => {
-    // The peer range starts where Vue no longer leaves the screen empty here: it does
-    // up to 3.5.43 whichever way the leave ends, on 3.5.44 when it ends at once (#3433).
+    // Below the start of the peer range Vue leaves the screen empty here: up to 3.5.43
+    // whichever way the leave ends, on 3.5.44 when it ends at once (#3433).
     const endings = {
       "at once": (done: () => void) => {
         done();
@@ -2095,6 +2095,75 @@ describe("RouteView", () => {
         await vi.waitFor(() => {
           expect(host.textContent).toBe("home");
         });
+
+        wrapper.unmount();
+      },
+    );
+  });
+
+  describe("Right in a <Transition>", () => {
+    // Below the start of the peer range, up to 3.5.45, Vue skips the enter of a page that
+    // comes back as it leaves, and in a CSS transition the page stays out of sight (#3433).
+    it.each([false, true])(
+      "a view with one page plays the page in when it comes back as it leaves, keepAlive: %s",
+      async (keepAlive) => {
+        let endLeave = (): void => {};
+        const onLeave = (_page: Element, done: () => void): void => {
+          endLeave = done;
+        };
+        const onEnter = vi.fn((_page: Element, done: () => void) => {
+          done();
+        });
+        const host = document.createElement("div");
+        const drawer = () =>
+          h(
+            RouteView.Match,
+            { segment: "about" },
+            { default: () => h("p", "drawer") },
+          );
+
+        await router.start("/about");
+
+        const wrapper = mount(
+          () =>
+            h(
+              RouterProvider,
+              { router },
+              {
+                default: () =>
+                  h(
+                    Transition,
+                    { css: false, onLeave, onEnter },
+                    {
+                      default: () =>
+                        h(
+                          RouteView,
+                          { nodeName: "", keepAlive },
+                          { default: drawer },
+                        ),
+                    },
+                  ),
+              },
+            ),
+          {
+            attachTo: host,
+            // The library puts a stub in the place of a `<Transition>` by default.
+            global: { stubs: { transition: false } },
+          },
+        );
+
+        await router.navigate("home");
+        await flushPromises();
+
+        // On its way out until the leave ends.
+        expect(host.textContent).toBe("drawer");
+
+        await router.navigate("about");
+        await flushPromises();
+        endLeave();
+
+        expect(onEnter).toHaveBeenCalledTimes(1);
+        expect(host.textContent).toBe("drawer");
 
         wrapper.unmount();
       },

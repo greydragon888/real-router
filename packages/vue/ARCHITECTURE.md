@@ -16,7 +16,7 @@
 Two entry points via `package.json` subpath exports. Vue has native `<KeepAlive>`, so no modern/legacy split is needed.
 
 ```
-@real-router/vue      →  src/index.ts  →  Client API (Vue 3.5.45+)
+@real-router/vue      →  src/index.ts  →  Client API (Vue 3.5.48+)
 @real-router/vue/ssr  →  src/ssr.ts    →  SSR-feature components and composables
 ```
 
@@ -110,7 +110,7 @@ src/
 | Context count               | 2 (React), 3 (Preact)                        | 3                                          | 2                                                       | 3                                                    |
 | Components                  | JSX (.tsx)                                   | JSX (.tsx)                                 | JSX (.tsx)                                              | `defineComponent` + `h()` (.ts)                      |
 | Build tool                  | tsdown                                       | tsdown                                     | rollup + `@solidjs/compiler`                            | tsdown                                               |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 11.3.0                         | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.5.45                                      |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 11.3.0                         | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.5.48                                      |
 | Children access             | `{children}` / slots                         | `{children}` / slots                       | slots                                                   | `slots.default?.()`                                  |
 | File extensions             | .tsx                                         | .tsx                                       | .tsx                                                    | .ts                                                  |
 
