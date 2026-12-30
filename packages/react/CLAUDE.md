@@ -94,7 +94,7 @@ src/
 │   ├── useRouteUtils.tsx
 │   ├── useRouterTransition.tsx     # Uses cached getTransitionSource
 │   ├── useRouteEnter.tsx           # Fires at mount and on later navigations — delegates guards to createRouteEnterGate (@real-router/sources, #1435)
-│   ├── useRouteExit.tsx            # subscribeLeave wrapper: same guards, handler may return Promise
+│   ├── useRouteExit.tsx            # subscribeLeave wrapper: same guards, handler may return Promise; asks the <RouteView> around whether its page hears (#3375)
 │   └── useDeferred.tsx             # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/                     # Shared components
 │   ├── Link.tsx                    # memo + areLinkPropsEqual; inline onClick (no useCallback)
@@ -111,6 +111,7 @@ src/
 │       └── RouteView/              # React 19.2-only, RouteView + keepAlive via Activity
 │           ├── index.ts            # Barrel re-exports
 │           ├── RouteView.tsx       # RouteViewRoot + compound export (.Match, .Self, .NotFound)
+│           ├── Slot.tsx            # Slot, useSlotHears — tell useRouteExit whether the page in a slot hears a navigation (#3375)
 │           ├── types.ts            # RouteViewProps, MatchProps, SelfProps, NotFoundProps
 │           ├── components.tsx      # Match, Self, NotFound marker components
 │           └── helpers.tsx         # collectElements (Children.forEach), buildRenderList, isSegmentMatch, processMatch
@@ -128,7 +129,7 @@ src/
 │   └── createHttpStatusSink.ts     # /ssr — fresh { code: undefined } sink per request
 ├── RouterProviderCore.tsx          # DOM-free core: contexts + useSyncExternalStore wiring (#800)
 ├── RouterProvider.tsx              # DOM-aware wrapper over the core (announcer / scroll / VT effects)
-├── context.ts                      # RouterContext, RouteContext, NavigatorContext (createContext<T | null>)
+├── context.ts                      # RouterContext, RouteContext, NavigatorContext, SlotContext (createContext<T | null>)
 ├── types.ts                        # RouteState, RouteContext, LinkProps (DOM)
 ├── ink-types.ts                    # InkLinkProps, InkRouterProviderProps (terminal)
 ├── constants.ts                    # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
@@ -214,6 +215,8 @@ dist/
 - `NavigatorContext` - Navigator (stable ref, derived from router)
 - `RouteContext` - Navigator + current route + previous route (reactive): `{ navigator: Navigator } & RouteState`
 
+`<RouteView>` sets a fourth, `SlotContext`, around each of its slots: a stable function that `useRouteExit` asks before it calls the handler. A navigation does not change it, so it renders nothing.
+
 **Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`, `createDismissableError`) for reactive state subscriptions via `useSyncExternalStore` (React 18+).
 
 **DOM commit timing (important for user-code listeners):** `useSyncExternalStore`'s `onStoreChange` is invoked synchronously from `router.subscribe` → `source.updateSnapshot`, but the React rerender + DOM commit are **scheduled** by React's scheduler, not performed synchronously. A `router.subscribe` callback registered alongside `RouterProvider` sees the new router state but the **old DOM**. See `@real-router/sources` CLAUDE.md, section "Notification flow and framework commit timing" for details. For View Transitions or other post-commit work, use `subscribeLeave` (awaited) to capture DOM before commit, not `subscribe`.
@@ -241,7 +244,7 @@ The announcer asks for `prefix` and `getAnnouncementText`, and the scroll restor
 | `useRouteNode(name)`               | Subscribe to specific node                                                                                                                                                                                                                                                                                                                | Only when node active/inactive |
 | `useRouteUtils()`                  | Get RouteUtils instance                                                                                                                                                                                                                                                                                                                   | Never                          |
 | `useRouterTransition()`            | Track transition lifecycle — `{ isTransitioning, isLeaveApproved, toRoute, fromRoute }`                                                                                                                                                                                                                                                   | On transition start/end        |
-| `useRouteExit(handler, options?)`  | Wrap `router.subscribeLeave` with reentrant abort pre-check, same-route skip, latest-handler ref. Handler can return `Promise` — router blocks on it. Returns `void`.                                                                                                                                                                     | Never                          |
+| `useRouteExit(handler, options?)`  | Wrap `router.subscribeLeave` with reentrant abort pre-check, same-route skip, latest-handler ref. A page that React has removed, or that a `<RouteView>` has moved on from, does not run it. Handler can return `Promise` — router blocks on it. Returns `void`.                                                                                                                                                                     | Never                          |
 | `useRouteEnter(handler, options?)` | Fire `handler` at mount and on each later navigation while mounted, with `{ route, previousRoute }`. Skip-initial / skip-same-route / StrictMode-immune — guards delegated to the shared `createRouteEnterGate` (`@real-router/sources`, #1435); the gate is held via `useState`'s lazy initializer so its dedupe survives StrictMode effect re-runs. Returns `void`. | Never                          |
 
 > The main entry, `/legacy` and `/ink` export all of them.
@@ -373,7 +376,7 @@ const { navigator, route } = useRoute(); // Re-renders on every navigation
 
 ### useRouteExit / useRouteEnter
 
-Two hooks that wrap the `subscribeLeave` / mount-side route windows with the universal guards baked in (reentrant abort pre-check, same-route skip default, latest-handler ref, StrictMode-dedupe) — the guard logic itself is the shared `createRouteEnterGate` / `guardLeaveListener` from `@real-router/sources` (#1435), so react keeps only the effect wiring + latest-handler ref. Both ship in the main entry, `/legacy` and `/ink`. `useRouteEnter` reads its route snapshot from `useRoute()`, so it inherits the post-commit timing guarantee; `useRouteExit` reads no snapshot — it registers a `router.subscribeLeave` listener from an effect.
+Two hooks that wrap the `subscribeLeave` / mount-side route windows with the universal guards baked in (reentrant abort pre-check, same-route skip default, latest-handler ref, StrictMode-dedupe) — the guard logic itself is the shared `createRouteEnterGate` / `guardLeaveListener` from `@real-router/sources` (#1435), so react keeps only the effect wiring + latest-handler ref. Both ship in the main entry, `/legacy` and `/ink`. `useRouteEnter` reads its route snapshot from `useRoute()`, so it inherits the post-commit timing guarantee; `useRouteExit` reads no snapshot — it registers a `router.subscribeLeave` listener from an effect, and asks the `<RouteView>` around it, if there is one, as the navigation leaves.
 
 ```tsx
 useRouteExit(async ({ signal }) => {
@@ -391,6 +394,13 @@ useRouteEnter(({ route, previousRoute }) => {
 `useRouteExit`'s handler can return a `Promise` — the router awaits it before committing the new state. Returning a long-running animation Promise gives router-coordinated exit timing. `useRouteEnter` is fire-and-forget (`void`) and fires after the new component mounts. Both default to `skipSameRoute: true` so query-only navigations (sort/filter) don't trigger.
 
 **No synchronous `navigate()` from a `useRouteExit` handler.** The handler runs inside the transition's leave-dispatch window, so a synchronous `router.navigate(...)` (or `navigateToDefault` / `navigateToState` / `navigateToNotFound`) in the handler body throws `REENTRANT_NAVIGATION` — core bans reentrant navigation from a transition listener (RFC navigation-cancellation-unification §4). To redirect on exit, defer past the sync dispatch: `await` the exit work first, or `queueMicrotask(() => router.navigate(...))`; a navigate issued after the handler's first `await` runs once the transition settles and is allowed. Reach for a `canDeactivate` guard, not `useRouteExit`, when the goal is to _block_ or gate the departure.
+
+**A page that has left does not run its `useRouteExit` handler (#3375).** Its refs are `null`, and a handler that reads one throws and refuses the navigation. The docblock of `src/hooks/useRouteExit.tsx` says who hears what, and where the hook cannot tell that a hidden page has left. Two mechanisms hold it:
+
+- **React removes the page.** The handler sits in a ref that an insertion effect clears, and React cleans that effect up ahead of the layout effects of the page that opens in the same commit. The subscription, in `useEffect`, goes after them.
+- **React keeps the page and hides it.** `useSlotHears` (`Slot.tsx`) knows which slot the last commit of its view shows, and whether something around the view hides it. The hook asks every view around the page. `replace()` and `navigateToNotFound()` ask no page, so a 404 counts as the route whose place it took until the 404 shows: a page that waits under a fallback has its exit then.
+
+Do not move the subscription into a layout effect, as Preact has it. React cleans those up when a page suspends again under its own `fallback`, and a visitor who leaves it there would lose the draft that the handler saves.
 
 ### useRoute throws when route is undefined
 

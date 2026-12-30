@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouteNode } from "../../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements } from "./helpers";
+import { Slot, useSlotHears } from "./Slot";
 
 import type { RouteViewProps } from "./types";
 import type { ReactElement } from "react";
@@ -37,6 +38,7 @@ function RouteViewRoot({
   }, [children]);
 
   const routeName = route?.name ?? null;
+  const slotHears = useSlotHears(elements, nodeName, routeName);
 
   // Memoize the render walk by its inputs, as preact's RouteView does. The walk
   // is pure because `processMatch` does not mutate the keepAlive Set — the
@@ -54,15 +56,20 @@ function RouteViewRoot({
       hasBeenActivated,
     );
 
-    return { rendered: result.rendered, activatedName: result.activatedName };
-  }, [elements, routeName, nodeName, hasBeenActivated]);
+    return {
+      rendered: result.rendered.map((slot) => (
+        <Slot key={slot.key} slot={slot} slotHears={slotHears} />
+      )),
+      activatedName: result.activatedName,
+    };
+  }, [elements, routeName, nodeName, hasBeenActivated, slotHears]);
 
   // Commit the keepAlive activation AFTER render, not during it. A render that
   // React discards under concurrent rendering must not record an activation
   // that never committed — otherwise a later render would show that
   // never-mounted match as a hidden keepAlive subtree. Adding the same name
   // twice is a no-op, so the effect is safe to re-run.
-  // `hasBeenActivated` is a ref-held Set (L15-20), mutated post-commit in this
+  // `hasBeenActivated` is a ref-held Set (above), mutated post-commit in this
   // effect — the concurrent-safe pattern #1251 established. @eslint-react's
   // experimental `immutability` rule (detection widened in v5.17) flags the ref
   // mutation and suggests state, which would defeat the ref's whole purpose

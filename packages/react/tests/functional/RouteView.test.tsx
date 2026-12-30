@@ -334,6 +334,28 @@ describe("RouteView", () => {
       expect(screen.getByTestId("not-found")).toBeInTheDocument();
     });
 
+    // The router refuses "*" as a segment. On a 404 no segment is tested, so the
+    // <Match> that an application has brought from another router does no harm.
+    it('should render NotFound next to a <RouteView.Match segment="*">', async () => {
+      await notFoundRouter.start("/non-existent-path");
+
+      render(
+        <RouterProvider router={notFoundRouter}>
+          <RouteView nodeName="">
+            <RouteView.Match segment="*">
+              <div data-testid="catch-all">Anything</div>
+            </RouteView.Match>
+            <RouteView.NotFound>
+              <div data-testid="not-found">Not Found</div>
+            </RouteView.NotFound>
+          </RouteView>
+        </RouterProvider>,
+      );
+
+      expect(screen.queryByTestId("catch-all")).not.toBeInTheDocument();
+      expect(screen.getByTestId("not-found")).toBeInTheDocument();
+    });
+
     // The node of such a view is the 404's own, and no segment is under that one.
     it.each([
       { at: "the page's own URL", path: undefined },

@@ -104,6 +104,28 @@ describe("useRouteExit", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("follows skipSameRoute as it changes between renders", async () => {
+    const handler = vi.fn();
+    const app = (skipSameRoute: boolean) => (
+      <RouterProvider router={router}>
+        <Probe handler={handler} options={{ skipSameRoute }} />
+      </RouterProvider>
+    );
+    const { rerender } = render(app(true));
+
+    await act(async () => {
+      await router.navigate("users.view", { id: "1" });
+    });
+    handler.mockClear();
+    rerender(app(false));
+
+    await act(async () => {
+      await router.navigate("users.view", { id: "1" }, { q: "x" });
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks navigation until the returned Promise resolves", async () => {
     let resolveExit!: () => void;
     const exitPromise = new Promise<void>((resolve) => {
@@ -139,6 +161,7 @@ describe("useRouteExit", () => {
   it("uses the latest handler reference without resubscribing", async () => {
     const handlerA = vi.fn();
     const handlerB = vi.fn();
+    const subscribeLeave = vi.spyOn(router, "subscribeLeave");
 
     const { rerender } = render(
       <RouterProvider router={router}>
@@ -146,11 +169,14 @@ describe("useRouteExit", () => {
       </RouterProvider>,
     );
 
+    subscribeLeave.mockClear();
     rerender(
       <RouterProvider router={router}>
         <Probe handler={handlerB} />
       </RouterProvider>,
     );
+
+    expect(subscribeLeave).not.toHaveBeenCalled();
 
     await act(async () => {
       await router.navigate("about");

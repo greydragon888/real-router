@@ -390,6 +390,8 @@ const HOPS = new Map<string, string>([
     "packages/preload-plugin/src/plugin.ts › PreloadPlugin.#removeExtensions",
     CORES,
   ],
+  ["packages/react/src/components/modern/RouteView/Slot.tsx › SlotHears", OWN],
+  ["packages/react/src/context.ts", OWN],
   ["packages/route-utils/src", OWN],
   [
     "packages/rx/src/RxObservable.ts › RxObservable.[Symbol.asyncIterator]()",
