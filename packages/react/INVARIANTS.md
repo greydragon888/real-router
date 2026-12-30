@@ -166,6 +166,14 @@ Set in a post-render `useEffect`, so only committed renders record an activation
 Invariants 7 / 11 / 13 simulate that effect (adding `activatedName` to the Set)
 between passes.
 
+## Route Exit (useRouteExit)
+
+Issue [#3375](https://github.com/greydragon888/real-router/issues/3375). An application is drawn at random. Nested views show its pages, the same views under a `<Suspense>`, or a `switch` of the application. Each page has `keepAlive` or not, and it opens at once, never, or sends the visitor on from its layout effect. A page that waits is always under a `<Suspense>`, its own or the one around the views: with none React keeps the page that has left on the screen, and it hears on. The visitor goes from route to route, a 404 among them, and a page on the screen starts to wait for its data. With a `switch`, the visitor does not go from page to page inside a layout that waits: React keeps the first page there, and nothing tells the hook that it has left.
+
+| #   | Invariant                                 | Description |
+| --- | ----------------------------------------- | ----------- |
+| 1   | A page hears the navigations that leave its route, and no other | For each navigation, the handlers that run are those of the mounted pages of the route that the router leaves, each once. While the page of a 404 is still loading, the route is the one whose place the 404 took; a 404 that follows another one does not say which, and each mounted page counts. A page that has left is not among them while React keeps it hidden, nor in the commit that removes it. A page that waits under a fallback is. No navigation is refused. |
+
 ## Segment Matching (isSegmentMatch)
 
 | #   | Invariant                     | Description                                                                                                                                                                                                                                                                                               |
@@ -194,6 +202,7 @@ between passes.
 | `tests/property/dom-utils/scrollSpyContainer.properties.ts` | 5 | `createScrollSpy` among pages with scroll boxes of their own (#3346) — a page opened by a walk against the same page opened directly, no hash of another box, a page that is back from under one dialog, and from under two, a page that the visitor goes back to, a page beside a panel against the same page without one |
 | `tests/property/dom-utils/lifecycle.properties.ts` | — | `destroy()` of the five lifecycle helpers — idempotence, and a clean page after create → destroy cycles; their singleton on a server |
 | `tests/property/httpStatusSink.properties.ts`      | 2          | `createHttpStatusSink` — fresh code, distinct identity per call                                                                                                                                                                                                                                                                  |
+| `tests/property/routeExit.properties.ts` | 1 | `useRouteExit` (#3375) — who hears a navigation, over random applications |
 | `tests/property/routeView.properties.ts`           | 8          | `isSegmentMatch` — exact, monotonicity, self-match, dot boundary, empty segment, multi-segment depth, empty routeName, deep names                                                                                                                                                                                                |
 | `tests/property/routeView.pipeline.properties.ts`  | 14 + 1     | RouteView pipeline (#626, #1220) — `collectElements` (3: order, flatness, termination), `buildRenderList` (7: first-match, first-Self, first-NotFound, NotFound ahead of Self, activeMatchFound, stability, large arrays), `processMatch` (4: sticky, alreadyActive, monotonicity, falsy routeName) + cross-check                |
 

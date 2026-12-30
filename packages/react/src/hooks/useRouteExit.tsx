@@ -1,6 +1,7 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useContext, useEffect, useInsertionEffect, useRef } from "react";
 
+import { SlotContext } from "../context";
 import { useRouter } from "./useRouter";
 
 import type { State } from "@real-router/core";
@@ -50,8 +51,22 @@ export type RouteExitHandler = (
  *     every render without causing resubscription — internal ref keeps
  *     the latest handler accessible to the long-lived subscription.
  *
- * Returns nothing — the subscription's lifecycle is bound to the
- * component's mount.
+ * Returns nothing. The handler runs until React removes the component. In a
+ * `<RouteView>` the screen counts too. While the page is on it, the handler runs
+ * whatever route is being left. While it is not, the handler runs only as its
+ * own route is left: the page may wait under a fallback, where its refs are
+ * `null`. The router puts a 404 in the place of a route without asking, so until
+ * the 404 shows, such a page runs the handler as the 404 is left. When the view
+ * goes from one `<RouteView.Match>` to another, the page of the first, hidden
+ * with `keepAlive` or under a `<Suspense>` around the view, does not run it as
+ * the next page is left.
+ *
+ * ⚠ Elsewhere the hook cannot tell that a hidden page has left, and the handler
+ * can run again as the next page is left: in a hand-written `switch` under a
+ * `<Suspense>`, also inside a `<RouteView.Match>`; in two `<RouteView.Match>` of
+ * one segment; with a `key` per id on the page; under an `<Activity>` of the
+ * application. Compare `route.name`, or `route.params` where both pages have one
+ * route.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -131,6 +146,7 @@ export type RouteExitHandler = (
  * const inProducts = (name: string) =>
  *   name === "products" || name.startsWith("products.");
  *
+ * // In the layout of the subtree: a page of it leaves with its own route.
  * useRouteExit(({ route, nextRoute }) => {
  *   if (inProducts(route.name) && !inProducts(nextRoute.name)) {
  *     // leaving the products subtree entirely — flush product-related caches
@@ -151,28 +167,36 @@ export function useRouteExit(
   options?: UseRouteExitOptions,
 ): void {
   const router = useRouter();
-  const handlerRef = useRef(handler);
+  const hears = useContext(SlotContext);
+  const handlerRef = useRef<RouteExitHandler | undefined>(handler);
   const skipSameRoute = options?.skipSameRoute ?? true;
 
-  // Keep the latest handler accessible to the subscription without
-  // resubscribing on every render — the subscription registers the
-  // wrapper once and dispatches to whatever ref points to.
-  // useLayoutEffect (synchronous, post-render, pre-paint) updates the
-  // ref before the browser can dispatch any router events that could
-  // observe a stale closure.
-  useLayoutEffect(() => {
+  // The subscription below calls what the ref holds: the handler of the last
+  // commit, and none from the commit that removes the component. An insertion
+  // effect, because the page that opens in that commit may navigate from a
+  // layout effect: React cleans up the insertion effects of the component ahead
+  // of those, and the subscription behind them.
+  useInsertionEffect(() => {
     handlerRef.current = handler;
+
+    return () => {
+      handlerRef.current = undefined;
+    };
   });
 
-  useEffect(() => {
-    // The same-route + reentrant-abort guards and the Promise passthrough
-    // live in the shared listener (@real-router/sources, #1435). The ref-thunk
-    // keeps the latest handler reachable from the long-lived subscription
-    // without resubscribing on every render.
-    return router.subscribeLeave(
-      guardLeaveListener((context) => handlerRef.current(context), {
-        skipSameRoute,
-      }),
-    );
-  }, [router, skipSameRoute]);
+  // The same-route + reentrant-abort guards and the Promise passthrough live in
+  // the shared listener (@real-router/sources, #1435).
+  useEffect(
+    () =>
+      router.subscribeLeave(
+        guardLeaveListener(
+          (context) =>
+            hears?.(router, context.route) === false
+              ? undefined
+              : handlerRef.current?.(context),
+          { skipSameRoute },
+        ),
+      ),
+    [router, skipSameRoute, hears],
+  );
 }

@@ -20469,6 +20469,8 @@ A hook leaves the child behind, since even a healthy answer takes 0.9 s from the
 ## The Preact adapter drops the exit handler of a page as it unmounts (#2659, 2026-12-26)
 
 > **Updated (2026-12-27).** On Solid 2 a page that redirects as it mounts opens the page it asks for: Solid renders after the router's event, so nothing is reentrant there.
+>
+> **Updated (2026-12-30).** The second row of the table lands in React too, with the subscription still in `useEffect` (#3375). Page B does not hear its exit there.
 
 > **Updated (2026-12-30).** The subscription is in `useEffect` again, with the flag that the first point of "Why" turned down, and B does not hear its exit in the three rows of the table. Preact never cleans up the layout effects of a render that suspended: "A page of the Preact adapter that suspends leaves no listener behind (#3470, 2026-12-30)".
 
@@ -21468,3 +21470,53 @@ An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of it
 - **The list does not ask its author.** Each of the two tasks wrote an enumerator of its own. This one has the kinds of both.
 - **It says what it leaves out.** A kind of mutant that the script does not know is missing without a word. So it prints each added line of code on which no mutant starts, and each changed file that is not TypeScript.
 - **Measured.** On #3375, 194 added lines, it lists 177 mutants in half a second. All 155 of the task's own enumerator are among them, four as the deletion of the same statement. On #3346, 844 added lines, it lists 1175 in 15 seconds. esbuild parses every one.
+
+## A page that has left runs no exit handler in React (#3375, 2026-12-30)
+
+**Problem.** `useRouteExit` of React subscribes in `useEffect`. React cleans that effect up after the layout effects of the page that opens in the same commit. So "no access, go to the login page", sent from the `useLayoutEffect` of the new page, asked the page that had just gone. Its refs were `null`, its handler threw, the router refused the redirect, and the visitor stayed on the page in between.
+
+It happened without a redirect too, which the issue did not have. With a `<Suspense>` around the `<RouteView>` React keeps the page that has left while the next one loads: hidden, its refs `null`, its `useEffect` in place. A visitor who did not wait and clicked on a third link was refused.
+
+| The handler of page A reads its element, and | the release | now |
+| --- | --- | --- |
+| B sends the visitor on to C from its `useLayoutEffect`, in a `<RouteView>`, with `keepAlive` on A or not, or in a hand-written `switch` | refused, stays on B | lands on C |
+| B loads under a `<Suspense>` around the `<RouteView>`, and the visitor clicks on C | refused, stays on B | lands on C |
+| the same in a `switch` | refused, stays on B | refused, stays on B |
+| B sends the visitor on from its `useEffect`, or after an `await` | lands on C | lands on C |
+| A waits under a fallback, its own or one around the view, and the visitor clicks on C | refused, stays on A: the refs are `null` there. A handler that checks for its element runs, and C opens | the same |
+
+**Solution.** Two parts, one for each way in which React takes a page away.
+
+- **It removes the page.** The handler sits in a ref that an insertion effect writes and clears. React cleans up the insertion effects of a removed component before any layout effect of the commit runs, and leaves them alone where it only hides a component.
+- **It hides the page.** Each slot of a `<RouteView>` gives the hooks inside it a function, through `SlotContext` (`Slot.tsx`), and `useRouteExit` asks it before it calls the handler. A slot on the screen hears a navigation whatever route it leaves. One that is not hears its own route being left, or a 404 in the place of it. Every view around a page answers.
+
+**Why.**
+
+- **Not `useLayoutEffect` for the subscription.** React cleans the layout effects of a page up when it suspends again under its own `fallback`. The visitor who leaves it there would lose the draft that the handler saves.
+- **Not `useInsertionEffect` for the subscription.** `<Activity>` does not clean it up, so a page with `keepAlive` would hear every navigation from its hidden place.
+- **Not a mark that holds for the length of the commit**, the variant in the issue's comment. It passes the table of the issue and does not see the page that loads, where the commit is long over.
+- **Not "the slot that the view would show for the route it was told last"**, the first version of this fix. The view is told of a route before React renders it. `getRoutesApi(router).replace(publicRoutes)` followed by `navigate("home")` in one task, which is how the `auth-guards` example logs out, takes the router to the 404 and on. The page was still on the screen, with its refs set, and heard nothing of its own exit. So the question is what the last commit shows.
+- **Not a question put off to a microtask** for a page that is off the screen, to see whether React has unsubscribed it by then. A click that logs the visitor out and navigates does both in one task. By the microtask React had removed the page that waited under its fallback, and its draft was not saved.
+- **Why every view answers.** A layout stays on the screen while a page inside it loads, and a page two views down is hidden with the outermost one. The nearest view alone would let the second through, and the outermost alone the first.
+- **Why a hidden page hears a 404 being left.** The router asks no page as `replace()` or `navigateToNotFound()` puts a 404 in the place of its route. So a page that waits under a fallback around the view has its exit as the router leaves the 404. The state of a 404 that follows another one, or a start, does not say whose place it took: a hidden page hears that one too, as in the release. When the 404 asks the exit handlers itself (RFC-3 of #3017), such a page would hear twice, and the cells "whose route navigateToNotFound() has taken away" go red.
+- **Why the slot is given the router.** A page can hold a provider with a router of its own. The routes of that router are none of this view's.
+
+**What stays, as in the release.**
+
+- Only a step from one slot of a `<RouteView>` to another tells the hook that a hidden page has left. A `switch` under a `<Suspense>` does not, nor an `<Activity>` of the application. The handler compares `route.name`.
+- One slot can hold two pages: two `<RouteView.Match>` of one segment, `exact` and not, a page with a `key` per id, a `switch` inside a `<RouteView.Match>`. The view knows its slots, and nothing below them, so the first page hears the second being left. Its handler compares `route.name`, or `route.params` where both pages have one route.
+- With no `<Suspense>` around the page that loads React keeps the page that has left on the screen. It hears on, its refs set.
+- The next page navigates from its body, during render. The page that is left is still on the screen and hears both navigations; if its handler waits for a render of its own, the router waits for good.
+- A nested view is not told of a navigation below the child that it shows (#3434), so an `exact` page stays on the screen on a child route, and hears.
+- A page under a fallback is asked with its refs at `null`. So is a layout that comes back from one in the very commit in which a page inside it redirects: React sets the refs of the layout after the layout effects of that page.
+- `/legacy` on React 18.1 to 19.1. There React does not clean up the insertion effect of a component that it removes while the component is hidden under a fallback. If the page that opens then redirects from its layout effect, the page that has gone is asked. 18.0 and 19.2 do clean it up.
+
+**The other routers.** `useBlocker` of React Router 8.5.5 and of TanStack Router 1.171.0 asks page A in both cases, and the URL stays at page B. React Router still shows page A while B loads.
+
+**Measured (2026-12-30).**
+
+- In Chromium 160, on a production build, 11 scenarios: the release opens page C in 2 of them and the fix in 9. The other two are the `<Activity>` of the application and the redirect from the body.
+- Every walk of one to three steps through 252 small applications, 279 720 runs. A rule written from the screen and the router alone says who should hear. Of the 632 862 calls of the release the fix keeps 505 430, in their order, and drops the ones of pages that have left.
+- Of random applications (`routeExit.properties.ts`) the release fails about 47%, and the fix none of 120 000. The property passes over a step from page to page inside a layout that waits in a `switch`: that is the first point of "What stays".
+- In Node on jsdom a page switch takes about 5 µs more with five handlers, and about 1 µs more with none.
+- React 18.0.0 to 19.3.1 were run, `/legacy` below 19.2, and a tree of Ink 8.
