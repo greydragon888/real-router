@@ -55,8 +55,8 @@ const NATIVE_EVENT_HANDLER = 5 as ErrorCodes.NATIVE_EVENT_HANDLER;
  *
  * The cost of reporting late: by then the router may already be on the Link's
  * target, and the render of this click's navigation may have unmounted the
- * page the Link sat in; from Vue 3.5.45 an unmounted ancestor's
- * `onErrorCaptured` is not asked.
+ * page the Link sat in; Vue does not ask an unmounted ancestor's
+ * `onErrorCaptured`.
  *
  * The user's own `preventDefault()` runs before any throw, so the
  * `defaultPrevented` contract below is unchanged.

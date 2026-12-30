@@ -23,7 +23,7 @@ import {
 } from "@real-router/vue/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `vue` >= 3.5.44. The suites run on the devDependency alone, so run them by hand on a release before you lower the floor to it: IMPLEMENTATION_NOTES "The Vue adapter starts at Vue 3.5.44".
+**Peer dependencies:** `@real-router/core`, `vue` >= 3.5.45. The suites run on the devDependency alone, so run them by hand on a release before you lower the floor to it: IMPLEMENTATION_NOTES "The Vue adapter starts at Vue 3.5.45".
 
 **Architecture:** Flat structure. All code lives in `src/`. Two entry points — main (`.`) and `/ssr`; no legacy/modern split. RouteView included with native `keepAlive` support via Vue's `<KeepAlive>`.
 

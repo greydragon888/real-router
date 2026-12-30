@@ -21722,7 +21722,7 @@ Chromium 160, applications built with `vite build`, under a `<RouteView>` and un
 - Svelte with `experimental.async`, and a page under an `{#if}` of the application's own that waits for its data: page A, still on the screen, hears the exit from B.
 - In Svelte a view that opens its first page long after it was created, as a panel for one route does, does not say that it opens one. A handler behind it waits for a microtask then, and a page that leaves from an `$effect.pre` which reads the route is mounted for that moment.
 
-## The Vue adapter starts at Vue 3.5.44 (#3433, 2026-12-30)
+## The Vue adapter starts at Vue 3.5.45 (#3433, 2026-12-30)
 
 ### Problem
 
@@ -21730,14 +21730,18 @@ The peer range took Vue from 3.3.0 on, and the suites run on the release of the 
 
 ### Solution
 
-- **The peer is `vue` `>=3.5.44`.** The two workarounds are gone, and so are the tests that imitated a Vue without `app.onUnmount` or without the near mark.
-- **Four unit tests hold the start,** red on 3.5.43 and green on 3.5.44: the two of "Right in a `<Transition mode="out-in">`" in `RouteView.test.ts`, and the two of "a provider inside the page" in `vLink.test.ts`.
-- **Everything was run on 3.5.44 by hand:** the 788 unit, the 113 property and the 106 stress tests, and the 321 browser tests of the Vue examples, with the adapter of this checkout.
+- **The peer is `vue` `>=3.5.45`.** The two workarounds are gone, and so are the tests that imitated a Vue without `app.onUnmount` or without the near mark.
+- **Two unit tests hold the start,** red on 3.5.44 and green on 3.5.45: those of "Right in a `<Transition mode="out-in">`" in `RouteView.test.ts` whose leave ends at once. The two whose leave ends later are red up to 3.5.43, and so are the two of "a provider inside the page" in `vLink.test.ts`.
+- **Everything was run on 3.5.45 by hand,** with the adapter of this checkout: the 792 unit, the 113 property and the 106 stress tests, `tsc`, and the 321 browser tests of the Vue examples.
 - **`NATIVE_EVENT_HANDLER` in `Link.ts` stays a literal.** #3433 asked for `ErrorCodes`, which Vue exports as a value from 3.4.0. That brings the whole table of codes into the bundle of an application, 0.3 kB after gzip.
 
 ### Why
 
-- **Not 3.5.34, for which #3433 asked,** and where the range of `vue-router` 5.7.7 starts. Up to 3.5.43 Vue plays out no page whose root is a fragment. With `mode="out-in"` the next page waits for the end of that leave, which has not begun, and the screen stays empty for good. It is so in plain Vue, whose guide asks for one root element. The root of `<RouteView>` is a fragment whatever the page has, so a `<RouteView>` with a `key` right in such a `<Transition>` shows it each time, in Chromium 160 as in jsdom. One element around it, with the `key` on that element, is right there too.
-- **One empty screen is left on 3.5.44, and the adapter has no part in it.** With `mode="out-in"` a leave that ends at once, from a hook that calls `done()` right away, loses the next page in plain Vue, with one root element as well. 3.5.45 puts that right.
+- **Before 3.5.45 Vue leaves the screen empty in two ways,** in plain Vue too. Both are in `<Transition mode="out-in">`, where the next page waits for the end of the leave.
+  - Up to 3.5.43 Vue plays out no page whose root is a fragment. That leave never begins, and the next page never comes. Vue's guide asks for one root element, but the root of `<RouteView>` is a fragment whatever the page has: right in such a `<Transition>`, with a `key`, it shows the empty screen each time. One element around it, with the `key` on that element, is right there.
+  - Up to 3.5.44 a leave that ends at once, from a hook that calls `done()` right away, makes Vue throw and lose the next page (vuejs/core#15727). One element around the view does not help.
+- **Not 3.5.34, for which #3433 asked,** and where the range of `vue-router` 5.7.7 starts: it has both.
+- **One page can still stay unseen on 3.5.45.** A `<RouteView>` whose only page comes and goes, such as a drawer by route, stands right in a `<Transition>`, and the user opens it again during its leave: it keeps the classes that its enter starts from, `opacity: 0` in a fade. Any component there whose `v-if` goes off and comes back does the same in plain Vue (vuejs/core#16359). 3.5.46 puts that right. Every other page of `<RouteView>` tried under a `<Transition>` in Chromium 160 came on 3.5.45 as on 3.5.48: with and without a `key`, `keepAlive` and a mode, for either end of the leave, and as the user goes back or on during it.
+- **Around a `<Suspense>` Vue has put right one more thing since,** in 3.5.47 (vuejs/core#16415): it goes back to the page it still shows, as that page gets a new async child. A `<RouteView>` inside shows the right page and leaves an unhandled error in the console.
 - **What an application meets.** On an earlier Vue npm refuses the install and names the range, pnpm and Bun warn. With `^3.4.0` npm takes 3.5.48 by itself. An application that stays on an earlier one keeps `@real-router/vue` 0.31, for on a Vue without `app.onUnmount` a later adapter throws in `createRouterPlugin`.
 - **No test runs the start of the range,** as with Preact, Svelte and Angular. To try a release, make it the devDependency, run the three suites and put the manifest back.

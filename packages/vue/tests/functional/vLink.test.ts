@@ -180,7 +180,7 @@ const link = (id: string, value = ABOUT): VNode =>
 const providerOf = (router: Router, content: () => unknown): VNode =>
   h(RouterProvider, { router }, { default: content });
 
-/** Made outside a render, as Vue before 3.5 makes the static elements of a template. */
+/** Made outside a render, as a constant of the app: no component has written it. */
 const STATIC = h("a", { "data-testid": "static" });
 
 /** Renders its slot inside an element of its own. */

@@ -2020,12 +2020,25 @@ describe("RouteView", () => {
   });
 
   describe('Right in a <Transition mode="out-in">', () => {
-    // Before 3.5.44, where the peer range starts, Vue leaves the screen empty here:
-    // the root of a view is a fragment, and the next page waits for the end of a
-    // leave that has not begun (#3433).
-    it.each([false, true])(
-      "a view with a key of its own gives way to the next page and back, keepAlive: %s",
-      async (keepAlive) => {
+    // The peer range starts where Vue no longer leaves the screen empty here: it does
+    // up to 3.5.43 whichever way the leave ends, on 3.5.44 when it ends at once (#3433).
+    const endings = {
+      "at once": (done: () => void) => {
+        done();
+      },
+      later: (done: () => void) => {
+        setTimeout(done);
+      },
+    };
+
+    it.each([
+      { ends: "at once", keepAlive: false },
+      { ends: "at once", keepAlive: true },
+      { ends: "later", keepAlive: false },
+      { ends: "later", keepAlive: true },
+    ] as const)(
+      "a view with a key of its own gives way to the next page and back: the leave ends $ends, keepAlive: $keepAlive",
+      async ({ ends, keepAlive }) => {
         const Shell = defineComponent({
           setup() {
             const { route } = useRoute();
@@ -2044,7 +2057,7 @@ describe("RouteView", () => {
                   mode: "out-in",
                   css: false,
                   onLeave: (_page, done) => {
-                    setTimeout(done);
+                    endings[ends](done);
                   },
                 },
                 {

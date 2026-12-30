@@ -120,7 +120,7 @@ src/                            # Main entry — client API
 | Route matching        | `RouteView.Match` (JSX children)             | `RouteView.Match` (JSX children)            | `RouteView.Match` (VNode type check)  | `ng-template[routeMatch]` (content children)                                    |
 | Build tool            | tsdown                                       | rollup + `@solidjs/compiler`                | tsdown                                | ngc (partial compilation) + tsdown                                              |
 | Output format         | ESM + CJS                                    | ESM                                         | ESM + CJS                             | FESM2022 (ESM-only)                                                             |
-| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0 | `vue` >= 3.5.44                       | `@angular/core`, `@angular/common` >= 22.1.3; optional `@angular/ssr` >= 22.2.6 |
+| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0 | `vue` >= 3.5.45                       | `@angular/core`, `@angular/common` >= 22.1.3; optional `@angular/ssr` >= 22.2.6 |
 | `keepAlive`           | React 19.2+ Activity                         | Not available                               | Vue native `<KeepAlive>`              | Not available                                                                   |
 | RxJS                  | No                                           | No                                          | No                                    | No (signal-first)                                                               |
 
