@@ -46,7 +46,7 @@ import {
 | `scrollSpy`          | `ScrollSpyOptions`                 | `undefined` | Opt into router-coordinated `IntersectionObserver`-driven URL hash spy (#575). `{ selector, rootMargin?, scrollContainer? }`. Empty `selector` / `undefined` = off. Requires `browser-plugin` or `navigation-plugin`; under hash-plugin / memory-plugin → warn-once + NOOP.               |
 | `viewTransitions`    | `boolean`                          | `false`     | Opt into View Transitions API integration via `createViewTransitions` utility. No-op on SSR and browsers without `document.startViewTransition`. CSS customization via `::view-transition-*` pseudo-elements                                                                              |
 
-The announcer asks for `prefix` and `getAnnouncementText`, and the scroll restoration for `scrollContainer`, when they need them (#3335). `latestRef` holds what the last commit gave, and they read it, so a new function takes effect without a dependency and without a new helper. The scroll spy keeps the `scrollContainer` it was created with.
+The announcer asks for `prefix` and `getAnnouncementText`, and the scroll restoration and the scroll spy for `scrollContainer`, when they need them (#3335, #3346). `latestRef` holds what the last commit gave, and they read it, so a new function takes effect without a dependency and without a new helper. An effect on `scrollSpy` tells the spy that the options are others, `askContainer()`: a state that names another box makes no event that the spy hears.
 
 ### Source Structure
 
@@ -82,6 +82,7 @@ src/
 │   ├── index.ts
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual — Preact-Link uses shouldNavigate / targetsAnotherContext / buildHref / navigateWithHash / resolveLinkTarget / buildActiveClassName / areLinkPropsEqual; applyLinkA11y is not invoked by Preact-Link (renders <a> natively, no need for role=link wrapper)
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements (used by RouterProvider when announceNavigation=true)
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer: the box that `scrollContainer` names now, for the two scroll helpers (#3346)
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
 │   ├── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration

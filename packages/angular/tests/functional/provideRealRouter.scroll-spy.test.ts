@@ -43,6 +43,7 @@ const ioInstances: {
   observe: Mock;
   unobserve: Mock;
   disconnect: Mock;
+  rootMargin: string | undefined;
 }[] = [];
 
 function installFakeIntersectionObserver(): void {
@@ -58,11 +59,15 @@ function installFakeIntersectionObserver(): void {
     public unobserve: Mock = vi.fn();
     public disconnect: Mock = vi.fn();
 
-    constructor(_cb: IntersectionObserverCallback) {
+    constructor(
+      _cb: IntersectionObserverCallback,
+      { rootMargin }: IntersectionObserverInit,
+    ) {
       ioInstances.push({
         observe: this.observe,
         unobserve: this.unobserve,
         disconnect: this.disconnect,
+        rootMargin,
       });
     }
 
@@ -182,6 +187,19 @@ describe("provideRealRouter — scrollSpy", () => {
 
     expect(ioInstances).toHaveLength(1);
     expect(ioInstances[0]?.observe).toHaveBeenCalled();
+  });
+
+  it("scrollSpy with a rootMargin — IntersectionObserver takes it", () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, {
+          scrollSpy: { selector: "[id]", rootMargin: "-10% 0px -50% 0px" },
+        }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    expect(ioInstances[0]?.rootMargin).toBe("-10% 0px -50% 0px");
   });
 
   it("TestBed.resetTestingModule tears down the spy", () => {

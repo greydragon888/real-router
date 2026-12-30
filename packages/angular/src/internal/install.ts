@@ -62,7 +62,12 @@ export function installScrollRestoration(
 
 export function installScrollSpy(options: ScrollSpyOptions): void {
   const router = inject(ROUTER);
-  const spy = createScrollSpy(router, options);
+  // A copy: the options stay the ones of the bootstrap.
+  const spy = createScrollSpy(router, {
+    selector: options.selector,
+    rootMargin: options.rootMargin,
+    scrollContainer: options.scrollContainer,
+  });
 
   inject(DestroyRef).onDestroy(() => {
     spy.destroy();

@@ -1,6 +1,11 @@
 import { getPluginApi } from "@real-router/core/api";
 
 import { completesHydration } from "./page-load.js";
+import {
+  isSamePage,
+  leaveContainer,
+  resolveContainer,
+} from "./scroll-container.js";
 
 import type { Router, State } from "@real-router/core";
 
@@ -170,26 +175,15 @@ export function createScrollRestoration(
     // Ignore — some embedded contexts may reject the assignment.
   }
 
-  // Resolve the container lazily on every event so containers mounted AFTER
-  // the provider still get correct scroll handling. Falls back to window when
-  // the getter is absent or returns null (pre-mount). The getter itself is read
-  // from `options` each time as well: the app can give another one (#3335). It
-  // gets no receiver, so an unbound method fails aloud instead of falling back.
-  const resolveContainer = (): HTMLElement | null | undefined => {
-    const scrollContainer = options?.scrollContainer;
-
-    return scrollContainer?.();
-  };
-
-  const readPos = (): number => {
-    const element = resolveContainer();
-
-    return element ? element.scrollTop : globalThis.scrollY;
-  };
+  // The container is resolved lazily on every event so containers mounted AFTER
+  // the provider still get correct scroll handling. The getter itself is read
+  // from `options` each time as well: the app can give another one (#3335).
+  const readPos = (element = resolveContainer(options)): number =>
+    element ? element.scrollTop : globalThis.scrollY;
 
   // eslint-disable-next-line unicorn/no-unnecessary-parameters -- a position writer; every caller resets to the top
   const writePos = (top: number): void => {
-    const element = resolveContainer();
+    const element = resolveContainer(options);
 
     if (element) {
       element.scrollTo({ top, left: 0, behavior });
@@ -246,7 +240,7 @@ export function createScrollRestoration(
         return;
       }
 
-      const element = resolveContainer();
+      const element = resolveContainer(options);
 
       if (element) {
         element.scrollTo({ top, left: 0, behavior });
@@ -421,8 +415,13 @@ export function createScrollRestoration(
     // `previousRoute` is the state the server rendered, whose path names
     // another entry.
     if (previousRoute && settled && !completesHydration(route)) {
-      const position = readPos();
+      const element = resolveContainer(options);
+      const position = readPos(element);
       const held = heldKeyLeft(route);
+
+      if (!isSamePage(route, previousRoute)) {
+        leaveContainer(element);
+      }
 
       pageBefore = previousRoute;
       putPos(keyOf(previousRoute), position);

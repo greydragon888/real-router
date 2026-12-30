@@ -1,10 +1,10 @@
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { render } from "@solidjs/testing-library";
-import { createSignal, flush } from "solid-js";
+import { createMemo, createSignal, flush, Loading } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider } from "@real-router/solid";
+import { RouterProvider, RouteView } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -140,6 +140,7 @@ describe("RouterProvider — scrollRestoration", () => {
     router.stop();
     sessionStorage.clear();
     history.scrollRestoration = "auto";
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
   });
 
@@ -445,6 +446,88 @@ describe("RouterProvider — scrollRestoration", () => {
     );
   });
 
+  // Solid leaves the element of a page that has gone in the variable of its
+  // `ref`.
+  it("scrolls the window on a page without a container, once the one of a `ref` has left the page", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    let container: HTMLElement | null = null;
+
+    render(() => (
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ scrollContainer: () => container }}
+      >
+        <RouteView nodeName="">
+          <RouteView.Match segment="test">
+            <main
+              ref={(element) => {
+                element.scrollTo = () => undefined;
+                container = element;
+              }}
+            />
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>
+    ));
+    await router.navigate("about");
+    scrollTo.mockClear();
+    setScrollY(900);
+    await router.navigate("home");
+
+    expect({
+      saved: JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as unknown,
+      scrolls: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: { "/": 0, "/about": 900 },
+      scrolls: [[{ top: 0, left: 0, behavior: "auto" }]],
+    });
+  });
+
+  // It writes the element of a page there before that page has it, too.
+  it("leaves the window alone while the container of a `ref` waits for its data", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    let container: HTMLElement | null = null;
+
+    const Content = () => {
+      const text = createMemo(() => new Promise<string>(() => {}));
+
+      return <p>{text()}</p>;
+    };
+
+    render(() => (
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ scrollContainer: () => container }}
+      >
+        <RouteView nodeName="">
+          <RouteView.Match segment="about">
+            <Loading fallback="…">
+              <main
+                ref={(element) => {
+                  element.scrollTo = () => undefined;
+                  container = element;
+                }}
+              >
+                <Content />
+              </main>
+            </Loading>
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>
+    ));
+    await router.navigate("about");
+
+    expect(container).toHaveProperty("isConnected", false);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    // The reader goes on to a page without a container.
+    await router.navigate("home");
+
+    expect(scrollTo.mock.calls).toStrictEqual([
+      [{ top: 0, left: 0, behavior: "auto" }],
+    ]);
+  });
+
   // ── options that the app replaces ─────────────────────────────────────────
 
   // The signals of an app are ahead of the listener that saves the position, so
@@ -496,6 +579,7 @@ describe("RouterProvider — scrollRestoration", () => {
       const [name, setName] = createSignal<Box>("first");
       const windowScrollTo = vi.spyOn(globalThis, "scrollTo");
 
+      document.body.append(elements.first, elements.last);
       elements.first.scrollTo = () => undefined;
       router.subscribe(() => {
         setName("last");
@@ -521,6 +605,8 @@ describe("RouterProvider — scrollRestoration", () => {
   it("reads nothing but its options from the props that a component of the app hands over", async () => {
     const list = document.createElement("div");
     let pagesBuilt = 0;
+
+    document.body.append(list);
 
     const Page = () => {
       pagesBuilt += 1;

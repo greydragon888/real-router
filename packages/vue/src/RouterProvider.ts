@@ -25,6 +25,7 @@ import { setupRouteProvision } from "./setupRouteProvision";
 import type {
   RouteAnnouncerOptions,
   ScrollRestorationOptions,
+  ScrollSpy,
   ScrollSpyOptions,
 } from "./dom-utils";
 import type { Router } from "@real-router/core";
@@ -153,20 +154,42 @@ export const RouterProvider = defineComponent({
       },
     );
 
-    // The options object itself is a source here, so each new one makes a new
-    // spy: the spy keeps the function it was created with (#3346).
+    let spy: ScrollSpy | undefined;
+
     watchToggleableUtility(
       [
         () => props.router,
         () => props.scrollSpy?.selector,
         () => props.scrollSpy?.rootMargin,
-        () => props.scrollSpy?.scrollContainer,
-        () => props.scrollSpy,
       ],
-      ([router, selector, rootMargin, scrollContainer]) =>
-        selector
-          ? createScrollSpy(router, { selector, rootMargin, scrollContainer })
-          : undefined,
+      ([router, selector, rootMargin]) => {
+        // The one before would keep the page that it has seen last.
+        spy = undefined;
+
+        if (!selector) {
+          return;
+        }
+
+        spy = createScrollSpy(router, {
+          selector,
+          rootMargin,
+          // The spy asks in frames and events of its own, when Vue has patched the
+          // page.
+          get scrollContainer() {
+            return props.scrollSpy?.scrollContainer;
+          },
+        });
+
+        return spy;
+      },
+    );
+
+    // Other options may name another container, with the same function too.
+    watch(
+      [() => props.scrollSpy, () => props.scrollSpy?.scrollContainer],
+      () => {
+        spy?.askContainer();
+      },
     );
 
     // Reactive viewTransitions: toggling prop creates/destroys the utility.

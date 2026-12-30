@@ -485,6 +485,33 @@ describe("RouterProvider — scrollRestoration", () => {
     );
   });
 
+  it("scrolls the window once the container has left with its page (#3346)", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    const container = document.createElement("div");
+
+    container.scrollTo = () => undefined;
+    document.body.append(container);
+    mountRouterProvider(router, {
+      scrollRestoration: { scrollContainer: () => container },
+    });
+    // It leaves with its page, once the position there has been saved.
+    router.subscribe(() => {
+      container.remove();
+    });
+    await router.navigate("about");
+    setScrollY(900);
+    scrollTo.mockClear();
+    await router.navigate("home");
+
+    expect({
+      saved: JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as unknown,
+      scrolls: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: { "/": 0, "/about": 900 },
+      scrolls: [[{ top: 0, left: 0, behavior: "auto" }]],
+    });
+  });
+
   // ── scrollContainer that the app replaces (#3336) ─────────────────────────
 
   describe.each<
@@ -528,6 +555,7 @@ describe("RouterProvider — scrollRestoration", () => {
         element.scrollTo = () => {
           scrolled.push(name);
         };
+        document.body.append(element);
 
         return () => element;
       };
@@ -558,6 +586,9 @@ describe("RouterProvider — scrollRestoration", () => {
     const waits = vi.fn();
     const tab = ref<"pages" | "report">("pages");
     const options = ref<ScrollRestorationOptions>({});
+
+    document.body.append(element);
+
     const Pages = defineComponent({
       setup: () => () =>
         h(RouterProvider, { router, scrollRestoration: options.value }),
@@ -600,6 +631,7 @@ describe("RouterProvider — scrollRestoration", () => {
       JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
 
     beforeEach(() => {
+      document.body.append(list, item);
       list.scrollTop = 700;
       item.scrollTop = 11;
     });
@@ -1353,6 +1385,7 @@ describe("RouterProvider — scrollRestoration (destroyed guard)", () => {
     const listScrollTo = vi.fn();
     const page = ref("home");
 
+    document.body.append(list);
     list.scrollTo = listScrollTo;
     router.subscribe(({ route }) => {
       page.value = route.name;

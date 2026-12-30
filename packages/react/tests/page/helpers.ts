@@ -1,7 +1,8 @@
 /**
  * A page for jsdom, which has no layout. `openPage` gives an empty one, `layOut`
  * puts an element on it, `scrollPage` scrolls it and `relayOut` changes its
- * layout, both with the events of a browser. The `IntersectionObserver` reports
+ * layout, both with the events of a browser. `layBox` puts a box on it that
+ * scrolls by itself, and `scrollBox` scrolls that. The `IntersectionObserver` reports
  * as a browser does: an element once, a frame after `observe()`, and again when
  * it enters or leaves the zone that the `rootMargin` describes.
  *
@@ -28,6 +29,14 @@ export interface Place {
   indent?: number;
 }
 
+/** A box that scrolls by itself. A page may have several, one over the other. */
+export interface Box {
+  /** From the top of the window. */
+  top: number;
+  height: number;
+  scrolled: number;
+}
+
 export const page = {
   /** The height of the window. */
   window: 0,
@@ -46,6 +55,7 @@ export const page = {
   /** How far a transform has moved the content up. No event tells of that. */
   shifted: 0,
   places: new Map<HTMLElement, Place>(),
+  boxes: new Map<Element, Box>(),
   observers: new Set<PageObserver>(),
 };
 
@@ -61,17 +71,36 @@ const COLUMNS = {
 /** What a browser gives for an element that is not rendered. */
 const NOWHERE = { top: 0, bottom: 0, left: 0, right: 0 } as DOMRect;
 
+/** The box of `layBox` that scrolls the element. */
+const boxAround = (element: Element): Element | undefined =>
+  [...page.boxes.keys()].find(
+    (box) => box !== element && box.contains(element),
+  );
+
 /** Where an element stands in the window; `null` for one that is not rendered. */
 function boxOf(element: Element): DOMRect | null {
-  const place = page.places.get(element as HTMLElement);
-
-  if (!place || place.position === "hidden" || !element.isConnected) {
+  if (!element.isConnected || element.closest("[hidden]")) {
     return null;
   }
 
+  const own = page.boxes.get(element);
+
+  if (own) {
+    return { ...SIDES, top: own.top, bottom: own.top + own.height } as DOMRect;
+  }
+
+  const place = page.places.get(element as HTMLElement);
+
+  if (!place || place.position === "hidden") {
+    return null;
+  }
+
+  const around = page.boxes.get(boxAround(element)!);
   let top = place.y;
 
-  if (place.position !== "fixed") {
+  if (around) {
+    top += around.top - around.scrolled;
+  } else if (place.position !== "fixed") {
     top +=
       page.top + (place.y > 0 ? page.above : 0) - page.scrolled - page.shifted;
   }
@@ -97,12 +126,18 @@ function boxOf(element: Element): DOMRect | null {
   ) as DOMRect;
 }
 
+/** Where the last of the blocks that `box` scrolls ends, or the page with none. */
+const endOf = (box?: Element): number =>
+  Math.max(
+    0,
+    ...[...page.places]
+      .filter(([element]) => boxAround(element) === box)
+      .map(([, { end }]) => end),
+  );
+
 /** How long what scrolls is, and how much of it is in view. */
 const lengths = {
-  scroll: () =>
-    Math.max(0, ...Array.from(page.places.values(), ({ end }) => end)) +
-    page.above +
-    page.below,
+  scroll: () => endOf() + page.above + page.below,
   client: () => (page.isSideways ? WIDTH : page.window - page.top),
 };
 
@@ -126,11 +161,11 @@ class PageObserver implements IntersectionObserver {
 
   constructor(
     report: IntersectionObserverCallback,
-    options: IntersectionObserverInit,
+    options: IntersectionObserverInit = {},
   ) {
     this.#report = report;
     this.root = options.root ?? null;
-    this.rootMargin = options.rootMargin ?? "";
+    this.rootMargin = options.rootMargin ?? "0px";
     page.observers.add(this);
   }
 
@@ -158,6 +193,11 @@ class PageObserver implements IntersectionObserver {
     return [];
   }
 
+  /** What it observes now. */
+  public targets(): Element[] {
+    return [...this.#inZone.keys()];
+  }
+
   /** Reports what has entered or left the zone since the last look. */
   public look(): void {
     const zone = this.#zone();
@@ -165,11 +205,16 @@ class PageObserver implements IntersectionObserver {
 
     for (const [target, before] of this.#inZone) {
       const box = boxOf(target);
+      // The box that scrolls it cuts it off.
+      const cut = boxOf(boxAround(target) ?? target);
       const isIntersecting =
         box !== null &&
+        cut !== null &&
         // One that only touches the zone is in it.
-        box.top <= zone.bottom &&
-        box.bottom >= zone.top &&
+        Math.max(box.top, cut.top) <= zone.bottom &&
+        Math.min(box.bottom, cut.bottom) >= zone.top &&
+        box.top <= cut.bottom &&
+        box.bottom >= cut.top &&
         box.left <= zone.right &&
         box.right >= zone.left;
 
@@ -193,16 +238,25 @@ class PageObserver implements IntersectionObserver {
   }
 
   #zone(): DOMRect {
-    const start = this.root === null ? 0 : page.top;
+    const box = page.boxes.get(this.root as Element);
+    let start = box?.top ?? (this.root === null ? 0 : page.top);
+    let end = box ? box.top + box.height : page.window;
+
+    // The root element clips nothing: it is as high as the page, and scrolls up.
+    if (this.root === document.documentElement) {
+      start = -page.scrolled;
+      end = start + lengths.scroll();
+    }
+
     const [top = 0, right = 0, bottom = 0, left = 0] = this.rootMargin
       .split(" ")
       .map((margin) => Number.parseFloat(margin) / 100);
-    const height = page.window - start;
+    const height = end - start;
 
     return {
       top: start - top * height,
       right: WIDTH + right * WIDTH,
-      bottom: page.window + bottom * height,
+      bottom: end + bottom * height,
       left: -left * WIDTH,
     } as DOMRect;
   }
@@ -222,6 +276,7 @@ export function openPage(height: number): void {
     shifted: 0,
   });
   page.places.clear();
+  page.boxes.clear();
   page.observers.clear();
 
   const root = document.documentElement;
@@ -262,6 +317,44 @@ export function scrollIn(box: HTMLElement, top: number): void {
   for (const [size, get] of Object.entries(sizes)) {
     Object.defineProperty(box, size, { configurable: true, get });
   }
+}
+
+/** The box that the selector finds, as an app names it. */
+export const boxAt =
+  (selector: string, tree: ParentNode = document) =>
+  (): HTMLElement | null =>
+    tree.querySelector(selector);
+
+/** Puts a box on the page that scrolls by itself. It starts at its top. */
+export function layBox(
+  element: HTMLElement,
+  place: Pick<Box, "top" | "height">,
+): void {
+  const box: Box = { ...place, scrolled: 0 };
+
+  page.boxes.set(element, box);
+  setTimeout(look, FRAME_MS);
+  element.checkVisibility = () => boxOf(element) !== null;
+  element.getBoundingClientRect = () => boxOf(element) ?? NOWHERE;
+
+  for (const [size, get] of [
+    // A hidden box keeps its position to itself.
+    ["scrollTop", () => (boxOf(element) ? box.scrolled : 0)],
+    ["scrollHeight", () => endOf(element)],
+    ["clientHeight", () => box.height],
+  ] as const) {
+    Object.defineProperty(element, size, { configurable: true, get });
+  }
+}
+
+/** The reader scrolls such a box to `y`, in one frame. */
+export function scrollBox(element: Element, y: number): void {
+  setTimeout(() => {
+    page.boxes.get(element)!.scrolled = y;
+    fire("scroll", element);
+    look();
+    fire("scrollend", element);
+  }, FRAME_MS);
 }
 
 /** What the page keeps clear above the element for a header that sticks. */

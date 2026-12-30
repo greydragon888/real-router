@@ -16,6 +16,7 @@ import { useSyncExternalStore } from "./useSyncExternalStore";
 import type {
   RouteAnnouncerOptions,
   ScrollRestorationOptions,
+  ScrollSpy,
   ScrollSpyOptions,
 } from "./dom-utils";
 import type { Router } from "@real-router/core";
@@ -41,10 +42,11 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
   // What the app gives now, for the helpers below, which ask for it in a later
   // frame or event (#3335). The commit writes it, before any such frame.
   const srContainer = scrollRestoration?.scrollContainer;
-  const latestRef = useRef({ announceNavigation, srContainer });
+  const spyContainer = scrollSpy?.scrollContainer;
+  const latestRef = useRef({ announceNavigation, srContainer, spyContainer });
 
   useLayoutEffect(() => {
-    latestRef.current = { announceNavigation, srContainer };
+    latestRef.current = { announceNavigation, srContainer, spyContainer };
   });
 
   // `announceNavigation` accepts `true` (default announcer) or a
@@ -101,6 +103,8 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
   const spyEnabled =
     scrollSpy !== undefined && spySelector !== undefined && spySelector !== "";
 
+  const spyRef = useRef<ScrollSpy | null>(null);
+
   useEffect(() => {
     if (!spyEnabled) {
       return;
@@ -109,17 +113,24 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
     const spy = createScrollSpy(router, {
       selector: spySelector,
       rootMargin: spyRootMargin,
-      // spyEnabled check above guarantees scrollSpy is defined.
-      scrollContainer: scrollSpy.scrollContainer,
+      get scrollContainer() {
+        return latestRef.current.spyContainer;
+      },
     });
+
+    spyRef.current = spy;
 
     return () => {
       spy.destroy();
+      // It would keep the page that it has seen last.
+      spyRef.current = null;
     };
-    // `scrollSpy` (for `scrollContainer`) omitted: inline-object identity churn
-    // shouldn't re-create the spy. It keeps the function it was created with.
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [router, spyEnabled, spySelector, spyRootMargin]);
+
+  // Other options may name another container.
+  useEffect(() => {
+    spyRef.current?.askContainer();
+  }, [scrollSpy]);
 
   useEffect(() => {
     if (!viewTransitions) {

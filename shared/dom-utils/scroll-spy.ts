@@ -1,6 +1,12 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
 import { getTransitionSource } from "@real-router/sources";
 
 import { completesHydration } from "./page-load.js";
+import {
+  isSamePage,
+  leaveContainer,
+  resolveContainer,
+} from "./scroll-container.js";
 
 import type { NavigationOptions, Router, State } from "@real-router/core";
 
@@ -28,6 +34,10 @@ import type { NavigationOptions, Router, State } from "@real-router/core";
  * one stays where it was counts as on a page that opens with both (#3428). See
  * `pick` of `ObserverPair`.
  *
+ * **The anchors are those of the container that the app names now** (#3346): the
+ * next page may bring a scroll box of its own, and a tab may hide the one before.
+ * See `follow` of `ObserverPair`.
+ *
  * **Anti-flicker gates** (RFC §5.2):
  * 1. `getTransitionSource(router).getSnapshot().isTransitioning` — no emit
  *    while a transition is in-flight (re-entrant lock), nor before the router has
@@ -50,9 +60,9 @@ import type { NavigationOptions, Router, State } from "@real-router/core";
  *
  * **Architecture**: decomposed into private subsystem closure factories
  * (`createUrlPluginDetector`, `createCooldown`, `createDebouncer`,
- * `createObserverPair`, `createNamedPlace`). The main `createScrollSpy` wires
- * them together around the shared `silenced` / `destroyed` flags and the
- * `flush()` emit logic. Each subsystem owns its state + cleanup;
+ * `createObserverPair`, `createNamedPlace`, `createContainerQuestion`). The main
+ * `createScrollSpy` wires them together around the shared `silenced` / `destroyed`
+ * flags and the `flush()` emit logic. Each subsystem owns its state + cleanup;
  * `destroy()` delegates to each. See section banners below.
  *
  * @returns A `ScrollSpy` handle whose `destroy()` is idempotent.
@@ -74,23 +84,24 @@ export interface ScrollSpyOptions {
   rootMargin?: string | undefined;
 
   /**
-   * Lazy getter for the scrollable container. Consulted at creation and
-   * re-consulted on every reconcile (DOM mutation), so a container that
-   * MOUNTS or CHANGES after the spy is created is honoured: the
-   * `IntersectionObserver` root and `MutationObserver` target — both immutable
-   * once constructed — are rebuilt to match (#780). `null` (or a missing
-   * getter) falls back to the window viewport (`root: null` on the
-   * `IntersectionObserver`).
+   * Names the box that scrolls. `null` is the window, and so are the root element
+   * and a box that has left the page. The spy asks again at every look at the page,
+   * and when the answer may have changed.
    */
   scrollContainer?: (() => HTMLElement | null) | undefined;
 }
 
 export interface ScrollSpy {
+  /** The app may name another container now: it has given other options. */
+  askContainer: () => void;
   /** Tear down observer + listeners. Idempotent. */
   destroy: () => void;
 }
 
 const NOOP_INSTANCE: ScrollSpy = Object.freeze({
+  askContainer: () => {
+    /* no-op */
+  },
   destroy: () => {
     /* no-op */
   },
@@ -130,8 +141,6 @@ const getUrlContext = (state: {
 const hashOf = (state: { context?: unknown }): string =>
   getUrlContext(state)?.hash ?? "";
 
-const pathnameOf = ({ path }: State): string => path.split("?", 1)[0];
-
 // =============================================================================
 // Picker — pure, no state. RFC §5.2 selection rule.
 // =============================================================================
@@ -145,6 +154,31 @@ interface Sight {
   isInZone: boolean;
   /** It ends above the zone. */
   isAbove: boolean;
+}
+
+/** A page that the router has opened. The same path is another page later. */
+interface Page {
+  path: string;
+}
+
+/** What the spy knows of a box that the app has gone over from, as it leaves it. */
+interface Stay {
+  /** What it has seen there at its last look. `null` for a box without sections. */
+  seen: WeakMap<Element, Sight> | null;
+  /** The page of that look. `null` when there has been none. */
+  page: Page | null;
+  /** Whether the page is on the screen still, beside the next box or under it. */
+  isShown: boolean;
+  /** The hash of the address, for a section of the box or for none. */
+  hash: string;
+  /** Whether a link names that section, and the page has yet to come to it. */
+  isNamed: boolean;
+  /** How far down the box may be when the app comes back to it. */
+  tops: readonly number[];
+  /** Whether the reader has scrolled it since. */
+  hasScrolled: boolean;
+  /** How many boxes are open under it. */
+  depth: number;
 }
 
 // Pick the anchor closest to the active zone top in viewport coordinates.
@@ -401,15 +435,29 @@ interface ObserverPair {
    */
   awaitReports: () => boolean;
   /**
-   * The anchor of the section that has taken over from `current` since the last
-   * look, if any has. `current` is `null` when the address names no place on the
-   * page.
+   * The hash of the section that is the current one now, if one is. Until this look
+   * it was `named`, which is `null` when the address names no place on the page. With
+   * none, a box that the app has uncovered gives the hash that it had.
    */
-  pick: (current: Element | null) => Element | undefined;
-  /** True when a resolved container has since detached from the DOM (#1216). */
-  isContainerDetached: () => boolean;
-  /** Re-resolve the container + re-observe matches (rebuilds the pair on change). */
-  reconcile: () => void;
+  pick: (named: Element | null) => string | undefined;
+  /** The container that the anchors are in, or the root. */
+  readonly box: Element;
+  /**
+   * Whether the app has come back to the box, and the spy has yet to find what was
+   * the current section there. The address names one of another box then.
+   */
+  readonly isBack: boolean;
+  /** Whether the reader has scrolled that box while the app was at another one. */
+  readonly wasScrolled: boolean;
+  /** Goes over to the container that the app names now, if it is another one. */
+  follow: () => void;
+  /**
+   * `box` has scrolled. Two boxes may both be on the screen when the app goes over
+   * from one to the other, and the reader's scroll tells then.
+   */
+  followScroll: (box: Element | null) => void;
+  /** The router may have gone on to another page. */
+  turnPage: () => void;
   /** Takes note of the page as it is now. What `pick` finds is news since then. */
   look: () => void;
   /** Whether `box` scrolls anchors up and down. */
@@ -444,6 +492,15 @@ const UNKNOWN_ZONE: Box = {
 const isNowhere = ({ right, bottom }: Box): boolean =>
   right === 0 && bottom === 0;
 
+const rootBox = (): Element =>
+  document.scrollingElement ?? document.documentElement;
+
+/** The part of the window that shows what `box` scrolls. */
+const viewOf = (box: Element): Box =>
+  box === rootBox()
+    ? { top: 0, right: innerWidth, bottom: innerHeight, left: 0 }
+    : box.getBoundingClientRect();
+
 const isRendered = (element: Element): boolean =>
   // Safari before 17.4 has no `checkVisibility`.
   (element as Partial<Element>).checkVisibility?.() !== false;
@@ -469,14 +526,18 @@ const hasGivenWay = (from: Box, to: Box, zone: Box): boolean =>
   (to.top >= from.top || to.bottom <= from.top + SLACK_PX);
 
 const createObserverPair = (
-  selector: string,
-  rootMargin: string,
-  getContainer: () => HTMLElement | null,
+  options: ScrollSpyOptions,
+  getPlace: () => Pick<NamedPlace, "hash" | "isAwaited" | "isTold" | "named">,
   onIntersection: () => void,
   onReady: () => void,
   onInvalidSelector: () => void,
   isStopped: () => boolean,
 ): ObserverPair => {
+  // An empty selector is the documented opt-out (RFC §5.4); the adapters
+  // create no spy for it.
+  const { selector } = options;
+  const rootMargin = options.rootMargin ?? DEFAULT_ROOT_MARGIN;
+
   // The anchors on the page, and whether each is in the zone, by the last report
   // of the browser. It reports an anchor in the first frame after `observe()`, and
   // then its changes only (W3C IO, "Run the Update Intersection Observations
@@ -485,10 +546,28 @@ const createObserverPair = (
   // Where the zone is, by the last report: the window may have changed since the
   // one before it.
   let zone = UNKNOWN_ZONE;
-  // What the spy has seen at the last look, and on which page. It keeps no page
-  // that has left.
+  // The page that the router shows.
+  let page: Page = { path: location.pathname };
+  // What the spy has seen at the last look, and on which page. It keeps no page that
+  // has left.
   let seen = new WeakMap<Element, Sight>();
-  let seenOn = "";
+  let seenOn: Page | null = null;
+  // How far down the box is at that look, and the last place where it is not at its very
+  // top: an app may hold the page there as long as a dialog is open over it.
+  let seenAt = 0;
+  let lastTop = 0;
+  // The boxes that the app has gone over from. It may come back to one, when a
+  // dialog closes say.
+  const stays = new WeakMap<Element, Stay>();
+  // How many boxes are open under this one. The app opens each over the others, and
+  // closes those over the one that it comes back to.
+  let depth = 0;
+  let isUncovered = false;
+  // The one that it has come back to, until a look finds the section there.
+  let back: Stay | null = null;
+  // How far down the box was at the first look. Until it scrolls, the boxes before
+  // it may be on the screen still: a dialog may take its time to close.
+  let backAt: number | null = null;
   // The frame that ends the wait of a look for its reports, if they do not.
   let lastFrame: number | null = null;
 
@@ -523,35 +602,32 @@ const createObserverPair = (
     onIntersection();
   };
 
-  // Build (and rebuild) the IntersectionObserver for a given root. A root is
-  // immutable once its IO is constructed, so `reconcile` recreates the IO via
-  // this same factory when the resolved container changes (#780) — one
-  // definition, two call sites.
-  const makeIo = (container: HTMLElement | null): IntersectionObserver =>
-    new IntersectionObserver(handleIntersection, {
-      root: container,
-      rootMargin,
-      threshold: 0,
-    });
+  /** The container that the app names now. The root is the window. */
+  const askForContainer = (): HTMLElement | null => {
+    const container = resolveContainer(options);
 
-  // Container the IntersectionObserver root + MutationObserver target are
-  // built with. Both are immutable once the observer is constructed (W3C), so
-  // a `scrollContainer` that resolves to a different element after creation —
-  // most importantly one that MOUNTS after the spy starts (Angular wires the
-  // spy at bootstrap, before any component renders; a docs route's container
-  // mounts on navigation) — is only honoured by rebuilding the pair in
-  // `reconcile`. Tracked here so `reconcile` can compare on every run (#780).
-  let observerContainer = getContainer();
+    return container === rootBox() ? null : container;
+  };
 
-  let io = makeIo(observerContainer);
+  // The container that the observers are built for. It may come after the spy:
+  // Angular makes the spy at bootstrap, before any component renders.
+  let observerContainer: HTMLElement | null;
+  let io: IntersectionObserver;
+
+  const getBox = (): Element => observerContainer ?? rootBox();
+
+  /** The elements in the container that an address can name. */
+  const findAnchors = (): Element[] =>
+    [...(observerContainer ?? document).querySelectorAll(selector)].filter(
+      ({ id }) => id !== "",
+    );
 
   /** `gone` is what the spy has seen of the anchors that have left, by `id`. */
   const observeMatches = (gone: Map<string, Sight[]>): void => {
-    const scope = getContainer() ?? document;
-    let candidates: NodeListOf<Element>;
+    let candidates: Element[];
 
     try {
-      candidates = scope.querySelectorAll(selector);
+      candidates = findAnchors();
     } catch {
       onInvalidSelector();
 
@@ -565,11 +641,6 @@ const createObserverPair = (
       // even though it is a markup bug; the spy keeps working but picks the
       // first one deterministically via the topmost-visible rule.
       const { id } = element;
-
-      // No address can name it.
-      if (!id) {
-        continue;
-      }
 
       if (!duplicateIdWarned) {
         if (seenIds.has(id)) {
@@ -601,11 +672,9 @@ const createObserverPair = (
     }
   };
 
-  // MutationObserver init — reused when the observer is re-pointed at a new
-  // container in `reconcile`. `childList: true, subtree: true` catches
-  // structural changes; `attributes: true, attributeFilter: ["id"]` catches
-  // anchor id renames (typical for client-rendered docs). The MO targets the
-  // scroll container (or document.body for the window viewport).
+  // `childList: true, subtree: true` catches structural changes;
+  // `attributes: true, attributeFilter: ["id"]` catches anchor id renames
+  // (typical for client-rendered docs).
   const MUTATION_OBSERVE_INIT: MutationObserverInit = {
     childList: true,
     subtree: true,
@@ -614,14 +683,202 @@ const createObserverPair = (
     attributeOldValue: true,
   };
 
-  // Null-then-assigned — the same forward-reference idiom as `flush` in the
-  // main scope. `reconcile` re-points it on a container change, so it must be
-  // in scope above its assignment; it is non-null by the time any async
-  // mutation callback (or `reconcile`) runs.
-  let mo: MutationObserver | null = null;
+  const watchChanges = (isOnScreen: boolean): void => {
+    mo.disconnect();
+
+    if (observerContainer) {
+      mo.observe(observerContainer, MUTATION_OBSERVE_INIT);
+    }
+
+    // The next container comes outside of one that has left the screen, with its
+    // page or hidden.
+    if (!observerContainer || !isOnScreen) {
+      mo.observe(document.body, MUTATION_OBSERVE_INIT);
+    }
+  };
+
+  let presence: IntersectionObserver | null = null;
+
+  /** Watches whether the container is on the screen. */
+  const watchPresence = (): void => {
+    presence?.disconnect();
+
+    if (!observerContainer) {
+      return;
+    }
+
+    presence ??= new IntersectionObserver((entries) => {
+      if (isStopped()) {
+        return;
+      }
+
+      watchChanges(entries.at(-1)?.isIntersecting === true);
+      follow();
+    });
+    presence.observe(observerContainer);
+  };
+
+  /**
+   * Builds the observers for the container. The root of an IntersectionObserver
+   * never changes (W3C), so another container takes another one (#780).
+   */
+  const enter = (container: HTMLElement | null): void => {
+    observerContainer = container;
+    watchPresence();
+    io = new IntersectionObserver(handleIntersection, {
+      root: container,
+      rootMargin,
+      threshold: 0,
+    });
+    watchChanges(true);
+  };
+
+  const clearTimer = (): void => {
+    if (mutationTimer !== null) {
+      clearTimeout(mutationTimer);
+      mutationTimer = null;
+    }
+  };
+
+  const noteTop = (): void => {
+    // A box that has hidden is at 0, too.
+    lastTop = getBox().scrollTop || lastTop;
+  };
+
+  /** Whether the box has not scrolled since it was `top` down. */
+  const isAt = (top: number): boolean =>
+    Math.abs(getBox().scrollTop - top) < HALF_PX;
+
+  /** Whether the box is where it was, or where a link has taken it since. */
+  const isAsLeft = (stay: Stay): boolean =>
+    stay.seen !== null &&
+    (stay.isNamed ? !stay.hasScrolled : stay.tops.some((top) => isAt(top)));
+
+  const goOver = (container: HTMLElement | null): void => {
+    const from = getBox();
+    const { hash, named } = getPlace();
+
+    // What is around the next box or in it is no section of this one.
+    const isOwn = (element: Element): boolean =>
+      from.contains(element) &&
+      !element.contains(container) &&
+      container?.contains(element) !== true;
+    const sections = findAnchors().filter((anchor) => isOwn(anchor));
+    const hasSections = sections.length > 0;
+
+    // The app names the window until its box is there.
+    if (hasSections || observerContainer) {
+      const isNamed =
+        named !== null &&
+        isOwn(named) &&
+        // A hidden page of an earlier visit may have a section of the same name.
+        (isRendered(named) || page === seenOn);
+
+      noteTop();
+
+      const now = {
+        seen,
+        page: seenOn,
+        hash,
+        isNamed,
+        tops: [seenAt, lastTop],
+        hasScrolled: false,
+      };
+      const stay = isNamed
+        ? { ...now, page, hash: named.id }
+        : // With no look since the app has come back to it, the box is as it was.
+          (back ?? now);
+
+      stays.set(from, {
+        ...stay,
+        // The page may have yet to come into the box, or have left it.
+        seen: hasSections ? stay.seen : null,
+        isShown: (hasSections ? sections : [from]).some((element) =>
+          isRendered(element),
+        ),
+        depth,
+      });
+    } else {
+      stays.delete(from);
+    }
+
+    io.disconnect();
+    observed.clear();
+    endWait();
+    enter(container);
+    back = stays.get(getBox()) ?? null;
+    backAt = null;
+    seen = back?.seen ?? new WeakMap();
+    seenOn = back?.page ?? null;
+    seenAt = 0;
+    lastTop = 0;
+    isUncovered = back !== null && back.depth < depth;
+    depth = back && isUncovered ? back.depth : depth + 1;
+  };
+
+  /**
+   * The stay that the app has come back to. Another page may have come into the box,
+   * with a section of the same name. A page that has stayed on the screen under a
+   * dialog with a path of its own is the same one. One that has been away begins anew,
+   * unless the box is as the app has left it.
+   */
+  const getStay = (): Stay | null => {
+    if (!back) {
+      return null;
+    }
+
+    const { seen: known, page: stayedOn, hash, isShown } = back;
+    const section = findRendered(hash);
+    const isSamePath = stayedOn?.path === page.path;
+    const isKept = section !== null && known?.has(section) === true;
+    const isThere =
+      stayedOn === page ||
+      (isSamePath && (isShown || hash === "")) ||
+      (isAsLeft(back) && (isSamePath || isKept));
+
+    return isThere ? back : null;
+  };
+
+  /**
+   * Whether `element` is in a box that was open over this one, and `current` is not in
+   * that one.
+   */
+  const isOnTop = (element: Element, current: Element | null): boolean => {
+    let node: Element | null = element;
+
+    while (node && node !== getBox()) {
+      const stay = stays.get(node);
+
+      if (stay && stay.depth > depth && !node.contains(current)) {
+        return true;
+      }
+
+      node = node.parentElement;
+    }
+
+    return false;
+  };
+
+  /**
+   * The section that was the current one during the `stay`. Drawn anew, it is that one
+   * still where the box has not scrolled.
+   */
+  const findAgain = (stay: Stay): Element | null => {
+    const section = findRendered(stay.hash);
+    const isHere =
+      section !== null &&
+      (stay.seen?.has(section) === true || isAsLeft(stay)) &&
+      // The title of a page may stand outside of its box. A box that opens anew has
+      // no part in the hash of the page under it.
+      (getBox().contains(section) || (isUncovered && !isOnTop(section, null)));
+
+    return isHere ? section : null;
+  };
 
   const reconcile = (): void => {
     const gone = new Map<string, Sight[]>();
+
+    clearTimer();
 
     // Drop observed elements that left the DOM. Avoids observer holding
     // strong refs to detached nodes, and keeps them from being picked.
@@ -634,7 +891,7 @@ const createObserverPair = (
       const sight = seen.get(element);
 
       // On another page the same `id` names another section.
-      if (sight && location.pathname === seenOn) {
+      if (sight && seenOn?.path === page.path) {
         gone.set(id, [...(gone.get(id) ?? []), sight]);
       }
 
@@ -642,28 +899,24 @@ const createObserverPair = (
       observed.delete(element);
     }
 
-    // Honour a container that mounted (or changed) after construction (#780).
-    // The IntersectionObserver root and MutationObserver target cannot be
-    // mutated in place, so rebuild the pair under the new container.
-    // `observeMatches` below re-populates `observed` from the new container's
-    // scope, and the stale reports (computed against the old root's geometry) are
-    // dropped. A page may be drawn anew together with its container: the sections
-    // in `gone` are the same.
-    const nextContainer = getContainer();
+    // `observeMatches` below fills `observed` from the new container. The reports
+    // of the old one, in its geometry, are dropped.
+    const nextContainer = askForContainer();
+    const isNext = nextContainer !== observerContainer;
 
-    if (nextContainer !== observerContainer) {
-      observerContainer = nextContainer;
-
-      io.disconnect();
-      io = makeIo(nextContainer);
-      observed.clear();
-      seen = new WeakMap();
-
-      mo?.disconnect();
-      mo?.observe(nextContainer ?? document.body, MUTATION_OBSERVE_INIT);
+    if (isNext) {
+      goOver(nextContainer);
     }
 
-    observeMatches(gone);
+    // A page may be drawn anew together with its container: the sections in `gone`
+    // are the same. For one that the app has come back to, what counts is how they
+    // were in it.
+    observeMatches(back ? new Map<string, Sight[]>() : gone);
+
+    // With no anchors in it the browser reports nothing.
+    if (isNext && observed.size === 0) {
+      onIntersection();
+    }
   };
 
   const endWait = (): void => {
@@ -673,17 +926,41 @@ const createObserverPair = (
     }
   };
 
-  /** Reconciles now if the page has changed. */
+  const follow = (): void => {
+    if (!isStopped() && askForContainer() !== observerContainer) {
+      reconcile();
+    }
+  };
+
+  /** Reconciles now if the page has changed, or the app names another container. */
   const catchUp = (): void => {
-    if (mutationTimer !== null) {
-      clearTimeout(mutationTimer);
-      mutationTimer = null;
+    if (mutationTimer === null) {
+      follow();
+    } else {
       reconcile();
     }
   };
 
   const look = (): Sight[] => {
     catchUp();
+
+    // The app has just come back to the box, and the browser has yet to tell what is in
+    // the zone there.
+    if (
+      back &&
+      observed.size > 0 &&
+      [...observed.values()].every((report) => report === undefined)
+    ) {
+      return [];
+    }
+
+    if (getStay()) {
+      backAt ??= getBox().scrollTop;
+    }
+
+    if (backAt !== null && !isAt(backAt)) {
+      backAt = null;
+    }
 
     const sights = [...observed].map(([anchor, report]) => {
       const box = anchor.getBoundingClientRect();
@@ -700,14 +977,93 @@ const createObserverPair = (
     });
 
     seen = new WeakMap(sights.map((sight) => [sight.anchor, sight]));
-    seenOn = location.pathname;
+    seenOn = page;
+    seenAt = getBox().scrollTop;
+    noteTop();
+    back = null;
 
     return sights;
   };
 
-  observeMatches(new Map());
+  /** The section to go on with. Until this look it was `current`. */
+  const choose = (
+    current: Element | null,
+    before: typeof seen,
+    sights: Sight[],
+  ): Element | undefined => {
+    const isAnchor = current !== null && observed.has(current);
+    const now = sights.filter(
+      ({ anchor }) =>
+        (backAt === null || !isOnTop(anchor, current)) &&
+        // A box around the current section is none that the reader comes to.
+        (!isAnchor || !isAround(anchor, current)),
+    );
+    const inZone = now.filter(({ isInZone }) => isInZone);
+    const place = current?.getBoundingClientRect();
+    const last = current ? before.get(current) : undefined;
+    const isMoved = !place || !last || hasMoved(last.box, place);
+    // What grows above it does so, and a reader who scrolls up.
+    const isPushedDown = !!place && !!last && place.top > last.box.top;
+    const come = inZone.filter((sight) => {
+      const { anchor, box } = sight;
+      const from = before.get(anchor);
 
-  mo = new MutationObserver((records) => {
+      // A section that is drawn anew has not come again.
+      if (from) {
+        return !from.isInZone;
+      }
+
+      // While the current section stays where it was, what the page adds counts
+      // as on a page that opens. But a box gives way to what comes into it, for it
+      // may be one around the page, and a title to the text beside it.
+      return (
+        isMoved ||
+        isAround(current, anchor) ||
+        isBeside(last.box, box) ||
+        pickTopmost([last, sight], zone) === anchor
+      );
+    });
+
+    if (current && come.length > 0) {
+      return pickTopmost(come, zone);
+    }
+
+    // A long section goes on when its heading has left through the top.
+    const passed = now.filter(
+      ({ anchor, isAbove }) =>
+        isAbove &&
+        before.get(anchor)?.isAbove === false &&
+        // What is not rendered has its top and its bottom at 0.
+        isRendered(anchor),
+    );
+    const next = pickTopmost(
+      // Of two that begin at one line the first in the list is picked: a section
+      // that has come, and not the box around it.
+      [...come, ...inZone, ...passed].filter(({ anchor, box }) => {
+        const from = before.get(anchor);
+
+        return (
+          // What stands still while the page scrolls is no section. One that is
+          // drawn anew may have grown, and moved the current one.
+          (!from ||
+            hasMoved(from.box, box) ||
+            (from.anchor !== anchor && isPushedDown)) &&
+          (!place ||
+            // A link may name what is no anchor: a part of a section, or a box
+            // around the sections.
+            (!isAnchor &&
+              (isAround(anchor, current) || isAround(current, anchor))) ||
+            hasGivenWay(place, box, zone))
+        );
+      }),
+      zone,
+    );
+
+    // Nothing may have scrolled, and then there is no telling what stands still.
+    return next ?? current ?? pickTopmost(inZone, zone);
+  };
+
+  const mo = new MutationObserver((records) => {
     if (isStopped()) {
       return;
     }
@@ -737,14 +1093,23 @@ const createObserverPair = (
     mutationTimer ??= setTimeout(catchUp, RECONCILE_MS);
   });
 
-  mo.observe(observerContainer ?? document.body, MUTATION_OBSERVE_INIT);
+  const first = askForContainer();
+
+  enter(first);
+  // Nothing calls for a look at a box with no sections.
+  seenOn = first && page;
+  observeMatches(new Map());
 
   return {
+    get box(): Element {
+      return getBox();
+    },
     awaitReports(): boolean {
+      catchUp();
+
       const isOver = lastFrame !== null;
 
       endWait();
-      catchUp();
 
       if (isOver || ![...observed.values()].includes(undefined)) {
         return false;
@@ -759,88 +1124,60 @@ const createObserverPair = (
 
       return true;
     },
-    pick(current): Element | undefined {
+    pick(named): string | undefined {
+      const stay = getPlace().isTold ? null : getStay();
       const before = seen;
-      const isAnchor = current !== null && observed.has(current);
-      const now = look().filter(
-        // A box around the current section is none that the reader comes to.
-        ({ anchor }) => !isAnchor || !isAround(anchor, current),
-      );
-      const inZone = now.filter(({ isInZone }) => isInZone);
-      const place = current?.getBoundingClientRect();
-      const last = current ? before.get(current) : undefined;
-      const isMoved = !place || !last || hasMoved(last.box, place);
-      // What grows above it does so, and a reader who scrolls up.
-      const isPushedDown = !!place && !!last && place.top > last.box.top;
-      const come = inZone.filter((sight) => {
-        const { anchor, box } = sight;
-        const from = before.get(anchor);
+      const current = named ?? (stay && findAgain(stay));
+      const sights = look();
+      // What the spy has seen tells nothing of a page that has come to the section
+      // since, or has been drawn anew.
+      const isUntold =
+        stay !== null &&
+        current?.id === stay.hash &&
+        isAsLeft(stay) &&
+        (stay.isNamed || !before.has(current));
+      const section = isUntold ? current : choose(current, before, sights);
 
-        // A section that is drawn anew has not come again.
-        if (from) {
-          return !from.isInZone;
-        }
-
-        // While the current section stays where it was, what the page adds counts
-        // as on a page that opens. But a box gives way to what comes into it, for it
-        // may be one around the page, and a title to the text beside it.
-        return (
-          isMoved ||
-          isAround(current, anchor) ||
-          isBeside(last.box, box) ||
-          pickTopmost([last, sight], zone) === anchor
-        );
-      });
-
-      if (current && come.length > 0) {
-        return pickTopmost(come, zone);
+      if (section) {
+        return section.id;
       }
 
-      // A long section goes on when its heading has left through the top.
-      const passed = now.filter(
-        ({ anchor, isAbove }) =>
-          isAbove &&
-          before.get(anchor)?.isAbove === false &&
-          // What is not rendered has its top and its bottom at 0.
-          isRendered(anchor),
-      );
-      const next = pickTopmost(
-        // Of two that begin at one line the first in the list is picked: a section
-        // that has come, and not the box around it.
-        [...come, ...inZone, ...passed].filter(({ anchor, box }) => {
-          const from = before.get(anchor);
+      // It may come with the rest of the page.
+      if (backAt !== null && stay?.hash) {
+        back = stay;
+      }
 
-          return (
-            // What stands still while the page scrolls is no section. One that is
-            // drawn anew may have grown, and moved the current one.
-            (!from ||
-              hasMoved(from.box, box) ||
-              (from.anchor !== anchor && isPushedDown)) &&
-            (!place ||
-              // A link may name what is no anchor: a part of a section, or a box
-              // around the sections.
-              (!isAnchor &&
-                (isAround(anchor, current) || isAround(current, anchor))) ||
-              hasGivenWay(place, box, zone))
-          );
-        }),
-        zone,
-      );
-
-      // Nothing may have scrolled, and then there is no telling what stands still.
-      return next ?? (current ? undefined : pickTopmost(inZone, zone));
+      return isUncovered ? stay?.hash : undefined;
     },
-    // #1216: the MutationObserver is pointed at the container's OWN subtree, so
-    // the container's removal (a mutation of its PARENT) is invisible — reconcile
-    // never fires on it and a remounted container is never re-observed. Expose a
-    // detach check + reconcile so the router.subscribe callback can re-resolve on
-    // navigation (exactly when route-tied containers mount/die). When
-    // `observerContainer` is null the MO already watches `document.body`, which
-    // sees container mounts directly — so only a resolved-then-detached container
-    // needs this nav-time nudge.
-    isContainerDetached: (): boolean =>
-      observerContainer !== null && !observerContainer.isConnected,
-    reconcile,
+    get isBack(): boolean {
+      return getStay() !== null;
+    },
+    get wasScrolled(): boolean {
+      return back?.hasScrolled === true;
+    },
+    follow,
+    followScroll(box): void {
+      // The container itself may scroll in every frame.
+      if (box === getBox()) {
+        noteTop();
+
+        return;
+      }
+
+      const stay = box && stays.get(box);
+
+      // Until the page has come to rest the scroll is the one of the navigation.
+      if (stay && !getPlace().isAwaited) {
+        stay.hasScrolled = true;
+      }
+
+      follow();
+    },
+    turnPage(): void {
+      if (page.path !== location.pathname) {
+        page = { path: location.pathname };
+      }
+    },
     look,
     scrollsAnchors: (box: Element): boolean =>
       box.scrollTop > 0 &&
@@ -850,12 +1187,9 @@ const createObserverPair = (
     destroy(): void {
       io.disconnect();
       mo.disconnect();
+      presence?.disconnect();
 
-      if (mutationTimer !== null) {
-        clearTimeout(mutationTimer);
-        mutationTimer = null;
-      }
-
+      clearTimer();
       endWait();
       observed.clear();
     },
@@ -899,8 +1233,17 @@ interface Position {
 const spent = new WeakMap<Router, string>();
 
 interface NamedPlace {
-  /** The element that the address names. */
+  /** The element that the address names, on the page that is in the box now. */
   find: () => Element | null;
+  /** The hash that the address had after the last look, or before a navigation since. */
+  readonly hash: string;
+  /**
+   * Whether the last navigation tells where the page in the box is: at a place that it
+   * has yet to come to, or at none.
+   */
+  readonly isTold: boolean;
+  /** That place. The app may have hidden the page since. */
+  readonly named: Element | null;
   /** The page may still be on its way. */
   readonly isAwaited: boolean;
   /** The reader has clicked a link to the address itself. */
@@ -911,18 +1254,22 @@ interface NamedPlace {
   follow: (route: State, previousRoute: State) => void;
   /** Whether the place is the current one still. */
   isCurrent: () => boolean;
-  /** The section in the zone is the current one now, and the spy writes its `hash`. */
-  passTo: (hash: string) => void;
+  /**
+   * The spy has looked, and `hash` is what the address should have. Tells whether it
+   * has to write it.
+   */
+  passTo: (hash: string) => boolean;
   destroy: () => void;
 }
-
-const rootBox = (): Element =>
-  document.scrollingElement ?? document.documentElement;
 
 const px = (length: string): number => Number(length.replace("px", "")) || 0;
 
 /** The element a hash names. A page kept alive beside this one has its own. */
 const findRendered = (hash: string): Element | null => {
+  if (hash === "") {
+    return null;
+  }
+
   // eslint-disable-next-line unicorn/prefer-query-selector -- ids may contain CSS-unsafe chars
   const first = document.getElementById(hash);
 
@@ -965,13 +1312,16 @@ const isRewritten = (state: State): boolean => {
 
 const createNamedPlace = (
   router: Router,
-  getContainer: () => HTMLElement | null,
   observers: ObserverPair,
   judgeSoon: () => void,
 ): NamedPlace => {
   let page: Whereabouts = "away";
   // What has scrolled since the navigation.
   let scroller: Element | null = null;
+  // The box of the page that the place is on. `null` when the address names what is
+  // in no box: a page may have a title above its box, and may draw the box later.
+  let home: Element | null = null;
+  let currentHash = hashOf(router.getState() ?? {});
   // How far up the page has gone since then, when the address names no place.
   let highest = Number.POSITIVE_INFINITY;
   let rest: Position = { offset: 0, room: 0, at: 0, isOnScreen: false };
@@ -980,7 +1330,28 @@ const createNamedPlace = (
 
   const addressed = (): string => hashOf(router.getState() ?? {});
 
-  const findPlace = (): Element | null => findRendered(addressed());
+  /** The element that the address names, on the page that is in the box now. */
+  const findPlace = (): Element | null => {
+    const { box } = observers;
+    const place = findRendered(addressed());
+    const isHere =
+      home === null ||
+      box === home ||
+      (box.contains(place) && !observers.isBack);
+
+    return isHere ? place : null;
+  };
+
+  /** Whether the page in the box has yet to come to the place. */
+  const isAsked = (): boolean =>
+    page === "asked" && (home === null || home === observers.box);
+
+  /** The box of the app that `place` is in, if it is in one. */
+  const findHome = (place: Element): Element | null => {
+    const { box } = observers;
+
+    return box !== rootBox() && box.contains(place) ? box : null;
+  };
 
   // At the very top it is as if nothing had: an app may take the page there
   // first, and then to the place.
@@ -989,12 +1360,6 @@ const createNamedPlace = (
 
   const measure = (place: Element): Position => {
     const box = place.getBoundingClientRect();
-    const view = getContainer()?.getBoundingClientRect() ?? {
-      top: 0,
-      right: innerWidth,
-      bottom: innerHeight,
-      left: 0,
-    };
     let offset = 0;
     let room = 0;
 
@@ -1007,21 +1372,27 @@ const createNamedPlace = (
       offset,
       room,
       at: box.top + offset,
-      isOnScreen: isIn(box, view),
+      isOnScreen: isIn(box, viewOf(findHome(place) ?? rootBox())),
     };
   };
 
-  // Where `scrollIntoView()` and a fragment take the page, or as near to it as
-  // it goes.
-  const isRightAt = (place: Element): boolean => {
-    const root = rootBox();
-    const box = scroller ?? getContainer() ?? root;
-    const edge = box === root ? 0 : box.getBoundingClientRect().top;
-    const gap =
+  /** How far the page is from where `scrollIntoView()` and a fragment take it. */
+  const gapTo = (place: Element): number => {
+    const box = scroller ?? observers.box;
+    const edge = box === rootBox() ? 0 : box.getBoundingClientRect().top;
+
+    return (
       place.getBoundingClientRect().top -
       edge -
       px(getComputedStyle(place).scrollMarginTop) -
-      px(getComputedStyle(box).scrollPaddingTop);
+      px(getComputedStyle(box).scrollPaddingTop)
+    );
+  };
+
+  /** Whether the page is there, or as near to it as it goes. */
+  const isRightAt = (place: Element): boolean => {
+    const box = scroller ?? observers.box;
+    const gap = gapTo(place);
     const toGo =
       gap > 0
         ? box.scrollHeight - box.clientHeight - box.scrollTop
@@ -1036,7 +1407,9 @@ const createNamedPlace = (
 
   const settle = (place: Element): void => {
     page = "there";
+    currentHash = addressed();
     rest = measure(place);
+    home = findHome(place) ?? home;
     isOverdue = !hasScrolled();
     listen();
     observers.look();
@@ -1044,8 +1417,12 @@ const createNamedPlace = (
 
   /** Whether the page, now at rest, has come to the place. */
   const arrive = (place: Element): boolean => {
+    // The reader may have scrolled it beside another box, to its end say.
+    const isBrought = observers.wasScrolled
+      ? scroller !== null && Math.abs(gapTo(place)) <= SLACK_PX
+      : isRightAt(place);
     const isHere =
-      isRightAt(place) ||
+      isBrought ||
       (page === "asked" && (!hasScrolled() || measure(place).isOnScreen));
 
     if (isHere) {
@@ -1056,13 +1433,18 @@ const createNamedPlace = (
   };
 
   const cooldown = createCooldown(() => {
+    // The app may have opened another box over the place.
+    observers.follow();
+
     const place = findPlace();
 
     if (place && arrive(place)) {
       return;
     }
 
-    if (place) {
+    // With another box open over the place, or beside its page, `ObserverPair` keeps
+    // what the reader was at.
+    if (findRendered(addressed())) {
       leave();
     }
 
@@ -1078,7 +1460,8 @@ const createNamedPlace = (
 
   /** The reader has scrolled away from the place, or it is on the page no more. */
   const leave = (): void => {
-    spent.set(router, addressed());
+    currentHash = addressed();
+    spent.set(router, currentHash);
     destroy();
   };
 
@@ -1122,7 +1505,7 @@ const createNamedPlace = (
 
   /** Whether `box` scrolls the page. A log or a ticker has a box of its own. */
   const scrollsPage = (box: Element): boolean =>
-    box === (getContainer() ?? rootBox()) || observers.scrollsAnchors(box);
+    box === observers.box || observers.scrollsAnchors(box);
 
   const onScroll = (event: Event): void => {
     const box = scrolledBy(event);
@@ -1207,6 +1590,7 @@ const createNamedPlace = (
 
   /** The address names the place anew, whatever has `scrolled` before. */
   const ask = (scrolled: Element | null): void => {
+    home = null;
     start("asked");
     scroller = scrolled;
 
@@ -1221,6 +1605,20 @@ const createNamedPlace = (
 
   return {
     find: findPlace,
+    get hash(): string {
+      return currentHash;
+    },
+    get isTold(): boolean {
+      return isAsked() || (page === "unasked" && addressed() === "");
+    },
+    get named(): Element | null {
+      const hash = addressed();
+
+      return isAsked()
+        ? // eslint-disable-next-line unicorn/prefer-query-selector -- ids may contain CSS-unsafe chars
+          (findRendered(hash) ?? document.getElementById(hash))
+        : null;
+    },
     get isAwaited(): boolean {
       return cooldown.active;
     },
@@ -1238,23 +1636,33 @@ const createNamedPlace = (
         page = "unasked";
       } else {
         // The browser may have scrolled the page before the router.
-        ask(getContainer() ?? rootBox());
+        ask(observers.box);
       }
     },
     follow(route, previousRoute): void {
       const isHashNew = getUrlContext(route)?.hashChanged === true;
-      const isSamePage = pathnameOf(route) === pathnameOf(previousRoute);
+      const isPageKept = isSamePage(route, previousRoute);
 
       // An app that replaces the query goes on with the same visit.
-      if (!isHashNew && isSamePage && isRewritten(route)) {
+      if (!isHashNew && isPageKept && isRewritten(route)) {
         return;
       }
+
+      currentHash = hashOf(previousRoute);
 
       // A hash that stays in the address names the place still, unless the
       // reader has left it, or a link has led to another page.
       const isNamed =
         hashOf(route) !== "" &&
-        (isHashNew || (page !== "away" && (isSamePage || isReplace(route))));
+        (isHashNew || (page !== "away" && (isPageKept || isReplace(route))));
+
+      if (isHashNew) {
+        home = null;
+      } else if (!isNamed) {
+        // It has only come along, and names a place on the page before, which may
+        // stay on the screen under this one.
+        home ??= observers.box;
+      }
 
       start(isNamed ? "asked" : "unasked");
       cooldown.start();
@@ -1276,11 +1684,72 @@ const createNamedPlace = (
 
       return isHere;
     },
-    passTo(hash): void {
+    passTo(hash): boolean {
+      currentHash = hash;
+
+      if (hash === addressed()) {
+        return false;
+      }
+
       destroy();
+      home = observers.box;
       spent.set(router, hash);
+
+      return true;
     },
     destroy,
+  };
+};
+
+// =============================================================================
+// Subsystem: the question which container the app names now (#3346)
+// The observers ask it at each look, and when the container leaves the screen. They
+// see nothing of a navigation, of other options, and of a reader who goes over to
+// another box on the screen.
+// =============================================================================
+
+interface ContainerQuestion {
+  /** The app may name another container now. */
+  ask: () => void;
+  destroy: () => void;
+}
+
+const createContainerQuestion = (
+  options: ScrollSpyOptions,
+  observers: ObserverPair,
+  isStopped: () => boolean,
+): ContainerQuestion => {
+  let frame: number | null = null;
+
+  const onScroll = (event: Event): void => {
+    observers.followScroll(scrolledBy(event));
+  };
+
+  return {
+    // In a frame of its own: the page of a commit or of a render is there by then,
+    // and an error of the app's function stops nothing of the app.
+    ask(): void {
+      if (isStopped()) {
+        return;
+      }
+
+      if (options.scrollContainer) {
+        // Added again, it is still the one listener.
+        globalThis.addEventListener("scroll", onScroll, { capture: true });
+      }
+
+      frame ??= requestAnimationFrame(() => {
+        frame = null;
+        observers.follow();
+      });
+    },
+    destroy(): void {
+      globalThis.removeEventListener("scroll", onScroll, { capture: true });
+
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+      }
+    },
   };
 };
 
@@ -1313,14 +1782,6 @@ export function createScrollSpy(
     return NOOP_INSTANCE;
   }
 
-  // An empty selector is the documented opt-out (RFC §5.4); the adapters
-  // create no spy for it.
-  const { selector } = options;
-
-  const rootMargin = options.rootMargin ?? DEFAULT_ROOT_MARGIN;
-  const getContainer = options.scrollContainer;
-  const resolveContainer = (): HTMLElement | null => getContainer?.() ?? null;
-
   // Shared lifecycle flags (Oracle Q1 — `silenced` has multiple unrelated
   // triggers). Kept in main scope.
   let destroyed = false;
@@ -1350,9 +1811,8 @@ export function createScrollSpy(
   const debouncer = createDebouncer(judge, RAF_DEBOUNCE_MS);
 
   const observers = createObserverPair(
-    selector,
-    rootMargin,
-    resolveContainer,
+    options,
+    () => place,
     debouncer.schedule,
     judge,
     () => {
@@ -1363,18 +1823,13 @@ export function createScrollSpy(
       silenced = true;
 
       console.warn(
-        `[real-router] scroll-spy: invalid selector "${selector}". Disabling.`,
+        `[real-router] scroll-spy: invalid selector "${options.selector}". Disabling.`,
       );
     },
     isStopped,
   );
 
-  const place = createNamedPlace(
-    router,
-    resolveContainer,
-    observers,
-    debouncer.restart,
-  );
+  const place = createNamedPlace(router, observers, debouncer.restart);
 
   flush = (): void => {
     // The end of the wait calls for a flush.
@@ -1395,6 +1850,11 @@ export function createScrollSpy(
       return;
     }
 
+    // `navigate` refuses the route of the not-found page.
+    if (state.name === UNKNOWN_ROUTE) {
+      return;
+    }
+
     // So does the end of this one.
     if (place.isAwaited) {
       return;
@@ -1407,13 +1867,11 @@ export function createScrollSpy(
     }
 
     // With no anchor in the zone the last hash stays (RFC §10 #5).
-    const newHash = observers.pick(place.find())?.id;
+    const newHash = observers.pick(place.find()) ?? hashOf(state);
 
-    if (!newHash || newHash === hashOf(state)) {
+    if (!place.passTo(newHash)) {
       return;
     }
-
-    place.passTo(newHash);
 
     // Emit the same-route same-params hash-only transition. URL plugin
     // writes `state.context.url.hash = newHash` + `hashChanged = true` in
@@ -1451,11 +1909,17 @@ export function createScrollSpy(
       });
   };
 
+  const question = createContainerQuestion(options, observers, isStopped);
+
   // Spy's own emits are distinguished via the synchronous `selfEmitting` mark
   // (see `flush`).
   const unsubscribeRouter = router.subscribe(({ route, previousRoute }) => {
     if (selfEmitting.has(router) || silenced) {
       return;
+    }
+
+    if (previousRoute && !isSamePage(route, previousRoute)) {
+      leaveContainer(observers.box);
     }
 
     commitsAhead += 1;
@@ -1466,13 +1930,7 @@ export function createScrollSpy(
         return;
       }
 
-      // #1216: a route-tied scroll container may have unmounted since the last
-      // navigation. The container-scoped MutationObserver can't observe its own
-      // removal (a mutation of its parent), so re-resolve + re-observe here —
-      // navigation is exactly when such containers mount / die.
-      if (observers.isContainerDetached()) {
-        observers.reconcile();
-      }
+      observers.turnPage();
 
       // The commit that ends hydration belongs to the opening of the page (#3234).
       if (previousRoute && !completesHydration(route)) {
@@ -1481,6 +1939,7 @@ export function createScrollSpy(
         place.meet(route);
       }
 
+      question.ask();
       debouncer.goOn();
     });
   });
@@ -1510,7 +1969,10 @@ export function createScrollSpy(
     place.meet(opened);
   }
 
+  question.ask();
+
   return {
+    askContainer: question.ask,
     destroy(): void {
       // No `if (destroyed) return` idempotency guard: every subsystem teardown
       // below is itself idempotent (null-guarded timers, `set.delete` on the
@@ -1524,6 +1986,7 @@ export function createScrollSpy(
       unsubscribeTransition();
       globalThis.removeEventListener("click", onClick, { capture: true });
 
+      question.destroy();
       place.destroy();
       observers.destroy();
       debouncer.destroy();

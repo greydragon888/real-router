@@ -1,6 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { getTransitionSource } from "@real-router/sources";
-import { mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSSRApp, defineComponent, h, nextTick, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -232,6 +232,10 @@ type Box = "first" | "last";
 type ScrollSpyOptions = NonNullable<
   InstanceType<typeof RouterProvider>["$props"]["scrollSpy"]
 >;
+
+// A spy that stays hears the scroll of the next cell.
+// eslint-disable-next-line vitest/require-hook -- the call registers a hook
+enableAutoUnmount(afterEach);
 
 describe("RouterProvider — scrollSpy", () => {
   let router: Router;
@@ -764,6 +768,7 @@ describe("RouterProvider — scrollSpy", () => {
         const element = document.createElement("div");
 
         element.id = id;
+        document.body.append(element);
 
         return () => element;
       };
@@ -783,15 +788,68 @@ describe("RouterProvider — scrollSpy", () => {
             ),
         }),
       );
+      // The spy has asked for the container that it was made with.
+      vi.advanceTimersByTime(20);
 
       give(options, to && boxes[to]);
       await nextTick();
+      vi.advanceTimersByTime(20);
 
       const watched = ioInstances.at(-1)?.options;
       const root = watched?.root as HTMLElement | null | undefined;
 
       expect(watched && (root?.id ?? "the window")).toBe(expected);
     });
+  });
+
+  it("comes to the last section of a page that renders as it scrolls, with the options in the template (#3346)", async () => {
+    const root = document.documentElement;
+    const progress = ref(0);
+    // Blocks of 145 px in a window of 600 px: the page ends with section 10 in
+    // the zone, and section 9 above it.
+    const sections = setupAnchors(
+      Array.from({ length: 12 }, (_, i) => `section-${i + 1}`),
+    );
+    const scrollPage = async (y: number): Promise<string> => {
+      root.scrollTop = y;
+      progress.value = y;
+      document.dispatchEvent(new Event("scroll"));
+      await nextTick();
+
+      const observer = ioInstances.at(-1);
+
+      observer?.trigger(
+        sections.map((section, i) => {
+          const top = i * 145 - y;
+
+          return buildEntry(section, top, top < 240 && top + 100 > 120);
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+
+      return globalThis.location.hash;
+    };
+
+    vi.spyOn(root, "scrollHeight", "get").mockReturnValue(12 * 145);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(600);
+    mount(
+      defineComponent({
+        setup: () => () => [
+          h("progress", { value: progress.value }),
+          h(
+            RouterProvider,
+            { router, scrollSpy: { selector: "section" } },
+            { default: () => h("div") },
+          ),
+        ],
+      }),
+    );
+
+    const hashes = [await scrollPage(1050), await scrollPage(1140)];
+
+    root.scrollTop = 0;
+
+    expect(hashes).toStrictEqual(["#section-9", "#section-10"]);
   });
 
   it("watches by the selector and the margin that the app gives now", async () => {
@@ -892,7 +950,8 @@ describe("RouterProvider — scrollSpy", () => {
     moInstances.at(-1)?.trigger([]);
     vi.advanceTimersByTime(300);
 
-    expect(ioInstances).toHaveLength(base + 1);
+    // One for the anchors, and one for the container itself.
+    expect(ioInstances).toHaveLength(base + 2);
     expect(ioInstances.at(-1)?.options?.root).toBe(container);
     expect(ioInstances.at(-1)?.observed.has(anchor)).toBe(true);
   });

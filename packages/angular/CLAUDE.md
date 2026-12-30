@@ -60,6 +60,7 @@ src/                            # Main entry — client API
 ├── dom-utils/                  # Symlink → shared/dom-utils/, as in the other adapters (#2552)
 │   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, navigateWithHash, resolveLinkTarget, shallowEqual, areLinkPropsEqual, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped
 │   ├── route-announcer.ts      # createRouteAnnouncer
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer: the box that `scrollContainer` names now, for the two scroll helpers (#3346)
 │   ├── scroll-restore.ts       # createScrollRestoration
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
 │   ├── view-transitions.ts     # createViewTransitions

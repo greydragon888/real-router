@@ -84,8 +84,12 @@ src/
 │   ├── index.ts                # Barrel
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, shallowEqual, areLinkPropsEqual, applyLinkA11y
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer — the box that `scrollContainer` names now, for the two scroll helpers
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
-│   └── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration
+│   ├── scroll-spy.ts           # createScrollSpy — opt-in, the hash follows the section on screen
+│   ├── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the end of hydration is no navigation
+│   └── direction-tracker.ts    # createDirectionTracker — back/forward annotation, exported from src/index.ts and not used by RouterProvider
 └── utils/
     └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 ```

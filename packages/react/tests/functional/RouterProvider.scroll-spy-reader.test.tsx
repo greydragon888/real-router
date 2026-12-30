@@ -986,6 +986,33 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       expect(current()).toStrictEqual(noEntryAt("/api#g2"));
     });
 
+    it("names none when the router starts again at another page, with nothing in the zone", async () => {
+      function Alike(): ReactNode {
+        const { name } = useRoute().route;
+
+        return (
+          <h2
+            key={name}
+            id="intro"
+            ref={laidOut({
+              y: name === "guide" ? 700 : 20,
+              height: 40,
+              end: 2000,
+            })}
+          />
+        );
+      }
+
+      await open("/guide", <Alike />);
+      await act(async () => {
+        router.stop();
+        await router.start("/api");
+      });
+      await advance(REST_MS);
+
+      expect(current()).toStrictEqual(noEntryAt("/api"));
+    });
+
     it("names the section in the zone when a change of the query draws the page anew, and the reader has left the one in the address", async () => {
       await open("/guide", <Headings />);
       await readerScrolls(560);
@@ -1226,6 +1253,68 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       expect(page.scrolled).toBe(Math.round(4 * SHORT));
       expect(current()).toStrictEqual(at("/guide#g5"));
     });
+
+    it.each([
+      ["a page without sections", false, REST_MS, 0],
+      ["one, and the page draws its text late", false, REST_MS, 400],
+      ["a page that has not come to rest yet", true, 300, 0],
+    ])(
+      "keeps it when the reader comes back from %s",
+      async (_which, hasSections, stay, late) => {
+        let isOpened = false;
+
+        function Guide(): ReactNode {
+          const [isThere, setIsThere] = useState(!isOpened);
+
+          useEffect(() => {
+            isOpened = true;
+
+            const coming = setTimeout(setIsThere, late, true);
+
+            return () => {
+              clearTimeout(coming);
+            };
+          }, []);
+
+          return isThere && <Sections page="guide" />;
+        }
+
+        function Site(): ReactNode {
+          const { name } = useRoute().route;
+
+          return name === "guide" ? (
+            <Guide />
+          ) : (
+            hasSections && <Sections page="api" />
+          );
+        }
+
+        await open(
+          "/guide",
+          <>
+            {links}
+            <Site />
+          </>,
+          {},
+        );
+        // Two sections are in the zone then, and the next one is nearer its top.
+        await readerScrolls(5 * LONG);
+        await readerScrolls(-200);
+
+        expect(globalThis.location.hash).toBe("#g5");
+
+        fireEvent.click(screen.getByText("plain"));
+        await advance(stay);
+
+        const hashes = hashesFromNow();
+
+        globalThis.history.back();
+        await advance(REST_MS);
+
+        expect(globalThis.location.pathname).toBe("/guide");
+        expect(hashes).toStrictEqual(["#g5"]);
+      },
+    );
 
     it("keeps it when the link replaces the entry", async () => {
       await open(

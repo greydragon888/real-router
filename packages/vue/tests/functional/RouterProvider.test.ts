@@ -295,15 +295,19 @@ describe("RouterProvider makes a utility again for a change of its own alone", (
     ],
     ["scrollSpy on", without("scrollSpy"), EVERY, 1, 0],
     ["scrollSpy off", EVERY, without("scrollSpy"), 0, 1],
-    // A page that Vue has patched in place, `/products/1` into `/products/2`,
-    // keeps its anchors, and the observer that watches them has nothing to
-    // report until the user scrolls. A new one reports them as it starts.
     [
       "scrollSpy, an object with the same fields",
       EVERY,
       { ...EVERY, scrollSpy: { selector: "h2" } },
-      1,
-      1,
+      0,
+      0,
+    ],
+    [
+      "scrollSpy, another scrollContainer",
+      EVERY,
+      { ...EVERY, scrollSpy: { selector: "h2", scrollContainer: () => null } },
+      0,
+      0,
     ],
     ["viewTransitions on", without("viewTransitions"), EVERY, 1, 0],
     ["viewTransitions off", EVERY, without("viewTransitions"), 0, 1],
@@ -369,12 +373,6 @@ describe("RouterProvider makes a utility again for a change of its own alone", (
       "scrollSpy",
       { selector: "h2" },
       { rootMargin: "0px" },
-    ],
-    [
-      "scrollSpy, another scrollContainer",
-      "scrollSpy",
-      { selector: "h2" },
-      { scrollContainer: () => null },
     ],
   ])("%s in the same object", async (_change, option, from, to) => {
     const options = reactive(from);
