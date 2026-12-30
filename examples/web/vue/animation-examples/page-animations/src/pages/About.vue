@@ -55,10 +55,11 @@ useRouteAnimation(root, { entryClass: "fade-in", exitClass: "fade-out" });
     <h2>motion-animations/</h2>
     <p>
       Router-coordinated via Vue's built-in
-      <code>&lt;Transition&gt;</code> component wrapped in a keyed block.
-      Library-free, language-native. Same URL-and-UI lock-step semantics as the
-      other three examples, but the entry / exit choreography is expressed
-      through Vue's first-class transition directives.
+      <code>&lt;Transition&gt;</code> component, over a <code>v-if</code> that
+      takes the page away while the router leaves it. Library-free,
+      language-native. Same URL-and-UI lock-step semantics as the other three
+      examples, but the entry / exit choreography is expressed through Vue's
+      first-class transition directives.
     </p>
 
     <h2>Decision tree</h2>

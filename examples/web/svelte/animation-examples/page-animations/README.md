@@ -9,7 +9,7 @@ This is the third first-class animation example in the monorepo, alongside `view
 
 |                                        | `view-transitions/`        | `route-animations/`              | `page-animations/` (this)           | `motion-animations/`               |
 | -------------------------------------- | -------------------------- | -------------------------------- | ----------------------------------- | ---------------------------------- |
-| Mechanism                              | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#key}` |
+| Mechanism                              | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#if}` |
 | Router coordination                    | Promise blocks pipeline    | Promise blocks pipeline          | Promise blocks pipeline             | Promise blocks pipeline (via `onoutroend`) |
 | Where animation logic lives            | One CSS file               | Three thin composables in inner host | Each page component             | TransitionHost.svelte (~30 LOC of coordination) |
 | Boilerplate per new route              | None (CSS only)            | Add `data-route-root` attribute  | Add `let ref` + `useRouteAnimation` call | None (single page-level transition) |

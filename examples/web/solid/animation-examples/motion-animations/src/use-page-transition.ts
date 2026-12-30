@@ -1,4 +1,4 @@
-import { useRouteEnter, useRouteExit } from "@real-router/solid";
+import { useNavigator, useRouteEnter, useRouteExit } from "@real-router/solid";
 import { animate } from "motion/mini";
 
 const TRANSITION = { duration: 0.9, ease: [0.4, 0, 0.2, 1] } as const;
@@ -19,6 +19,8 @@ function slide(transform: string | string[]): {
  * change together, once the old page has gone.
  */
 export function usePageTransition(page: () => HTMLElement): void {
+  const navigator = useNavigator();
+
   useRouteExit(async ({ signal }) => {
     const exit = animate(
       page(),
@@ -42,6 +44,12 @@ export function usePageTransition(page: () => HTMLElement): void {
   });
 
   useRouteEnter(() => {
+    // A page that sends the visitor on as it opens is leaving by now. Its
+    // entry would take the place of the exit whose end the router waits for.
+    if (navigator.isLeaveApproved()) {
+      return;
+    }
+
     animate(
       page(),
       { opacity: [0, 1], ...slide(["translateX(20px)", "none"]) },

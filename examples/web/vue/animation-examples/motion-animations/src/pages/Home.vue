@@ -7,14 +7,12 @@
         ><code>&lt;Transition&gt;</code></a
       >
       component — first-class Vue primitive, no external library. The
-      <code>:key="exitToken"</code> binding on the inner
-      <code>&lt;div&gt;</code> in <code>App.vue</code> triggers a key-driven
-      remount on each token bump (set inside <code>useRouteExit</code> from
-      <code>@real-router/vue</code>);
-      <code>&lt;Transition mode="out-in"&gt;</code> sequences the leave hooks
-      before the enter hooks. The router blocks on a Promise resolved when the
-      <code>@after-leave</code> event fires — URL and UI stay in lock-step, same
-      semantics as the other three examples.
+      <code>v-if="!isLeaving"</code> on the inner <code>&lt;div&gt;</code> in
+      <code>App.vue</code> takes the page away while the router leaves it, and
+      Vue plays the leave transition. The handler of
+      <code>useRouteExit</code> (from <code>@real-router/vue</code>) returns a
+      Promise resolved when the <code>@after-leave</code> event fires — URL and
+      UI stay in lock-step, same semantics as the other three examples.
     </p>
 
     <h2>Scenarios to try</h2>
@@ -23,9 +21,8 @@
         <strong>Cross-route fade + slide</strong>: click <em>About</em>. The
         page-level <code>&lt;div&gt;</code> fades / slides out (<code
           >opacity: 0; transform: translateX(-20px)</code
-        >), the new one slides in. Sequential — Vue's
-        <code>mode="out-in"</code> guarantees leave fully completes before enter
-        starts.
+        >), the new one slides in. Sequential — the router moves in between,
+        once the old page has gone.
       </li>
       <li>
         <strong>Skip on initial</strong>: reload this page — the heading is
@@ -37,7 +34,7 @@
       <li>
         <strong>Skip same-route</strong>: click <em>Home</em> while on Home —
         the router rejects with <code>SAME_STATES</code> before re-render;
-        <code>exitToken</code> is not bumped so
+        <code>isLeaving</code> stays <code>false</code>, so
         <code>&lt;Transition&gt;</code> sees no change.
       </li>
       <li>
@@ -51,9 +48,8 @@
       </li>
       <li>
         <strong>Abort safety (rapid clicks)</strong>: click sidebar links
-        rapid-fire — Vue's transition pipeline drops queued leave/enter pairs
-        when the key changes faster than the animation; intermediate routes'
-        entrances are skipped.
+        rapid-fire — each click calls off the navigation before it, the page
+        leaves once, and only the last route enters.
       </li>
     </ol>
 

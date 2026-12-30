@@ -12,9 +12,9 @@ test.describe("Skip same-route navigation", () => {
     // Wait for any entry animation to settle.
     await page.waitForTimeout(1100);
 
-    // SAME_STATES rejection short-circuits before render — route.name
-    // does not change, the exitToken is not bumped, and the keyed <div>
-    // does not remount, so <Transition> is not triggered.
+    // SAME_STATES rejection short-circuits before render — the router does
+    // not leave the page, isLeaving stays false, and <Transition> is not
+    // triggered.
     await page.getByRole("link", { name: "About" }).first().click();
     await page.waitForTimeout(200);
 

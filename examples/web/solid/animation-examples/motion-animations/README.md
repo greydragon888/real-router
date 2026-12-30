@@ -79,7 +79,7 @@ What moves is one `<div>` around the `RouteView`. It stays on the page, and its 
 
 `src/use-page-transition.ts` (~50 LOC):
 - `useRouteExit` starts the exit and returns the promise that the router waits for
-- `useRouteEnter` starts the entry
+- `useRouteEnter` starts the entry, unless the page is leaving already: one that sends the visitor on as it opens
 
 `src/main.tsx` mounts `<RouterProvider router={router}>` and installs nothing for the animations.
 

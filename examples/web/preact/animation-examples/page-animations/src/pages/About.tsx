@@ -52,12 +52,12 @@ export function About() {
       <h2>motion-animations/</h2>
       <p>
         Router-coordinated via <code>motion</code> (formerly Framer Motion).{" "}
-        <code>&lt;AnimatePresence mode=&quot;wait&quot;&gt;</code> is keyed by
-        an <code>exitToken</code> counter bumped inside{" "}
-        <code>useRouteExit</code>; the Promise the router awaits resolves on{" "}
-        <code>onExitComplete</code>. Same URL-and-UI lock-step semantics as the
-        other three. Hero morph through <code>layoutId</code> and list reorder
-        through <code>&lt;motion.li layout&gt;</code> are{" "}
+        <code>&lt;AnimatePresence mode=&quot;wait&quot;&gt;</code> plays the
+        exit of the page while the router leaves it; the Promise the router
+        awaits resolves once the page has left the screen. Same URL-and-UI
+        lock-step semantics as the other three. Hero morph through{" "}
+        <code>layoutId</code> and list reorder through{" "}
+        <code>&lt;motion.li layout&gt;</code> are{" "}
         <strong>library-native</strong> — declarative props rather than
         procedural code. Trade-off: ~38 KB extra in the bundle at start, ~18 KB
         more on demand.

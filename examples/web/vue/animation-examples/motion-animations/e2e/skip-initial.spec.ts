@@ -6,7 +6,7 @@ test.describe("Skip initial load", () => {
   }) => {
     await page.goto("/");
     // Heading should be visible immediately — `:appear="false"` on
-    // <Transition> prevents the keyed page-level <div> from animating
+    // <Transition> prevents the page-level <div> from animating
     // on first mount.
     await expect(
       page.getByRole("heading", { name: "Motion Animations" }),

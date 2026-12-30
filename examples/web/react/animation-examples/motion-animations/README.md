@@ -1,6 +1,6 @@
 # React Motion Animations Example
 
-Router-coordinated route animations via [`motion`](https://motion.dev) (formerly Framer Motion, v12+). `<AnimatePresence mode="wait">` in `App.tsx` wraps a single page-level `<motion.div>` keyed by an `exitToken` counter that bumps inside `subscribeLeave`. The router blocks until `onExitComplete` resolves the Promise — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
+Router-coordinated route animations via [`motion`](https://motion.dev) (formerly Framer Motion, v12+). `<AnimatePresence mode="wait">` in `App.tsx` wraps a single page-level `<motion.div>` and gets no child while the router leaves the page, which starts the exit of that `<motion.div>`. The router blocks until the page has left the screen — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
 
 This is the fourth first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised hooks + manual WAAPI), and `page-animations/` (distributed per-page hook).
 
@@ -9,8 +9,8 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 |                                      | `view-transitions/` | `route-animations/`           | `page-animations/`                | `motion-animations/` (this)        |
 | ------------------------------------ | ------------------- | ----------------------------- | --------------------------------- | ---------------------------------- |
 | Mechanism                            | `document.startViewTransition` | Centralised hooks + DOM markers | Per-page `useRouteAnimation` hook | `<AnimatePresence>` from `motion`  |
-| Where animation logic lives          | One CSS file        | Three hooks in `App`          | Each page component               | App.tsx (~30 LOC of coordination)  |
-| Router coordination                  | Promise blocks pipeline | Promise blocks pipeline   | Promise blocks pipeline           | Promise blocks pipeline (via onExitComplete) |
+| Where animation logic lives          | One CSS file        | Three hooks in `App`          | Each page component               | App.tsx + one coordination hook    |
+| Router coordination                  | Promise blocks pipeline | Promise blocks pipeline   | Promise blocks pipeline           | Promise blocks pipeline (via the `ref` of the page) |
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (`useHeroMorph`) | Needs shared state                | **Free** (`layoutId` prop)         |
 | List FLIP                            | Free                | Manual WAAPI (`useListFlip`)  | Local FLIP via view-local hook    | **Free** (`<motion.li layout>`)    |
@@ -22,12 +22,12 @@ Pick `motion-animations/` if you want library-native ergonomics (declarative pro
 
 ## What it covers
 
-- **Page-level fade + slide** via `<AnimatePresence mode="wait">` + `<motion.div key={route.name}>` — `mode="wait"` sequences exit fully before entry; `initial={false}` suppresses the first-mount animation so the heading is visible immediately on reload.
+- **Page-level fade + slide** via `<AnimatePresence mode="wait">` + `{!isLeaving && <motion.div …>}` — the exit plays in full, the router moves, and only then does the next page enter; `initial={false}` suppresses the first-mount animation so the heading is visible immediately on reload.
 - **Hero morph (free)** — `layoutId="product-${id}"` on the thumbnail and the cover. Library caches layout info from the unmounting element and uses it as the start position for the new mount. Compare with the manual `getBoundingClientRect` + WAAPI machinery in `route-animations/`'s `useHeroMorph` hook (~110 LOC).
 - **List reorder (free)** — `<motion.li layout>` runs FLIP automatically on parent re-render with reordered children. Stable `key={item.id}` is the only requirement.
 - **Filter fade-in** — newly-visible items use `initial={{ opacity: 0 }}` + `animate={{ opacity: 1 }}` for entrance; library-respected `prefers-reduced-motion` collapses them to instant.
 - **Reduced motion (global)** — `<MotionConfig reducedMotion="user">` in `main.tsx`. Library disables transform / layout animations site-wide while keeping opacity / backgroundColor active.
-- **Skip-initial / skip-same-route / abort-safety** — same router invariants as the other three examples; AnimatePresence reacts to `key` changes, not router events directly, so SAME_STATES rejections are naturally a no-op.
+- **Skip-initial / skip-same-route / abort-safety** — same router invariants as the other three examples; the router rejects with SAME_STATES before it leaves the page, so `isLeaving` stays `false` and AnimatePresence sees no change.
 
 ## Run
 
@@ -59,29 +59,29 @@ For `prefers-reduced-motion`, the library degrades transform / layout animations
 ```
 click /about
   │
-  ├─ router.subscribeLeave listener fires →
-  │     1. setExitToken((t) => t + 1)
-  │     2. return new Promise: resolve stored in ref
+  ├─ router lets go of the page: isLeaveApproved (useRouterTransition) is true
+  │   router.subscribeLeave listener fires (via useRouteExit) →
+  │     return new Promise: resolve stored in ref
   │
-  ├─ React rerenders: motion.div key bumps from N to N+1
-  │   AnimatePresence detects key change:
-  │     OLD subtree (key=N, with Home content cached at render time) → exit
-  │     NEW subtree (key=N+1) queued (mode="wait" defers mount)
+  ├─ React rerenders: isLeaving is true, AnimatePresence gets no child
+  │     the motion.div it had (Home, still the current route) → exit
   │
   ├─ exit animation plays (0.9s fade + slide-x)
   │
-  ├─ onExitComplete fires → resolves Promise
-  │     router unblocks
+  ├─ AnimatePresence takes the motion.div off the screen
+  │     its ref is called with null → resolves Promise → router unblocks
   │
   ├─ Activation guards → setState → TRANSITION_SUCCESS
   │   browser-plugin pushes /about to history (URL updates here)
-  │   useSyncExternalStore notifies → React rerenders
+  │   isLeaving is false again → React rerenders
   │
-  └─ AnimatePresence mounts NEW (key=N+1) → RouteView reads route="about"
+  └─ AnimatePresence mounts a new motion.div → RouteView reads route="about"
       → renders About content → entry animation plays
 ```
 
-The trick: `exitToken` (not `route.name`) keys the `motion.div`. Bumping the token **before** router commits triggers AnimatePresence's exit on the cached old subtree (which still shows old route content because router state hasn't changed yet). Only when exit completes does the router commit and React re-render with new content for the entering subtree.
+The trick: the `motion.div` goes **before** the router commits, so AnimatePresence plays the exit on a page that still shows the old route. Only once that page is off the screen does the router commit, and the next page enters.
+
+A new `key` in place of `!isLeaving` starts the exit too, but it puts a second copy of the page being left on the screen. A page that sends the visitor on as it opens would do so again in that copy, and again in the next one.
 
 This is router-coordinated, identical in spirit to `route-animations/` and `page-animations/` — `await router.navigate()` resolves only after the user can see the new route. URL and UI stay in lock-step.
 
@@ -92,12 +92,16 @@ This is router-coordinated, identical in spirit to `route-animations/` and `page
 - `<MotionConfig reducedMotion="user">` from `motion/react` — application-wide accessibility
 - No `install*Policy(router)` call; library does not need router-level coordination
 
-`src/App.tsx` (~70 LOC):
+`src/App.tsx` (~75 LOC):
 - `<AnimatePresence mode="wait" initial={false}>` wraps the `<RouteView>`
-- Inside: a single `<motion.div key={routeName} initial animate exit transition>` — the page-level transition
+- Inside, unless `isLeaving`: a single `<motion.div ref={pageRef} initial animate exit transition>` — the page-level transition
 - All routes share this transition; per-page customisation lives in inner motion-components (e.g. `ProductsList.tsx`'s `<motion.li layout>` + `<motion.span layoutId>` for hero morph)
 
-That's the entire infrastructure. ~100 LOC.
+`src/use-route-exit-coordination.ts` (~80 LOC, half of them comments):
+- `isLeaving` comes from `useRouterTransition()`
+- `useRouteExit` returns the Promise that the router waits for; `pageRef` resolves it
+
+That's the entire infrastructure. ~190 LOC.
 
 ## Known limits
 

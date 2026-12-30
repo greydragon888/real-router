@@ -33,11 +33,11 @@ const visible = computed(() =>
     <p>
       Switch a filter — the page-level
       <code>&lt;Transition&gt;</code> does not exit/enter because filter changes
-      are same-route (<code>route.name === nextRoute.name</code>) and
-      <code>useRouteExit</code>'s default
-      <code>skipSameRoute: true</code> short-circuits before the exitToken
-      bumps. The <code>v-for</code> re-renders the visible items array in place.
-      Vue's <code>&lt;Transition&gt;</code>
+      are same-route (<code>route.name === nextRoute.name</code>):
+      <code>isLeaving</code> stays <code>false</code>, and
+      <code>useRouteExit</code> does not run its handler, by the default
+      <code>skipSameRoute: true</code>. The <code>v-for</code> re-renders the
+      visible items array in place. Vue's <code>&lt;Transition&gt;</code>
       does not ship list-layout primitives at this level — for animated list
       reorder in Vue, see
       <code>page-animations/</code> → <code>useListFlip</code> or Vue's built-in

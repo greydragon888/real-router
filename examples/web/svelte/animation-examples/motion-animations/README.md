@@ -1,6 +1,6 @@
 # Svelte Motion Animations Example
 
-Router-coordinated route animations via [Svelte's built-in `transition:` directives](https://svelte.dev/docs/svelte/transition) — first-class language features, no external library. The `{#key exitToken.current}` block in `TransitionHost.svelte` wraps a single page-level `<div>` with `in:fly` / `out:fly` transitions; the key changes inside `useRouteExit` (from `@real-router/svelte`), re-instantiating the block. The router blocks until the element's `onoutroend` fires — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
+Router-coordinated route animations via [Svelte's built-in `transition:` directives](https://svelte.dev/docs/svelte/transition) — first-class language features, no external library. The `{#if !exit.isLeaving}` block in `TransitionHost.svelte` wraps a single page-level `<div>` with `in:fly` / `out:fly` transitions; it closes while the router leaves the page, and that starts the out transition. The router blocks until the element's `onoutroend` fires — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
 
 This is the fourth first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised composables + manual WAAPI), and `page-animations/` (distributed per-page composable).
 
@@ -8,8 +8,8 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 
 |                                      | `view-transitions/` | `route-animations/`           | `page-animations/`                | `motion-animations/` (this)        |
 | ------------------------------------ | ------------------- | ----------------------------- | --------------------------------- | ---------------------------------- |
-| Mechanism                            | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#key}` |
-| Where animation logic lives          | One CSS file + policy module | Three thin composables in inner host | Each page component | TransitionHost.svelte (~30 LOC of coordination) |
+| Mechanism                            | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#if}` |
+| Where animation logic lives          | One CSS file + policy module | Three thin composables in inner host | Each page component | TransitionHost.svelte + one coordination composable |
 | Router coordination                  | Promise blocks pipeline | Promise blocks pipeline   | Promise blocks pipeline           | Promise blocks pipeline (via `onoutroend`) |
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `useHeroMorph`) | Out of scope (cross-page state) | **Not built in** — Svelte transitions are per-element |
@@ -21,9 +21,9 @@ Pick `motion-animations/` if you want library-free, declarative page-level entry
 
 ## What it covers
 
-- **Page-level fade + slide** via `{#key exitToken.current}` + `<div in:fly={...} out:fly={...} onoutroend={...}>` — the keyed block re-instantiates on token change, triggering the out transition before the in. Sequential by Svelte's transition semantics; the router awaits the Promise resolved on `onoutroend`.
-- **Skip-initial entry** via a first-mount `$state` flag that zeroes the in-fly duration on the very first instantiation. Equivalent to motion-react's `<AnimatePresence initial={false}>`.
-- **Skip-same-route / abort-safety** — same router invariants as the other three examples; `useRouteExit` from `@real-router/svelte` handles abort + same-route, and the `exitToken` counter never bumps when same-route is skipped, so `{#key}` does not re-instantiate.
+- **Page-level fade + slide** via `{#if !exit.isLeaving}` + `<div in:fly={...} out:fly={...} onoutroend={...}>` — the block closes while the router leaves the page and opens again with the next one. Sequential, because the router awaits the Promise resolved on `onoutroend` and moves in between.
+- **Skip-initial entry** comes with local transitions, Svelte's default: they play when the `{#if}` opens and closes, not when the app first shows the page. Equivalent to motion-react's `<AnimatePresence initial={false}>`.
+- **Skip-same-route / abort-safety** — same router invariants as the other three examples; `useRouteExit` from `@real-router/svelte` handles abort + same-route, and `isLeaving` stays `false` between two states of one route, so the `{#if}` does not close.
 
 ## Differences from motion-react
 
@@ -65,29 +65,30 @@ Svelte's `fly` transition uses transform + opacity, both honor `prefers-reduced-
 ```
 click /about
   │
-  ├─ router.subscribeLeave listener fires (via useRouteExit) →
-  │     1. exitToken.current += 1
-  │     2. return new Promise: resolver stored in closure
+  ├─ router lets go of the page: isLeaveApproved (useRouterTransition) is true
+  │   router.subscribeLeave listener fires (via useRouteExit) →
+  │     return new Promise: resolver stored in closure
   │
-  ├─ Svelte's reactive system sees the keyed value changed:
-  │   `{#key exitToken.current}` re-instantiates its block
-  │     OLD <div> with cached Home content → out:fly transition starts
-  │     NEW <div> mount deferred (Svelte queues until out completes)
+  ├─ Svelte's reactive system sees `isLeaving` changed:
+  │   `{#if !exit.isLeaving}` closes its block
+  │     the <div> it had (Home, still the current route) → out:fly starts
   │
   ├─ out:fly animation plays (0.9s slide-x left + opacity fade)
   │
-  ├─ OLD <div>'s onoutroend fires → handler resolves Promise
+  ├─ the <div>'s onoutroend fires → handler resolves Promise
   │     router unblocks
   │
   ├─ Activation guards → setState → TRANSITION_SUCCESS
   │   browser-plugin pushes /about to history (URL updates here)
-  │   Svelte's reactive layer notifies → RouteView re-renders for new route
+  │   isLeaving is false again → the `{#if}` opens
   │
-  └─ Svelte mounts NEW <div> → RouteView reads route="about"
+  └─ Svelte mounts a new <div> → RouteView reads route="about"
       → renders About content → in:fly transition plays
 ```
 
-The trick: `exitToken.current` (not `route.name`) drives the keyed block. Bumping the token **before** router commits causes the `{#key}` re-instantiation, which Svelte handles by playing the out transition on the cached old subtree (which still shows old route content because router state hasn't changed yet). Only when out completes does the router commit and Svelte mounts the new subtree with new content.
+The trick: the `{#if}` closes **before** the router commits, so Svelte plays the out transition on a page that still shows the old route. Only when it completes does the router commit, and the block opens again with the next page.
+
+A `{#key}` that changes during the exit starts the out transition too, but it puts a second copy of the page being left on the screen, next to the one that leaves. A page that sends the visitor on as it opens would do so again in that copy, and again in the next one.
 
 This is router-coordinated, identical in spirit to `route-animations/` and `page-animations/` — `await router.navigate()` resolves only after the user can see the new route. URL and UI stay in lock-step.
 
@@ -100,20 +101,19 @@ This is router-coordinated, identical in spirit to `route-animations/` and `page
 `src/App.svelte` (~25 LOC):
 - `<RouterProvider>` + `<Layout>` + `<TransitionHost>`
 
-`src/TransitionHost.svelte` (~75 LOC):
-- `{#key exitToken.current}` wraps the Motion `<div>` + `<RouteView>`
+`src/TransitionHost.svelte` (~70 LOC):
+- `{#if !exit.isLeaving}` wraps the page-level `<div>` + `<RouteView>`
 - `in:fly` and `out:fly` transitions; `onoutroend` resolves the router Promise
-- First-mount flag suppresses initial entry animation
 
-`src/use-route-exit-coordination.svelte.ts` (~75 LOC):
+`src/use-route-exit-coordination.svelte.ts` (~95 LOC, half of them comments):
+- `isLeaving` is a `$derived` over `useRouterTransition()`
 - `useRouteExit` returns Promise; resolver kept in closure
-- `exitToken` is a `$state({ current: 0 })` — single-property reactive state
 - `onOutroEnd` resolves the in-flight Promise
 
-That's the entire infrastructure. ~200 LOC.
+That's the entire infrastructure. ~210 LOC.
 
 ## Known limits
 
 - **No layoutId / layout primitives.** Svelte's built-in transitions are per-element entry/exit only. For hero morph (products → products.detail) and list reorder (sort change), see `route-animations/`'s `useHeroMorph` and `useListFlip`.
 - **Single page-level transition.** The host applies one `in:fly` / `out:fly` to all routes. For per-route customisation (different keyframes per page), drop the App-level wrapper and use `page-animations/`'s `useRouteAnimation` pattern.
-- **`{#key}` re-instantiates the entire subtree.** Any state inside the host's children is reset on every navigation. That's how router coordination works (we want full unmount/remount), but it means scroll position / form drafts inside the host don't persist across navigation. Use a parent shell outside the keyed block for persistent state.
+- **The `{#if}` mounts the entire subtree anew.** Any state inside the host's children is reset on every navigation. That's how router coordination works (we want full unmount/remount), but it means scroll position / form drafts inside the host don't persist across navigation. Use a parent shell outside the block for persistent state.

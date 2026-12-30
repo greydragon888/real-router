@@ -14,7 +14,7 @@ test.describe("Basic transition", () => {
     ).toBeVisible();
   });
 
-  test("CSS transition runs on the page-level keyed div during navigation", async ({
+  test("CSS transition runs on the page-level div during navigation", async ({
     page,
   }) => {
     await page.goto("/");
@@ -23,7 +23,7 @@ test.describe("Basic transition", () => {
     ).toBeVisible();
 
     // Click About; before the navigation settles, Vue's <Transition>
-    // should have a running CSS transition on the page-level keyed <div>.
+    // should have a running CSS transition on the page-level <div>.
     await Promise.all([
       page.getByRole("link", { name: "About" }).first().click(),
       page.waitForFunction(() => document.getAnimations().length > 0, null, {

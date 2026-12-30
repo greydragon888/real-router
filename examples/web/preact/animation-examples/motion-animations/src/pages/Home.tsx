@@ -6,11 +6,11 @@ export function Home() {
         Router-coordinated recipe via <code>motion</code> (formerly Framer
         Motion, v12+).{" "}
         <code>&lt;AnimatePresence mode=&quot;wait&quot;&gt;</code> in{" "}
-        <code>App.tsx</code> wraps a single page-level <code>motion.div</code>{" "}
-        keyed by an <code>exitToken</code> counter bumped inside{" "}
-        <code>useRouteExit</code> (from <code>@real-router/preact</code>);
-        AnimatePresence detects the key change and starts exit. The router
-        blocks on a Promise that resolves on <code>onExitComplete</code> — URL
+        <code>App.tsx</code> wraps a single page-level <code>motion.div</code>.
+        While the router leaves the page, AnimatePresence gets no child, and
+        plays the exit of the one it had. The handler of{" "}
+        <code>useRouteExit</code> (from <code>@real-router/preact</code>)
+        returns a Promise that resolves once the page has left the screen — URL
         and UI stay in lock-step, same semantics as the other three examples.
       </p>
 
@@ -20,8 +20,7 @@ export function Home() {
           <strong>Cross-route fade + slide</strong>: click <em>About</em>. The
           page-level <code>motion.div</code> fades / slides out (
           <code>exit=&#123;{`{ opacity: 0, x: -20 }`}&#125;</code>), the new one
-          slides in. <code>mode=&quot;wait&quot;</code> guarantees sequential,
-          not crossfade.
+          slides in. Sequential, not a crossfade: the router moves in between.
         </li>
         <li>
           <strong>Skip on initial</strong>: reload this page — the heading is
@@ -68,9 +67,8 @@ export function Home() {
         </li>
         <li>
           <strong>Abort safety (rapid clicks)</strong>: click sidebar links
-          rapid-fire — <code>mode=&quot;wait&quot;</code> queues exits;
-          intermediate routes&apos; entrances are skipped if a newer navigation
-          arrives before they mount.
+          rapid-fire — each click calls off the navigation before it, the page
+          leaves once, and only the last route enters.
         </li>
       </ol>
 

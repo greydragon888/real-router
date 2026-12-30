@@ -31,9 +31,10 @@
   <p>
     Switch a filter — the page-level transition does not
     exit/enter because filter changes are same-route (
-    <code>route.name === nextRoute.name</code>) and
-    <code>useRouteExit</code>'s default <code>skipSameRoute: true</code>
-    short-circuits before the exitToken bumps. The
+    <code>route.name === nextRoute.name</code>):
+    <code>isLeaving</code> stays <code>false</code>, and
+    <code>useRouteExit</code> does not run its handler, by the default
+    <code>skipSameRoute: true</code>. The
     <code>{`{#each}`}</code> block re-renders the visible items array
     in place. Svelte does not ship list-layout primitives, so
     individual items do not glide between positions — for that effect

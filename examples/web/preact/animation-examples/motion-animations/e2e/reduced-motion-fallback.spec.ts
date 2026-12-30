@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 // collapses, but opacity 0 → 1 still animates (per spec — reduced-motion
 // is "tone it down", not "remove all").
 //
-// Router still blocks on the opacity exit's onExitComplete. Verify:
+// Router still blocks on the opacity exit. Verify:
 // 1. Navigation completes successfully (router unblocks)
 // 2. No transform applied to the page-level motion.div (transform stayed
 //    identity throughout)

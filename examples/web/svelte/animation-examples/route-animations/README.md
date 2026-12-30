@@ -6,7 +6,7 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 
 |                                       | `view-transitions/`                            | `route-animations/` (this)                       | `page-animations/`                  | `motion-animations/`               |
 | ------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------- | ---------------------------------- |
-| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#key}` |
+| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useRouteAnimation` composable | Svelte's `transition:fly` + `{#if}` |
 | Router coordination                   | Promise blocks pipeline                        | Promise blocks pipeline                          | Promise blocks pipeline             | Promise blocks pipeline (via `onoutroend`) |
 | Browser support                       | Chromium 111+, Safari 18+, Firefox 144+        | All browsers with CSS animations                 | All browsers with CSS animations    | All browsers with WAAPI            |
 | Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (Svelte queues out before in) |

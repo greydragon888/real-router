@@ -1,6 +1,6 @@
 # Vue Motion Animations Example
 
-Router-coordinated route animations via [Vue's built-in `<Transition>` component](https://vuejs.org/guide/built-ins/transition.html) — first-class language feature, no external library. The `:key="exitToken"` binding on the inner `<div>` in `App.vue` triggers a key-driven remount on each token bump (set inside `useRouteExit` from `@real-router/vue`); `<Transition mode="out-in">` sequences the leave hooks before the enter hooks. The router blocks until `@after-leave` fires — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
+Router-coordinated route animations via [Vue's built-in `<Transition>` component](https://vuejs.org/guide/built-ins/transition.html) — first-class language feature, no external library. The `v-if="!isLeaving"` on the inner `<div>` in `App.vue` takes the page away while the router leaves it, and `<Transition>` plays the leave transition. The router blocks until `@after-leave` fires, and the next page enters after that — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
 
 This is the fourth first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised composables + manual WAAPI), and `page-animations/` (distributed per-page composable).
 
@@ -8,8 +8,8 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 
 |                                      | `view-transitions/` | `route-animations/`           | `page-animations/`                | `motion-animations/` (this)        |
 | ------------------------------------ | ------------------- | ----------------------------- | --------------------------------- | ---------------------------------- |
-| Mechanism                            | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Vue's `<Transition>` + `:key` |
-| Where animation logic lives          | One CSS file + policy module | Three thin composables in App | Each page component               | App.vue (~30 LOC of coordination)  |
+| Mechanism                            | `document.startViewTransition` | Centralised composables + DOM markers | Per-page `useRouteAnimation` composable | Vue's `<Transition>` + `v-if` |
+| Where animation logic lives          | One CSS file + policy module | Three thin composables in App | Each page component               | App.vue + one coordination composable |
 | Router coordination                  | Promise blocks pipeline | Promise blocks pipeline   | Promise blocks pipeline           | Promise blocks pipeline (via `@after-leave`) |
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `useHeroMorph`) | Out of scope (cross-page state) | **Not built in** — `<Transition>` is per-element |
@@ -21,9 +21,9 @@ Pick `motion-animations/` if you want library-free, declarative page-level entry
 
 ## What it covers
 
-- **Page-level fade + slide** via `:key="exitToken"` + `<Transition mode="out-in">` + `@after-leave="..."` + CSS class hooks. The keyed remount triggers the leave transition before the enter; the router awaits the Promise resolved on `@after-leave`.
+- **Page-level fade + slide** via `v-if="!isLeaving"` + `<Transition>` + `@after-leave="..."` + CSS class hooks. The page goes while the router leaves it, and the next one comes after the router has moved; the router awaits the Promise resolved on `@after-leave`.
 - **Skip-initial entry** via `:appear="false"` on `<Transition>` — Vue's built-in equivalent of motion-react's `<AnimatePresence initial={false}>`.
-- **Skip-same-route / abort-safety** — same router invariants as the other three examples; `useRouteExit` from `@real-router/vue` handles abort + same-route, and the `exitToken` ref never bumps when same-route is skipped, so `<Transition>` does not see a key change.
+- **Skip-same-route / abort-safety** — same router invariants as the other three examples; `useRouteExit` from `@real-router/vue` handles abort + same-route, and `isLeaving` stays `false` between two states of one route, so `<Transition>` sees no change.
 
 ## Differences from motion-react
 
@@ -65,30 +65,31 @@ Vue's `<Transition>` uses CSS transitions, which honor `prefers-reduced-motion` 
 ```
 click /about
   │
-  ├─ router.subscribeLeave listener fires (via useRouteExit) →
-  │     1. exitToken.value += 1
-  │     2. return new Promise: resolver stored in closure
+  ├─ router lets go of the page: isLeaveApproved (useRouterTransition) is true
+  │   router.subscribeLeave listener fires (via useRouteExit) →
+  │     return new Promise: resolver stored in closure
   │
-  ├─ Vue's reactive system sees `:key="exitToken"` changed:
-  │     OLD <div> with cached Home content → leave transition starts
+  ├─ Vue's reactive system sees `isLeaving` changed: the `v-if` is false
+  │     the <div> it had (Home, still the current route) → leave transition
   │     (.page-leave-from → .page-leave-to over 0.9s)
-  │     NEW <div> mount deferred (`mode="out-in"` queues until leave done)
   │
   ├─ leave transition plays (0.9s opacity + translateX)
   │
-  ├─ OLD <div> finishes → @after-leave event fires
+  ├─ the <div> is off the screen → @after-leave event fires
   │     handler resolves Promise → router unblocks
   │
   ├─ Activation guards → setState → TRANSITION_SUCCESS
   │   browser-plugin pushes /about to history (URL updates here)
-  │   Vue's reactive layer notifies → RouteView re-renders for new route
+  │   isLeaving is false again → the `v-if` is true
   │
-  └─ Vue mounts NEW <div> → RouteView reads route="about"
+  └─ Vue mounts a new <div> → RouteView reads route="about"
       → renders About content → enter transition plays
       (.page-enter-from → .page-enter-to over 0.9s)
 ```
 
-The trick: `exitToken` (not `route.name`) drives the keyed remount. Bumping the token **before** router commits causes the `:key` change, which Vue handles by playing the leave transition on the cached old subtree (which still shows old route content because router state hasn't changed yet). Only when `@after-leave` fires does the router commit and Vue mounts the new subtree with new content.
+The trick: the `<div>` goes **before** the router commits, so Vue plays the leave transition on a page that still shows the old route. Only when `@after-leave` fires does the router commit, and the next page enters.
+
+A `:key` that changes during the exit starts the leave transition too, but it puts a second copy of the page being left on the screen. A page that sends the visitor on as it opens would do so again in that copy, and again in the next one.
 
 This is router-coordinated, identical in spirit to `route-animations/` and `page-animations/` — `await router.navigate()` resolves only after the user can see the new route. URL and UI stay in lock-step.
 
@@ -99,19 +100,19 @@ This is router-coordinated, identical in spirit to `route-animations/` and `page
 - No router-level policy install; `<Transition>` doesn't need router-level coordination
 
 `src/App.vue` (~115 LOC):
-- `<Transition name="page" mode="out-in" :appear="false" @after-leave="..."> + :key="exitToken"`
+- `<Transition name="page" :appear="false" @before-enter="..." @after-leave="...">` + `v-if="!isLeaving"`
 - CSS class hooks (`.page-enter-from`, `.page-leave-to`, etc.) inline in `<style>` block
 - Reduced-motion media query disables transitions
 
-`src/use-route-exit-coordination.ts` (~75 LOC):
+`src/use-route-exit-coordination.ts` (~95 LOC, half of them comments):
+- `isLeaving` is a `computed` over `useRouterTransition()` — read reactively in template
 - `useRouteExit` returns Promise; resolver kept in closure
-- `exitToken` is a `ref<number>(0)` — read reactively in template
 - `onAfterLeave` resolves the in-flight Promise
 
-That's the entire infrastructure. ~215 LOC.
+That's the entire infrastructure. ~235 LOC.
 
 ## Known limits
 
 - **No layoutId / layout primitives.** Vue's built-in `<Transition>` is per-element entry/exit only. For hero morph (products → products.detail) and full cross-route reorder, see `route-animations/`'s `useHeroMorph` and `useListFlip`.
 - **Single page-level transition.** All routes share the same enter/leave CSS classes. For per-route customisation (different keyframes per page), drop the App-level wrapper and use `page-animations/`'s `useRouteAnimation` pattern.
-- **`:key` re-instantiates the entire subtree.** Any state inside the keyed `<div>` is reset on every navigation. That's how router coordination works (we want full unmount/remount), but it means scroll position / form drafts inside the keyed block don't persist across navigation. Use a parent shell outside the keyed block for persistent state.
+- **The `v-if` mounts the entire subtree anew.** Any state inside that `<div>` is reset on every navigation. That's how router coordination works (we want full unmount/remount), but it means scroll position / form drafts inside it don't persist across navigation. Use a parent shell outside the `<div>` for persistent state.

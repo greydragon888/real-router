@@ -16,38 +16,35 @@ const links = [
   { routeName: "queryDemo", label: "Query demo" },
 ];
 
-// The composable bridges router.subscribeLeave with Vue's
-// <Transition> lifecycle: it bumps `exitToken` inside subscribeLeave
-// (driving the `:key` rebind, which fires <Transition>'s leave
-// hooks on the cached old subtree) and resolves the
-// router-blocking Promise when the @after-leave event fires. URL and
-// UI stay in lock-step. See `use-route-exit-coordination.ts` for the
-// full mechanism.
-const { exitToken, onAfterLeave } = useRouteExitCoordination();
+// The composable bridges the router's leave-window with Vue's
+// <Transition> lifecycle: `isLeaving` takes the page away, which starts
+// its leave transition, and the @after-leave event unblocks the router.
+// URL and UI stay in lock-step. See `use-route-exit-coordination.ts` for
+// the full mechanism.
+const { isLeaving, onBeforeEnter, onAfterLeave } = useRouteExitCoordination();
 </script>
 
 <template>
   <Layout title="Real-Router — Motion Animations" :links="links">
     <!--
-      <Transition mode="out-in"> sequences exit fully before entry —
-      Vue's equivalent of motion-react's <AnimatePresence mode="wait">.
-      `:appear="false"` suppresses the initial entry animation
-      (equivalent to motion-react's <AnimatePresence initial={false}>).
+      `v-if="!isLeaving"` takes the page away while the router leaves it,
+      and Vue plays the leave transition on it. RouteView goes on showing
+      the page that leaves, because the router has not moved yet. After
+      @after-leave the router commits, `isLeaving` turns `false`, and a new
+      <div> comes in with the next page and plays the enter transition.
 
-      `:key="exitToken"` causes Vue to unmount the inner element on
-      each token bump, triggering the leave hooks. During leave,
-      RouteView still renders the old route's content because router
-      state hasn't moved yet. After @after-leave fires and the router
-      commits, the new element mounts with new content and the enter
-      hooks play.
+      The router keeps the two in sequence, so <Transition> needs no
+      `mode="out-in"`. `:appear="false"` suppresses the initial entry
+      animation (equivalent to motion-react's
+      <AnimatePresence initial={false}>).
     -->
     <Transition
       name="page"
-      mode="out-in"
       :appear="false"
+      @before-enter="onBeforeEnter"
       @after-leave="onAfterLeave"
     >
-      <div :key="exitToken">
+      <div v-if="!isLeaving">
         <RouteView nodeName="">
           <RouteView.Match segment="home">
             <Home />

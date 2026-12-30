@@ -55,7 +55,7 @@
   <p>
     Router-coordinated via Svelte's built-in <code>transition:</code>
     directives (<code>fly</code>, <code>fade</code>) wrapped in a
-    <code>{`{#key}`}</code> block keyed off an <code>exitToken</code>.
+    <code>{`{#if}`}</code> block that closes while the router leaves the page.
     Library-free, language-native. Same URL-and-UI lock-step semantics
     as the other three examples, but the entry / exit choreography is
     expressed through Svelte's first-class transition directives.

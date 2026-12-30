@@ -45,11 +45,11 @@ export function About(): JSX.Element {
       <p>
         Router-coordinated via <code>motion</code> (formerly Framer Motion).{" "}
         <code>&lt;AnimatePresence mode=&quot;wait&quot;&gt;</code> wraps a
-        single page-level <code>motion.div</code> keyed by an{" "}
-        <code>exitToken</code> counter bumped inside <code>useRouteExit</code>.
-        The Promise the router awaits resolves on <code>onExitComplete</code> —
-        URL and UI stay in lock-step like the other three examples. Hero morph
-        through <code>layoutId</code> and list reorder through{" "}
+        single page-level <code>motion.div</code> and gets no child while the
+        router leaves the page, which starts the exit. The Promise the router
+        awaits resolves once the page has left the screen — URL and UI stay in
+        lock-step like the other three examples. Hero morph through{" "}
+        <code>layoutId</code> and list reorder through{" "}
         <code>&lt;motion.li layout&gt;</code> are{" "}
         <strong>library-native</strong> — what <code>route-animations/</code>{" "}
         implements in ~340 LOC of manual <code>getBoundingClientRect</code> +
@@ -86,11 +86,11 @@ export function About(): JSX.Element {
         : hero morph (<code>layoutId</code>) and list reorder (
         <code>&lt;motion.li layout&gt;</code>) are declarative props on inner
         elements, not procedural code in a coordinator module. The router stays
-        blocked on the page-level exit Promise (resolved by{" "}
-        <code>onExitComplete</code>), so URL and UI stay in lock-step — same
-        semantics as <code>route-animations/</code> and{" "}
-        <code>page-animations/</code>, but the choreography is expressed through
-        library primitives instead of hand-rolled FLIP / ghost cloning code.
+        blocked on the page-level exit Promise (resolved by the <code>ref</code>{" "}
+        of the page), so URL and UI stay in lock-step — same semantics as{" "}
+        <code>route-animations/</code> and <code>page-animations/</code>, but
+        the choreography is expressed through library primitives instead of
+        hand-rolled FLIP / ghost cloning code.
       </p>
 
       <h2>The wiring</h2>
@@ -101,17 +101,16 @@ export function About(): JSX.Element {
         <code>&lt;MotionConfig reducedMotion=&quot;user&quot;&gt;</code> for
         application-wide accessibility respect.{" "}
         <code>useRouteExitCoordination()</code> bridges the leave-window with{" "}
-        <code>&lt;AnimatePresence onExitComplete&gt;</code>: it calls{" "}
-        <code>useRouteExit</code> from <code>@real-router/react</code> with a
-        handler that bumps an <code>exitToken</code> (triggering
-        AnimatePresence&apos;s exit on the cached old subtree) and returns a
-        Promise resolved when motion fires <code>onExitComplete</code>. The
+        <code>&lt;AnimatePresence&gt;</code>: <code>isLeaving</code>, read from{" "}
+        <code>useRouterTransition</code>, takes the page away and so starts its
+        exit, and the handler of <code>useRouteExit</code> returns a Promise
+        that resolves when the <code>ref</code> of the page is cleared. The
         abort signal from <code>useRouteExit</code> resolves the same Promise on
-        rapid navigation, so the router pipeline drains cleanly — no
-        exit-token-counter bookkeeping. Entry animations are declarative — the{" "}
-        <code>initial</code> / <code>animate</code> props on{" "}
-        <code>motion.div</code> in <code>App.tsx</code>; no hook involvement
-        needed because motion handles mount-time animation natively.
+        rapid navigation, so the router pipeline drains cleanly. Entry
+        animations are declarative — the <code>initial</code> /{" "}
+        <code>animate</code> props on <code>motion.div</code> in{" "}
+        <code>App.tsx</code>; no hook involvement needed because motion handles
+        mount-time animation natively.
       </p>
     </div>
   );

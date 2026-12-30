@@ -6,10 +6,10 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 
 |                                       | `view-transitions/`                            | `route-animations/` (this)                       | `page-animations/`                  | `motion-animations/`               |
 | ------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------- | ---------------------------------- |
-| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useRouteAnimation` hook   | Vue's `<Transition>` + `:key`      |
+| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useRouteAnimation` hook   | Vue's `<Transition>` + `v-if`      |
 | Router coordination                   | Promise blocks pipeline                        | Promise blocks pipeline                          | Promise blocks pipeline             | Promise blocks pipeline (via `@after-leave`) |
 | Browser support                       | Chromium 111+, Safari 18+, Firefox 144+        | All browsers with CSS animations                 | All browsers with CSS animations    | All browsers with CSS transitions  |
-| Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (`mode="out-in"`)       |
+| Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (router blocks on Promise) |
 | Per-route customisation               | Free via `view-transition-name` per scope      | Free via `data-route-anim` attribute             | Per-page class names                | Single page-level transition       |
 | Hero morph (FLIP between routes)      | Free via matching `view-transition-name` pairs | Manual via `getBoundingClientRect` + WAAPI       | Out of scope (cross-page state)     | **Not built in** — Vue's `<Transition>` is per-element |
 | List FLIP with ghost exits            | Free                                           | Implemented (~230 LOC `useListFlip`)             | Local FLIP via `useListFlip` view-local | Available via `<TransitionGroup>` (in-list only, not cross-route) |

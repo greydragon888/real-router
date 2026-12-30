@@ -44,11 +44,11 @@
   <p>
     Router-coordinated via Svelte's built-in
     <code>transition:</code> directives.
-    <code>&lbrace;#key exitToken.current&rbrace;</code> wraps a single
+    <code>&lbrace;#if !exit.isLeaving&rbrace;</code> wraps a single
     page-level <code>&lt;div&gt;</code> with
-    <code>in:fly</code> / <code>out:fly</code> transitions;
-    re-instantiating the block via key change triggers the out
-    transition on the cached old subtree. The Promise the router
+    <code>in:fly</code> / <code>out:fly</code> transitions; the block
+    closes while the router leaves the page, which starts the out
+    transition. The Promise the router
     awaits resolves on the element's <code>onoutroend</code> — URL
     and UI stay in lock-step like the other three examples.
   </p>
@@ -105,12 +105,11 @@
     <code>src/TransitionHost.svelte</code>, and
     <code>src/use-route-exit-coordination.svelte.ts</code>.
     <code>useRouteExitCoordination()</code> bridges the leave-window
-    with the <code>{`{#key}`}</code> block: it calls
-    <code>useRouteExit</code> from <code>@real-router/svelte</code>
-    with a handler that bumps an <code>exitToken.current</code>
-    counter (driving Svelte's keyed re-instantiation, which fires the
-    out transition) and returns a Promise resolved when the element
-    fires <code>onoutroend</code>. The abort signal from
+    with the <code>{`{#if}`}</code> block: <code>isLeaving</code>, read
+    from <code>useRouterTransition</code>, closes the block and so
+    starts the out transition, and the handler of
+    <code>useRouteExit</code> returns a Promise resolved when the
+    element fires <code>onoutroend</code>. The abort signal from
     <code>useRouteExit</code> resolves the same Promise on rapid
     navigation, so the router pipeline drains cleanly. Entry
     animations are declarative — the <code>in:fly</code> directive on

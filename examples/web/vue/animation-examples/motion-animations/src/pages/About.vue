@@ -43,12 +43,11 @@
     <p>
       Router-coordinated via Vue's built-in
       <code>&lt;Transition&gt;</code> component.
-      <code>:key="exitToken"</code> on the inner element + the
-      <code>mode="out-in"</code> prop sequence the leave hooks before the enter
-      hooks; <code>:appear="false"</code> suppresses the initial mount
-      animation. The Promise the router awaits resolves on the
-      <code>@after-leave</code> event — URL and UI stay in lock-step like the
-      other three examples.
+      <code>v-if="!isLeaving"</code> on the inner element takes the page away
+      while the router leaves it, which starts the leave transition;
+      <code>:appear="false"</code> suppresses the initial mount animation. The
+      Promise the router awaits resolves on the <code>@after-leave</code> event
+      — URL and UI stay in lock-step like the other three examples.
     </p>
     <p>
       <strong>Difference from motion-react:</strong> the React equivalent (<code
@@ -107,15 +106,15 @@
       See <code>src/main.ts</code>, <code>src/App.vue</code>, and
       <code>src/use-route-exit-coordination.ts</code>.
       <code>useRouteExitCoordination()</code> bridges the leave-window with
-      <code>&lt;Transition&gt;</code>: it calls <code>useRouteExit</code> from
-      <code>@real-router/vue</code> with a handler that bumps an
-      <code>exitToken</code> ref (driving Vue's keyed remount, which fires the
-      leave hooks) and returns a Promise resolved when
-      <code>@after-leave</code> fires. The abort signal from
-      <code>useRouteExit</code> resolves the same Promise on rapid navigation,
-      so the router pipeline drains cleanly. Entry animations are declarative —
-      the <code>.page-enter-from</code> / <code>.page-enter-to</code> CSS
-      classes in <code>App.vue</code>'s <code>&lt;style&gt;</code> block.
+      <code>&lt;Transition&gt;</code>: <code>isLeaving</code>, read from
+      <code>useRouterTransition</code>, takes the page away and so starts the
+      leave transition, and the handler of <code>useRouteExit</code> returns a
+      Promise resolved when <code>@after-leave</code> fires. The abort signal
+      from <code>useRouteExit</code> resolves the same Promise on rapid
+      navigation, so the router pipeline drains cleanly. Entry animations are
+      declarative — the <code>.page-enter-from</code> /
+      <code>.page-enter-to</code> CSS classes in <code>App.vue</code>'s
+      <code>&lt;style&gt;</code> block.
     </p>
   </div>
 </template>

@@ -10,7 +10,7 @@ This is the third first-class animation example in the monorepo, alongside `view
 |                                        | `view-transitions/`        | `route-animations/`              | `page-animations/` (this)           | `motion-animations/`               |
 | -------------------------------------- | -------------------------- | -------------------------------- | ----------------------------------- | ---------------------------------- |
 | Mechanism                              | `document.startViewTransition` | Centralised hooks + DOM markers  | Per-page `useRouteAnimation` hook   | `<AnimatePresence>` from `motion`  |
-| Router coordination                    | Promise blocks pipeline    | Promise blocks pipeline          | Promise blocks pipeline             | Promise blocks pipeline (via onExitComplete) |
+| Router coordination                    | Promise blocks pipeline    | Promise blocks pipeline          | Promise blocks pipeline             | Promise blocks pipeline (via the `ref` of the page) |
 | Where animation logic lives            | One CSS file               | Three hooks in `App`             | Each page component                 | App.tsx + inner motion-components  |
 | Boilerplate per new route              | None (CSS only)            | Add `data-route-root` attribute  | Add ref + `useRouteAnimation` call  | None (single page-level transition) |
 | Cross-route hero morph                 | Free (matching VT names)   | Manual WAAPI (`useHeroMorph`)    | Needs shared state (Context / module var) | Free (`layoutId` prop)             |

@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 // immediately (transitionend resolves on next frame for `none`) so
 // navigation still completes. Verify:
 // 1. Navigation completes successfully (router unblocks)
-// 2. No transform applied to the page-level keyed <div> (transform
+// 2. No transform applied to the page-level <div> (transform
 //    stayed identity throughout)
 test.describe("Reduced motion respect via CSS @media query", () => {
   test("transitions are suppressed under prefers-reduced-motion", async ({
@@ -20,12 +20,12 @@ test.describe("Reduced motion respect via CSS @media query", () => {
     ).toBeVisible();
 
     // After the page settled (any opacity entry fade done), check that
-    // the keyed wrapper carries no transform — reduced-motion suppressed
+    // the wrapper carries no transform — reduced-motion suppressed
     // the slide-x transition.
     await page.waitForTimeout(200);
 
     const transformAtRest = await page.evaluate(() => {
-      // Find the page-level keyed <div> (it wraps the heading; first
+      // Find the page-level <div> (it wraps the heading; first
       // descendant of <main>).
       const wrapper = document.querySelector<HTMLElement>(
         "main > div > div",

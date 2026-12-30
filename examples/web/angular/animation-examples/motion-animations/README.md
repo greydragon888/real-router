@@ -92,7 +92,7 @@ click /about
   └─ animationend fires → wrapper.classList.remove('entering')
 ```
 
-The wrapper itself never unmounts. Only its inner `<route-view>` re-renders when the router commits — same pattern as Vue's `<Transition>` keyed remount, but accomplished via DOM manipulation on a stable element rather than `:key`-driven re-instantiation.
+The wrapper itself never unmounts. Only its inner `<route-view>` re-renders when the router commits — the same sequence as in the Vue example, whose `<Transition>` takes the page away and brings the next one in, but accomplished via DOM manipulation on a stable element.
 
 This is router-coordinated, identical in spirit to `route-animations/` and `page-animations/` — `await router.navigate()` resolves only after the user can see the new route. URL and UI stay in lock-step.
 

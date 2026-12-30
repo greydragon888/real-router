@@ -10,12 +10,10 @@
   import QueryDemo from "./pages/QueryDemo.svelte";
   import { useRouteExitCoordination } from "./use-route-exit-coordination.svelte";
 
-  // The composable bridges router.subscribeLeave with Svelte's
-  // transition lifecycle: it bumps `exitToken.current` inside
-  // subscribeLeave (driving the `{#key}` block's re-instantiation,
-  // which triggers the `out:fly` transition on the cached old
-  // subtree) and resolves the router-blocking Promise when
-  // `onoutroend` fires. URL and UI stay in lock-step. See
+  // The composable bridges the router's leave-window with Svelte's
+  // transition lifecycle: `exit.isLeaving` closes the `{#if}` below, which
+  // starts the `out:fly` of the page, and `onoutroend` unblocks the router.
+  // URL and UI stay in lock-step. See
   // `use-route-exit-coordination.svelte.ts` for the full mechanism.
   //
   // This component lives inside RouterProvider's context (mounted by
@@ -23,34 +21,26 @@
   // its context dependency (useRouteExit -> useRouter) correctly.
   // App.svelte's <script> runs before <RouterProvider> establishes
   // context — that's why the composable can't be called there.
-  const { exitToken, onOutroEnd } = useRouteExitCoordination();
-
-  // Track first mount to suppress the initial `in:fly` transition
-  // (equivalent to motion-react's `<AnimatePresence initial={false}>`).
-  // Without this, the page-level fly-in plays once on hard reload —
-  // not desirable; reload should show content immediately.
-  let isFirstMount = $state(true);
+  const exit = useRouteExitCoordination();
 </script>
 
-{#key exitToken.current}
+<!--
+  The transitions are local, Svelte's default: they play when this {#if}
+  opens and closes, and not when the app first shows the page. That is the
+  equivalent of motion-react's <AnimatePresence initial={false}>.
+-->
+{#if !exit.isLeaving}
   <div
-    in:fly|global={{
-      x: isFirstMount ? 0 : 20,
-      duration: isFirstMount ? 0 : 900,
-      easing: cubicInOut,
-    }}
-    out:fly|global={{ x: -20, duration: 900, easing: cubicInOut }}
-    onintrostart={() => {
-      isFirstMount = false;
-    }}
-    onoutroend={onOutroEnd}
+    in:fly={{ x: 20, duration: 900, easing: cubicInOut }}
+    out:fly={{ x: -20, duration: 900, easing: cubicInOut }}
+    onintrostart={exit.onIntroStart}
+    onoutroend={exit.onOutroEnd}
   >
     <!--
-      During the exit phase, RouteView still renders the old route's
-      content because router state hasn't moved yet — the cached old
-      subtree exits with the leaving page visible. After the out
-      transition completes and the router commits, this block
-      re-instantiates with the new content and plays the in transition.
+      During the exit RouteView goes on showing the page that leaves,
+      because the router has not moved yet. After the out transition the
+      router commits, `isLeaving` turns `false`, and the block opens again
+      with the next page and plays its in transition.
     -->
     <RouteView nodeName="">
       {#snippet home()}
@@ -78,4 +68,4 @@
       {/snippet}
     </RouteView>
   </div>
-{/key}
+{/if}
