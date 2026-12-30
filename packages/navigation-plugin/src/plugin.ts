@@ -103,6 +103,9 @@ export class NavigationPlugin {
   #stagedCommit: NavigationRecord | undefined;
   // The activation's record, for the router's first transition or commit.
   #activation: NavigationRecord | undefined;
+  // While `#activation` waits, whether a start has begun and has not failed:
+  // see `#takesActivation`.
+  #isLoadPending = false;
   // The record each transition this plugin heard start took, by that
   // transition's `toState.context` — see `#takeRecord`.
   readonly #transitions = new WeakMap<object, NavigationRecord | undefined>();
@@ -326,15 +329,21 @@ export class NavigationPlugin {
         // there (#2778, #2786); the drop does not rely on it. Its start
         // transition is not the call's.
         this.#staged = undefined;
+        this.#isLoadPending = true;
         lifecycle.onStart();
       },
 
+      onTransitionError: () => {
+        this.#isLoadPending = false;
+      },
+
       onTransitionStart: (toState: State) => {
-        // The router's first transition takes the activation's record, unless
-        // its call staged one of its own. While the address is held, the
-        // transition that moves the router to the state the address shows
-        // gets it, and the commit that ends the hold takes it: a transition
-        // that does not commit leaves it to the next move (#3234).
+        // The router's first transition uses up the activation's record, and
+        // publishes it when `#takesActivation` says so and its call staged none
+        // of its own. While the address is held, the transition that moves the
+        // router to the state the address shows gets it, and the commit that
+        // ends the hold takes it: a transition that does not commit leaves it to
+        // the next move (#3234).
         const hold = this.#addressHold.peek(toState);
         const takes = this.#takesActivation(toState, hold);
         const record = this.#staged ?? (takes ? this.#activation : undefined);
@@ -568,14 +577,24 @@ export class NavigationPlugin {
 
   /**
    * Whether a transition or a commit of `toState` gets the activation's
-   * record. With no hold, the router's first does. While the address is
-   * held, a held commit does not, and of the rest only the one that moves the
-   * router to the state the address shows — the move `completeHydration()`
-   * makes (#3234). An address no route can read shows no state.
+   * record, while there is one to give. The router's first does. Once the start
+   * has failed before it and no other has begun, the first does only if it stays
+   * at the address (#3364): a not-found page, which writes no URL, or the state
+   * the address shows. While the address is held, a held commit does not, and of
+   * the rest only the one that moves the router to the state the address shows,
+   * the move `completeHydration()` makes (#3234). An address no route can read
+   * shows no state.
    */
   #takesActivation(toState: State, hold: AddressHoldVerdict): boolean {
-    if (hold !== "end") {
-      return hold === undefined;
+    if (this.#activation === undefined || hold === "hold") {
+      return false;
+    }
+
+    if (
+      hold === undefined &&
+      (this.#isLoadPending || toState.name === UNKNOWN_ROUTE)
+    ) {
+      return true;
     }
 
     const location = this.#browser.getLocation();

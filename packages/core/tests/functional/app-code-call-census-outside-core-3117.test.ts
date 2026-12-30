@@ -1314,12 +1314,12 @@ const RESULTS = new Map<string, string>([
     TYPED_VALUE,
   ],
   [
-    "shared/dom-utils/page-load.ts › value › call:LeaveFn",
-    "consumed:subscribeLeave",
+    "shared/dom-utils/page-load.ts › subscribeToNavigations › call:SubscribeFn",
+    "consumed:subscribe",
   ],
   [
-    "shared/dom-utils/page-load.ts › value › call:SubscribeFn",
-    "consumed:subscribe",
+    "shared/dom-utils/page-load.ts › value › call:LeaveFn",
+    "consumed:subscribeLeave",
   ],
   [
     "shared/dom-utils/route-announcer.ts › resolveText › call:resolveText().getCustomText",

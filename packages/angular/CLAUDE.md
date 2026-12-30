@@ -65,7 +65,7 @@ src/                            # Main entry — client API
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
 │   ├── view-transitions.ts     # createViewTransitions
 │   ├── direction-tracker.ts    # createDirectionTracker — optional utility, re-exported from src/index.ts (#2587)
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — taken by internal/install.ts and components/NavigationAnnouncer.ts (#3234); hasSamePath — one path, without its query and the slash at its end, for the announcer and the two scroll helpers (#3349)
+│   ├── page-load.ts            # skipPageLoadCommits (#3364), completeHydration — taken by internal/install.ts and components/NavigationAnnouncer.ts (#3234); hasSamePath — one path, without its query and the slash at its end, for the announcer and the two scroll helpers (#3349)
 │   └── index.ts
 ├── internal/                   # Internal helpers (not re-exported)
 │   ├── install.ts              # installPages + installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers; the /ssr functions reach them through provideRealRouter

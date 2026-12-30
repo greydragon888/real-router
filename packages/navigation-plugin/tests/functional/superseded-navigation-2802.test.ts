@@ -707,11 +707,11 @@ describe("#2802 — a browser navigation a newer router navigation cancels leave
       await settle();
 
       const api = getPluginApi(r);
-      // The plugin's own `onTransitionStart` and `onTransitionSuccess` hold
-      // one slot each.
+      // The plugin's own `onTransitionStart`, `onTransitionError` and
+      // `onTransitionSuccess` hold one slot each.
       const free = [
         [events.TRANSITION_START, 2],
-        [events.TRANSITION_ERROR, 3],
+        [events.TRANSITION_ERROR, 2],
         [events.TRANSITION_CANCEL, 3],
         [events.TRANSITION_SUCCESS, 2],
       ] as const;

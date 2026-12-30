@@ -393,8 +393,8 @@ export function createScrollRestoration(
     // non-boolean flag unchanged.
     const transition = route.transition as State["transition"] | undefined;
     // `navigation-plugin` commits a reload with no `transition.reload`, so its
-    // `navigationType` decides; its `"replace"` always comes with
-    // `transition.replace`.
+    // `navigationType` decides. Its `"replace"` does not: the page a link opens
+    // after a start that failed has one, and opens at the top (#3364).
     const reload =
       (transition?.reload ?? false) || nav?.navigationType === "reload";
     const replace = transition?.replace ?? false;

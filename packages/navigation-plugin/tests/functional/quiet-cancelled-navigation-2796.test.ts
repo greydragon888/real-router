@@ -284,7 +284,8 @@ describe("the watch over newer navigations ends with the navigation", () => {
 
     const api = getPluginApi(router);
 
-    for (let slot = 0; slot < 3; slot++) {
+    // The plugin's own `onTransitionError` holds the third slot.
+    for (let slot = 0; slot < 2; slot++) {
       expect(() =>
         api.addEventListener(events.TRANSITION_ERROR, () => {}),
       ).not.toThrow();

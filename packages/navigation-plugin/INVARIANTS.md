@@ -641,14 +641,14 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### C9. Activation Priming on Cross-Document Load (#531)
 **Category:** NavigationMeta
 **Testable:** Example-based
-**Description:** When the plugin constructor runs and `browser.getActivationType()` returns one of `"reload" | "traverse" | "push" | "replace"`, the constructor stages a record from it BEFORE `router.start()` is called, unless `router.getState()` or `router.getPreviousState()` returns a state. The first transition start or commit the plugin hears takes it: the router's first transition, whose guards see it and whose success publishes it, or its first commit, when `start()` lands on a URL no route matches. The transition that takes it keeps it if it fails — refused, cancelled, or ended by an earlier listener before the plugin heard it start. A router's first start that commits nothing leaves both `undefined`, so a plugin installed after it stages the record. A `start()` refused before it begins a transition leaves the record to the next `start()`, and so does a `traverseToLast()` refused before the router starts or a refused navigation the browser handles in another plugin's `onStart`. Subsequent same-document transitions derive meta from `navOptions` as usual.
+**Description:** When the plugin constructor runs and `browser.getActivationType()` returns one of `"reload" | "traverse" | "push" | "replace"`, the constructor stages a record from it BEFORE `router.start()` is called, unless `router.getState()` or `router.getPreviousState()` returns a state. The first transition start or commit the plugin hears uses it up: the router's first transition, whose guards see it and whose success publishes it, or its first commit, when `start()` lands on a URL no route matches. Once a `start()` has failed before it began a transition, that one publishes the record only when it is the next `start()`'s, or when its page stays at the address: a not-found page, or the state the address shows. Any other page derives its type (#3364). The transition that takes it keeps it if it fails — refused, cancelled, or ended by an earlier listener before the plugin heard it start. A router's first start that commits nothing leaves both `undefined`, so a plugin installed after it stages the record. A `traverseToLast()` refused before the router starts leaves the record in place, and so does a refused navigation the browser handles in another plugin's `onStart`. Subsequent same-document transitions derive meta from `navOptions` as usual.
 
 **Precondition:**
 - Browser exposes `navigation.activation` (Chrome 123+, Firefox 147+, Safari 26.2+)
 - Document was activated by a cross-document navigation (F5, back/forward across page boundary, fresh URL bar entry, external link click)
 
 **Postcondition:**
-- First transition's `state.context.navigation.navigationType` matches `navigation.activation.navigationType`
+- First transition's `state.context.navigation.navigationType` matches `navigation.activation.navigationType`, unless a `start()` has failed before it, no other has begun since, and its page leaves the address (#3364)
 - `direction === "forward"` for `"push"`, `"unknown"` otherwise
 - `userInitiated === false` (browser does not expose F5 vs `location.reload()`)
 - Second and later transitions are unaffected — the record is consumed exactly once

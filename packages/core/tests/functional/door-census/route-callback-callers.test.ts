@@ -407,7 +407,7 @@ const PLACES: Readonly<Record<string, Row>> = {
   "packages/navigation-plugin/src/plugin.ts › #takesActivation": [
     "readPath",
     "reader",
-    "whether a commit is the page the held address shows: the hydration step names the refusal",
+    "whether a page is the one the address shows: the hydration step, or the start that failed, names the refusal",
   ],
   "packages/navigation-plugin/src/plugin.ts › matchUrl": [
     "matchPath",

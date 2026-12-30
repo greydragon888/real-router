@@ -77,7 +77,7 @@ src/
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
 │   ├── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the RouterProvider takes the hydration step in onMounted (#3234); hasSamePath — one path, without its query and the slash at its end, for the announcer and the two scroll helpers (#3349)
+│   ├── page-load.ts            # skipPageLoadCommits (#3364), completeHydration — the RouterProvider takes the hydration step in onMounted (#3234); hasSamePath — one path, without its query and the slash at its end, for the announcer and the two scroll helpers (#3349)
 │   └── direction-tracker.ts    # createDirectionTracker — re-exported from src/index.ts (#2587); RouterProvider does not consume it
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
@@ -349,6 +349,8 @@ The failure is **point-wise and confusing**: bound facade methods
 (`router.navigate`, `router.buildPath`, …) keep working because they captured
 `this` at construction, so only the WeakMap-backed surfaces break — you get a
 half-working router rather than a clean crash.
+`announceNavigation` does not throw. It takes the first page for the page load,
+whoever opens it, so the page after a failed `start()` is not announced (#3364).
 
 ```ts
 import { markRaw, reactive } from "vue";

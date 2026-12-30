@@ -16,7 +16,7 @@ Contains no navigation business logic — only URL synchronization and navigate 
 - `claimContextNamespace("navigation")` — claims the `navigation` namespace on `state.context` for writing `NavigationMeta`
 - `declare module "@real-router/core/types"` — augments `StateContext` with `navigation?: NavigationMeta`
 - `declare module "@real-router/core"` — adds compile-time types for extension methods to the `Router` interface
-- Plugin hooks (`onStart`, `onStop`, `onTransitionStart`, `onTransitionSuccess`, `teardown`) — react to router events
+- Plugin hooks (`onStart`, `onStop`, `onTransitionStart`, `onTransitionError`, `onTransitionSuccess`, `teardown`) — react to router events
 
 ## Package Structure
 
@@ -349,7 +349,7 @@ router.usePlugin(navigationPluginFactory(opts))
         │     └── api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
         │           → stores returned unsubscribe as #removeExtensions
         │
-        ├── plugin.getPlugin() → { onStart, onStop, onTransitionStart, onTransitionSuccess, teardown }
+        ├── plugin.getPlugin() → { onStart, onStop, onTransitionStart, onTransitionError, onTransitionSuccess, teardown }
         └── REGISTERED.add(router) → returns that plugin with a teardown that
             deletes the router from REGISTERED, then runs its own
 
@@ -359,6 +359,7 @@ router.start()
   Plugin.onStart()
         ├── Drops a staged transition record: a start during a staging call is
         │   a restart from code that call ran
+        ├── Notes that a load goes on (#isLoadPending)
         ├── Removes previous navigate listener (if any, via shared.removeNavigateListener)
         └── Registers new navigate listener
 
@@ -381,10 +382,17 @@ router.navigate() → success
         ├── claim.write(toState, Object.freeze(meta)) — final meta on state
         └── navigation.navigate() or navigation.updateCurrentEntry() or navigation.traverseTo()
 
-router.navigate() → cancelled or error
+router.navigate() → cancelled
         │
         ▼
   No hook: the transition's record is never looked up again
+
+router.navigate() or router.start() → error
+        │
+        ▼
+  Plugin.onTransitionError()
+        └── Notes that the load is over (#isLoadPending); the transition's
+            record is never looked up again
 
 router.stop()
         │
@@ -671,10 +679,16 @@ Navigation metadata is delivered to `state.context.navigation` via the claim-bas
 #activation: NavigationRecord | undefined
   — Set by the constructor when getState() and getPreviousState() are both
     undefined
-  — Taken by the router's first transition or commit; while the address is
-    held, published by the move to the state the address shows and taken by
-    the commit that ends the hold
+  — Used up by the router's first transition or commit, which publishes it
+    unless the start has failed before it, no other has begun, and its page
+    leaves the address; while the address is held, published by the move to the
+    state the address shows and taken by the commit that ends the hold
   — Dropped when the address hold is released
+
+#isLoadPending: boolean
+  — Set by onStart, taken away by onTransitionError
+  — Read while #activation waits: whether the router's first transition or
+    commit is that of a start, whatever page it opens
 
 #transitions: WeakMap<object, NavigationRecord | undefined>
   — The record each transition the plugin heard start took, filed under its

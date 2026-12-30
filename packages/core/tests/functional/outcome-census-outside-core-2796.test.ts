@@ -1336,9 +1336,9 @@ const CONTRACT_RESET =
 const CONTRACT_COMMIT =
   "contract:#2754 — a commit inside the plugin's not-found call takes that call's record";
 const CONTRACT_ACTIVATION =
-  "contract:#531 — the first transition or commit the plugin hears takes the activation's record";
-const CONTRACT_INITIAL_LOAD =
-  "contract:the initial page load is the start() commit of a router that had committed nothing when the announcer was created";
+  "contract:#531, #3364 — the first transition or commit the plugin hears takes the activation's record; once a start has failed before one, only the page of another start or one that stays at the address does";
+const CONTRACT_PAGE_LOAD =
+  "contract:#3364 — the page load is the first page a helper hears of on a router that showed none, unless the start that was to open it has failed";
 const CONTRACT_3294 =
   "contract:#3294 — the application boots over a start whose failure the observers were told of";
 const EQ_SUPERSEDE =
@@ -1443,11 +1443,13 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/navigation-plugin/src/plugin.ts": {
     "createNavigateLifecycle › slot:myRemover": NO,
     "NavigationPlugin › slot:#activation": CONTRACT_ACTIVATION,
+    "NavigationPlugin › slot:#isLoadPending": CONTRACT_ACTIVATION,
     "NavigationPlugin › slot:#staged": EXTENT,
     "NavigationPlugin › slot:#stagedCommit": CONTRACT_COMMIT,
     "NavigationPlugin › slot:#transitions": CONTEXT,
     "onStart › hook:onStart": EQ_RESTART,
     "onStop › hook:onStop": NO,
+    "onTransitionError › hook:onTransitionError": CONTRACT_ACTIVATION,
     "onTransitionStart › hook:onTransitionStart": CONTEXT,
     "onTransitionSuccess › hook:onTransitionSuccess": CONTEXT,
     "onTransitionSuccess › slot:meta": NO,
@@ -1748,13 +1750,21 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "navigateWithHash › slot:navigatedSearch": NO,
   },
   "shared/dom-utils/page-load.ts": {
-    "value › sign:subscribe": NO,
+    "subscribeToNavigations › sign:addEventListener(ROUTER_START)":
+      CONTRACT_PAGE_LOAD,
+    "subscribeToNavigations › sign:addEventListener(TRANSITION_CANCEL)":
+      CONTRACT_PAGE_LOAD,
+    "subscribeToNavigations › sign:addEventListener(TRANSITION_ERROR)":
+      CONTRACT_PAGE_LOAD,
+    "subscribeToNavigations › sign:subscribe": CONTRACT_PAGE_LOAD,
+    "subscribeToNavigations › slot:api": NO,
+    "subscribeToNavigations › slot:isFirstPage": CONTRACT_PAGE_LOAD,
+    "subscribeToNavigations › slot:isLoadPending": CONTRACT_PAGE_LOAD,
     "value › sign:subscribeLeave": NO,
   },
   "shared/dom-utils/route-announcer.ts": {
-    "createRouteAnnouncer › sign:subscribe": CONTRACT_INITIAL_LOAD,
+    "createRouteAnnouncer › sign:subscribe": NO,
     "createRouteAnnouncer › slot:clearTimeoutId": NO,
-    "createRouteAnnouncer › slot:initialLoadPending": CONTRACT_INITIAL_LOAD,
     "createRouteAnnouncer › slot:isDestroyed": NO,
     "createRouteAnnouncer › slot:isReady": NO,
     "createRouteAnnouncer › slot:lastAnnouncedText": NO,
@@ -1912,6 +1922,7 @@ const CELL = {
   recordGuard: `${RECORD} › one a guard starts within traverseToLast()'s call ends as router.navigate() alone`,
   recordCommit: `${RECORD} › a commit an app makes during the plugin's not-found call is refused, and the call's own takes its record`,
   activation: `${NAV_PLUGIN}/navigation-meta-activation.test.ts › activation "reload" → first transition has navigationType "reload"`,
+  activationRefused: `${RECORD} › the page a link opens publishes its own type`,
   gateInitial:
     "packages/sources/tests/functional/createRouteEnterGate.test.ts › skips the initial commit — transition.from undefined (arm 2, skip-initial)",
   gateDedupe:
@@ -1937,8 +1948,10 @@ const CELL = {
   trackerError: `${REACT_DOM}/direction-tracker-early-refusal-2779.test.ts › a SAME_STATES refusal equal to a held reload in all but its context leaves a Back that cancels the reload labelled back`,
   trackerHeld: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a Back held before its leave and a second one behind it are both labelled back`,
   trackerAddress: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a refusal that names another address leaves a Back behind a held one labelled back`,
-  announcer: `${REACT_ANNOUNCER} › a provider mounted after start() announces the first navigation it sees`,
-  announcerRestart: `${REACT_ANNOUNCER} › a provider mounted %s start() announces the start() of a restart`,
+  pageLoadBefore: `${REACT_ANNOUNCER} › a provider mounted after start() announces the first navigation it sees`,
+  pageLoadRestart: `${REACT_ANNOUNCER} › a provider mounted %s start() announces the start() of a restart`,
+  pageLoadRefused: `${REACT_ANNOUNCER} › announces the page a link opens — the provider mounted %s`,
+  pageLoadRedirected: `${REACT_ANNOUNCER} › a guard sends the visitor to a page that opens %s`,
   vtSignal: `${REACT_VT} › opens no transition for a navigation an earlier leave listener has aborted`,
   vtCurrent: `${REACT_VT} › skips a cancelled transition opened %s the previous success closed its own`,
   ssrSignal:
@@ -1980,8 +1993,16 @@ const HELD_BY = new Map<string, readonly string[]>([
   [CONTRACT_2751, [CELL.scroll, CELL.scrollNotFound]],
   [CONTRACT_RESET, [CELL.errorReset]],
   [CONTRACT_COMMIT, [CELL.recordCommit]],
-  [CONTRACT_ACTIVATION, [CELL.activation]],
-  [CONTRACT_INITIAL_LOAD, [CELL.announcer, CELL.announcerRestart]],
+  [CONTRACT_ACTIVATION, [CELL.activation, CELL.activationRefused]],
+  [
+    CONTRACT_PAGE_LOAD,
+    [
+      CELL.pageLoadBefore,
+      CELL.pageLoadRestart,
+      CELL.pageLoadRefused,
+      CELL.pageLoadRedirected,
+    ],
+  ],
   [CONTRACT_3294, [CELL.angularBoots]],
 ]);
 
@@ -1993,6 +2014,7 @@ const NEWER = "shared/browser-env/newer-navigations.ts";
 const POSITIONS = "shared/browser-env/history-position.ts";
 const TRACKER =
   "shared/dom-utils/direction-tracker.ts › createDirectionTracker";
+const PAGE_LOAD = "shared/dom-utils/page-load.ts › subscribeToNavigations";
 const HYDRATION =
   "packages/ssr-utils/src/completeHydration.ts › installCompletion";
 const VT = "shared/dom-utils/view-transitions.ts › createViewTransitions";
@@ -2158,14 +2180,9 @@ const CELLS = new Map<string, string>([
     "packages/ssr-utils/src/hydrateRouter.ts › hydrate › reject:start (try)",
     CELL.hydrationStartFailsStep,
   ],
-  [
-    "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › sign:subscribe",
-    CELL.announcer,
-  ],
-  [
-    "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › slot:initialLoadPending",
-    CELL.announcerRestart,
-  ],
+  [`${PAGE_LOAD} › sign:subscribe`, CELL.pageLoadBefore],
+  [`${PAGE_LOAD} › slot:isFirstPage`, CELL.pageLoadRestart],
+  [`${PAGE_LOAD} › slot:isLoadPending`, CELL.pageLoadRefused],
   [`${VT} › sign:subscribeLeave`, CELL.vtSignal],
   [`${VT} › slot:currentVT`, CELL.vtCurrent],
   [
@@ -2182,8 +2199,9 @@ const BATCH = [
   `${HANDLER} › navigate › sign:navigate`,
   `${HANDLER} › withRecovery › code:.code(TRANSITION_CANCELLED)`,
   `${POPSTATE} › recover › code:errorCodes.TRANSITION_CANCELLED`,
-  "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › sign:subscribe",
-  "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › slot:initialLoadPending",
+  `${PAGE_LOAD} › sign:subscribe`,
+  `${PAGE_LOAD} › slot:isFirstPage`,
+  `${PAGE_LOAD} › slot:isLoadPending`,
   `${TRACKER} › sign:subscribeLeave`,
   `${TRACKER} › slot:popstateFlag`,
   `${TRACKER} › slot:replay`,
@@ -2261,7 +2279,7 @@ const A2_ROWS: readonly (readonly [string, readonly string[]])[] = [
   ["Z5", [`${MEMORY_PLUGIN} › #go`]],
   ["Z6", [`${MEMORY_PLUGIN} › onTransitionSuccess`]],
   ["Z7", [`${MEMORY_PLUGIN} › #go`]],
-  ["Z8", ["shared/dom-utils/route-announcer.ts › createRouteAnnouncer"]],
+  ["Z8", [PAGE_LOAD]],
   ["Z9", [`${SSR} › createSsrLoaderPlugin`, `${SSR} › onTransitionSuccess`]],
   ["Z10", [TRACKER]],
   ["Z11", [TRACKER]],

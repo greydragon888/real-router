@@ -6635,6 +6635,8 @@ Fixing that needs a core hook that holds the commit after the last guard; `subsc
 
 ## navigation-plugin: a Navigation's Record Belongs to the Transition It Starts (#2753, #2754)
 
+> **Updated (2026-12-30, #3364).** The plugin has an `onTransitionError` hook. It drops no record: it notes that the start has failed, and the first page after that gets the activation's record only if another `start()` opens it or if it stays at the address. See "The page load is the page that `start()` opens, and any other first page is a navigation".
+
 ### Problem
 
 The plugin staged a navigation's record — the metadata `state.context.navigation` publishes and, for `traverseToLast()`, the entry to traverse to — in one slot for the whole router. The record carried no identity of the transition it belonged to, and the hooks that read and cleared it ignored the `toState` core hands them, so overlapping navigations took each other's records:
@@ -16033,6 +16035,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 
 > **Updated (2026-12-29, #3450).** The imports of `packages/svelte` name their files, so the root tsconfig resolves `useRouteExit.svelte.ts` too, and the root-only mutant below passes every cell.
 
+> **Updated (2026-12-30, #3364).** The announcer decides nothing about the page load any more. `skipPageLoadCommits(router)` leaves the load out for it, and asks whether the start has failed rather than whether there was a previous route. Its two flags and the hook of `navigation-plugin` are contracts of the outcome census. See "The page load is the page that `start()` opens, and any other first page is a navigation".
+
 **Problem.**
 
 - The follow-up chain #2740 → #2798 kept producing one shape of defect: a place that decides whose outcome an event is — the end of this navigation or another's, the success this code started or a later one — asks something any navigation could answer. A phase of the machine, an error's code, the slot the last writer filled, the first success seen, the entry the browser stands on.
@@ -18426,6 +18430,8 @@ Replayed on the four tips, in clones without `node_modules` and with a stub `pnp
 
 ## Hydration adopts the server's state, then moves to the address (#3234, 2026-12-13)
 
+> **Updated (2026-12-30, #3364).** The `subscribe` of `skipPageLoadCommits(router)` leaves out the page that `start()` opens as well, which the announcer used to do by itself. See "The page load is the page that `start()` opens, and any other first page is a navigation".
+
 ### Problem
 
 `hydrateRouter` started every router with `router.start(parsed.path)`. Under a URL plugin that path replaced the location the plugin would have read, and the plugin then wrote the committed state's URL over the entry the browser opened. The query that URL carried beyond the server's path left both the state and the address bar — a static page opened with one its build did not render (`/products?page=2` is served the page built for `/products`) — and so did the deep link of a hash route the server never receives; under `browser-plugin` the fragment stayed (`/products#top`). At the server's own address, a key a route's `encodeParams` keeps off the URL left the state, which `start(path)` cannot reproduce.
@@ -20203,6 +20209,8 @@ The utility lives longer, so it has to see another function of the app. The anno
 
 ## A router runs whatever its first navigation ends with, and a superseded `start()` follows (#3294, 2026-12-25)
 
+> **Superseded in part (2026-12-30, #3364).** The page that a link opens after a first page that did not open is a navigation to the announcer and to `navigation-plugin`, so the item of "The price" that begins with "After a first page that did not open" is gone. See "The page load is the page that `start()` opens, and any other first page is a navigation".
+
 **Problem.** A first page that did not open stopped the router, so a navigation that started around that moment ended by its order. A guard of `/admin` refuses `start("/admin")`, and the application opens the login page:
 
 | when `navigate("login")` starts | the navigation | the router |
@@ -21745,3 +21753,57 @@ The peer range took Vue from 3.3.0 on, and the suites run on the release of the 
 - **Around a `<Suspense>` Vue has put right one more thing since,** in 3.5.47 (vuejs/core#16415): it goes back to the page it still shows, as that page gets a new async child. A `<RouteView>` inside shows the right page and leaves an unhandled error in the console.
 - **What an application meets.** On an earlier Vue npm refuses the install and names the range, pnpm and Bun warn. With `^3.4.0` npm takes 3.5.48 by itself. An application that stays on an earlier one keeps `@real-router/vue` 0.31, for on a Vue without `app.onUnmount` a later adapter throws in `createRouterPlugin`.
 - **No test runs the start of the range,** as with Preact, Svelte and Angular. To try a release, make it the devDependency, run the three suites and put the manifest back.
+
+## The page load is the page that `start()` opens, and any other first page is a navigation (#3364, 2026-12-30)
+
+### Problem
+
+Since #3294 the router keeps running when its first page does not open, and a link on the refusal screen opens a page. That page is the router's first commit, and two places took the first commit for the page load, whoever had made it.
+
+- **The announcer** skipped the first commit with no previous route. A reader whom a guard had refused followed a link to About, and nothing was said, and the focus stayed on the link or fell to `<body>`.
+- **`navigation-plugin`** keeps the type of the document's load for the router's first transition. An address that no route matches begins none, so the link's page published `navigationType: "reload"` after F5, and `createScrollRestoration` took it to the position saved for it: 1500 px down.
+
+### Solution
+
+The page load is the page that `start()` opens, a guard's redirect while it runs and the page of a second `start()` included. Once the start has failed, the next page is a navigation, whoever opens it, and `start().catch(() => router.navigate("login"))` is one, too. No public API changes, and core does not.
+
+- **`skipPageLoadCommits(router)` holds the rule for the helpers** (`shared/dom-utils/page-load.ts`), and the announcer has lost its flag. Its `subscribe` keeps two facts: no page has opened yet, and the load goes on. `ROUTER_START` begins a load. A `TRANSITION_ERROR` or a `TRANSITION_CANCEL` ends it, unless a navigation still waits for its guard: `router.isLeaveApproved()` answers `true` then. After a cancel it asks a microtask later, for the navigation that has taken the place of the cancelled one starts right after the event.
+- **`navigation-plugin` asks whether the first page stays at the address.** After a start that failed before it began a transition, and with no other `start()` since, the load's record goes to a not-found page, which writes no URL, or to the state that the address shows: an app that adds the routes of `/feature` after the refusal and opens it stays there. Any other first page publishes a type of its own, and the record is used up. An `onTransitionError` hook tells the plugin of the failure.
+
+### Why
+
+- **Rejected: a public mark, `transition.initial`, set by core.** It would have had one reader, the announcer: whether a page stays at the address is a question for the plugin, and the mark does not answer it. An app has `previousRoute === undefined` for the first page. Vue Router 5.7.6, Angular Router 22.2.3, TanStack Router 1.171.0 and React Router 8.5.5 have no such field either: in Vue Router `from === START_LOCATION` is `true` for the page of the link as well, Angular Router has no previous navigation for it, and the other two count the refused address as a page.
+- **Rejected: the event of the start alone.** One event stands before two navigations, the start's own that is refused and the link's, and both leave `READY` by the same edge.
+- **Rejected: a failure ends the load, whatever failed.** While a guard of the first page decides, a link to a route that does not exist fails as well. The page that opened then was announced.
+- **The helper asks the router as it is made, too.** An app can mount its UI after the start has failed, and hears neither event.
+- **A router that `getPluginApi` refuses has no events to offer,** so its first page is the page load, whatever has opened it. That is a `Proxy` around a router, such as one in `reactive()` of Vue, and a double in a test.
+
+### What an app sees change
+
+- The page that a link, a redirect of the app or `navigateToNotFound()` opens after a failed start is announced, and its heading takes the focus.
+- Under `navigation-plugin`, when the start failed before it began a transition, a page that the router opens then has `navigationType: "replace"`, unless another `start()` opens it or it stays at the address, and its guards find no `state.context.navigation`. Before, it had the type of the load: `"reload"` after F5, `"traverse"` after Back from another site, `"push"` on a visit by a link from there. With the first two `createScrollRestoration` took it to an old position. A page that the browser opens by itself, by a plain `<a>` for one, has the type of its own navigation, as before.
+- `useRouteEnter` does not run for that page, as before: it runs with a previous route alone.
+
+### What it leaves
+
+- An announcer that is made while a page which the app itself opened after the refusal waits for its guard says nothing of that page.
+- An announcer that is made in a plugin's `onStart` or `onTransitionStart` announces the page load. The router answers there as it does after a failed start.
+- A start interceptor that calls `next()` again after a refusal opens a page that is announced, though `start()` ends with it. So is the 404 of a start whose route was removed while its guard decided.
+- An interceptor or a codec that throws a `TRANSITION_CANCELLED` of its own before the start has begun a transition ends the start, and no event tells of it: the next page is silent, and under `navigation-plugin` it has the type of the load.
+
+### Measured
+
+React from the sources on Chromium 159, Firefox 159 and WebKit 27.2, under `browser-plugin` and `navigation-plugin`, by the probe of #3364. The reader follows a link to About after a first page that a guard refused, and after one that no route matches.
+
+| | Before | Now | After a first page that opened |
+| --- | --- | --- | --- |
+| the region | silent | "Navigated to about" | the same |
+| the focus | `<a>` or `<body>` | `<h1>` | `<h1>` |
+| after F5 at `/nowhere`, with About left at 1500 px, under `navigation-plugin` | 1500 px | 0 px | 0 px |
+| the same after Back from another site to `/nowhere` | 1500 px | 0 px | 0 px |
+
+### The guard
+
+- `RouterProvider.a11y-initial-load.test.tsx` in React has each of the cases above that is announced or silent by the rule, for an announcer that is made before `start()`, right after the call and later. The other adapters have a file of the same name, `NavigationAnnouncer.initial-load.test.ts` in Angular, with a refusal of a guard and of an address.
+- `tests/property/dom-utils/pageLoad.properties.ts` in React holds `skipPageLoadCommits` against what `start()` answers with, over random starts and random navigations beside them. With the rule before, one run in seven is a counterexample.
+- `transition-record-2753-2754.test.ts` and `address-hold-3234.test.ts` in `navigation-plugin` hold the record.
