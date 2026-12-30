@@ -2,21 +2,21 @@
 
 Router-coordinated route animations via [`motion`](https://motion.dev) (formerly Framer Motion, v12+). `<AnimatePresence mode="wait">` in `App.tsx` wraps a single page-level `<motion.div>` keyed by an `exitToken` counter that bumps inside `subscribeLeave`. The router blocks until `onExitComplete` resolves the Promise — URL and UI stay in lock-step, identical semantics to `route-animations/` and `page-animations/`.
 
-This is the fourth first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised CSS-classes policy), and `page-animations/` (distributed per-page hook).
+This is the fourth first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised hooks + manual WAAPI), and `page-animations/` (distributed per-page hook).
 
 ## Four approaches at a glance
 
 |                                      | `view-transitions/` | `route-animations/`           | `page-animations/`                | `motion-animations/` (this)        |
 | ------------------------------------ | ------------------- | ----------------------------- | --------------------------------- | ---------------------------------- |
-| Mechanism                            | `document.startViewTransition` | Centralised policy + DOM markers | Per-page `useEffect` hook  | `<AnimatePresence>` from `motion`  |
-| Where animation logic lives          | One CSS file        | One TS module                 | Each page component               | App.tsx (~30 LOC of coordination)  |
+| Mechanism                            | `document.startViewTransition` | Centralised hooks + DOM markers | Per-page `useRouteAnimation` hook | `<AnimatePresence>` from `motion`  |
+| Where animation logic lives          | One CSS file        | Three hooks in `App`          | Each page component               | App.tsx (~30 LOC of coordination)  |
 | Router coordination                  | Promise blocks pipeline | Promise blocks pipeline   | Promise blocks pipeline           | Promise blocks pipeline (via onExitComplete) |
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
-| Cross-route hero morph               | Free (matching VT names) | Closure state in policy   | Needs shared state                | **Free** (`layoutId` prop)         |
-| List FLIP                            | Free                | Implemented (≈80 LOC)         | Out of scope                      | **Free** (`<motion.li layout>`)    |
+| Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (`useHeroMorph`) | Needs shared state                | **Free** (`layoutId` prop)         |
+| List FLIP                            | Free                | Manual WAAPI (`useListFlip`)  | Local FLIP via view-local hook    | **Free** (`<motion.li layout>`)    |
 | Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
 | External dependencies                | None                | None                          | None                              | `motion` (~38 KB min+gzip, ~18 KB more on demand) |
-| Smallest code for hero morph         | ~3 lines CSS        | ~40 LOC policy                | Out of scope                      | 2 props (`layoutId` × 2)           |
+| Smallest code for hero morph         | ~3 lines CSS        | ~110 LOC hook                 | Out of scope                      | 2 props (`layoutId` × 2)           |
 
 Pick `motion-animations/` if you want library-native ergonomics (declarative props for hero morph, list reorder, drag, gesture support) and prefer adding a polished animation library over hand-rolling DOM coordination. Same router-coordinated semantics as the other three — URL and UI stay synced.
 

@@ -6,17 +6,17 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 
 |                                       | `view-transitions/`                            | `route-animations/` (this)                       | `page-animations/`                  | `motion-animations/`               |
 | ------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------- | ---------------------------------- |
-| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useEffect` hook            | `<AnimatePresence>` from `motion`  |
+| Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `useRouteAnimation` hook   | `<AnimatePresence>` from `motion`  |
 | Router coordination                   | Promise blocks pipeline                        | Promise blocks pipeline                          | Promise blocks pipeline             | Promise blocks pipeline (via onExitComplete) |
 | Browser support                       | Chromium 111+, Safari 18+, Firefox 144+        | All browsers with CSS animations                 | All browsers with CSS animations    | All browsers with WAAPI            |
 | Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (`mode="wait"`)         |
 | Per-route customisation               | Free via `view-transition-name` per scope      | Free via `data-route-anim` attribute             | Per-page class names                | Single page-level transition       |
 | Hero morph (FLIP between routes)      | Free via matching `view-transition-name` pairs | Manual via `getBoundingClientRect` + WAAPI       | Out of scope (cross-page state)     | Free via `layoutId` prop           |
-| List FLIP with ghost exits            | Free                                           | Implemented (≈80 LOC)                            | Out of scope                        | Free via `<motion.li layout>`      |
+| List FLIP with ghost exits            | Free                                           | Implemented (≈80 LOC)                            | Local FLIP via view-local hook      | Free via `<motion.li layout>`      |
 | Persistent shell crossfade            | Free (pixel-level snapshot diff)               | Granular `[data-route-root]` placement           | Out of scope (no shell)             | Out of scope (no shell)            |
 | Rendering suppression during playback | Yes — clicks land on overlay                   | None — DOM stays interactive                     | None                                | None                               |
 | External dependency                   | None                                           | None                                             | None                                | `motion` (~38 KB min+gzip, ~18 KB more on demand) |
-| Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~250 LOC policy                 | ~80 LOC hook + per-page useEffect   | ~100 LOC App + inner motion props  |
+| Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~250 LOC policy                 | ~130 LOC hook + per-page ref        | ~100 LOC App + inner motion props  |
 
 Pick `route-animations/` if you need Firefox 143- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.
 

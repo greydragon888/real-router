@@ -26,8 +26,8 @@ examples/
         scroll-spy/         ← createScrollSpy URL hash tracks visible section (#575)
       animation-examples/   ← (all six frameworks) thematic subgroup — four approaches to route animations
         view-transitions/   ← browser View Transitions API
-        route-animations/   ← centralised CSS-classes policy (subscribeLeave + manual FLIP)
-        page-animations/    ← distributed per-page useEffect hook
+        route-animations/   ← centralised CSS-class hooks in App (useRouteExit + manual FLIP)
+        page-animations/    ← distributed per-page hook (useRouteExit + useRouteEnter)
         motion-animations/  ← library-driven (motion, formerly Framer Motion) — AnimatePresence + layoutId
       ssr-examples/         ← (all six frameworks) thematic subgroup — server-rendering approaches (react's shown)
         ssr/                ← classical Express + Vite SSR (renderToString)
