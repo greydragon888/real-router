@@ -138,7 +138,8 @@ export function injectRouteExit(
       return;
     }
 
-    return guardedLeave(leaveState);
+    // An effect of the app may navigate. What the handler reads is not its dependency.
+    return untracked(() => guardedLeave(leaveState));
   });
 
   destroyRef.onDestroy(off);

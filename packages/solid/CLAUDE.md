@@ -55,7 +55,7 @@ src/
 │   ├── useRouteStore.tsx
 │   ├── useRouteUtils.tsx
 │   ├── useRouterTransition.tsx   # Uses cached getTransitionSource
-│   ├── useRouteExit.tsx          # Wraps subscribeLeave with abort + same-route guards, from onSettled on
+│   ├── useRouteExit.tsx          # Wraps subscribeLeave with the guards of its docblock, from onSettled on
 │   ├── useRouteEnter.tsx         # Fires at mount and on later navigations via createEffect + transition.from
 │   └── useDeferred.tsx           # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/                 # Components (main + /ssr)
@@ -91,6 +91,7 @@ src/
 ├── RouterProvider.tsx
 ├── createRouteSelector.ts      # RouterProvider's route signal + routeSelector over createActiveNameSelector
 ├── context.ts
+├── page.ts                     # Internal — the page that a component is on, for useRouteExit (#3463)
 ├── createSignalFromSource.ts   # Signal bridge (createSignal + onCleanup)
 ├── createStoreFromSource.ts    # Store bridge (createProjection over a copy of each snapshot)
 ├── index.tsx                   # Main entry — client API
@@ -124,6 +125,8 @@ dist/
 - `RouterContext` - `{ router, navigator, routeSelector }` (all stable, never reactive). `routeSelector(routeName)` is the active-route test consumed by Link's fast path: it answers `router.isActiveRoute(routeName)` through the shared `createActiveNameSelector` (see "Link active state: `routeSelector`" below).
 - `RouteContext` - `Accessor<RouteState>` (reactive signal, updates on every navigation)
 
+`PageContext` of `src/page.ts` is internal: the page that a component is on, for `useRouteExit`. `RouterProvider` gives the root around all the views, and each `<RouteView>` gives the page that it shows.
+
 **Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, `getTransitionSource`, `createDismissableError`) via `createSignalFromSource` (createSignal + onCleanup) or `createStoreFromSource` (createProjection over that signal). `RouterProvider` builds its route signal and `routeSelector` with `createRouteSelector`, over `createRouteSource` and `createActiveNameSelector`.
 
 ## Hooks
@@ -138,7 +141,7 @@ dist/
 | `useRouterTransition()`            | `Accessor<RouterTransitionSnapshot>` — includes `isLeaveApproved` field                                                     | At the start and the end of a transition that waits for something |
 | `useRouteStore()`                  | `RouteState` (store)                                                                                                        | Granular — per-property              |
 | `useRouteNodeStore(name)`          | `RouteState` (store)                                                                                                        | Granular — per-property, node-scoped |
-| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured at hook call)                       | Never (subscription is stable)       |
+| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort, same-route and own-page guards (handler captured at hook call)           | Never (subscription is stable)       |
 | `useRouteEnter(handler, options?)` | `void` — fires at mount and on each later navigation while mounted, via `useRoute()` accessor + `route.transition.from` (handler captured at hook call) | Never (effect is fine-grained)       |
 
 ## Exports
@@ -158,7 +161,7 @@ dist/
 | `useRouteStore()`                  | Hook      | Store-based granular route state                                                                                                                                                                                                                                         |
 | `useRouteNodeStore(name)`          | Hook      | Store-based granular node-scoped state                                                                                                                                                                                                                                   |
 | `useRouteEnter(handler, options?)` | Hook      | Fires at mount and on each later navigation via `createEffect` + `transition.from`                                                                                                                                                                                                    |
-| `useRouteExit(handler, options?)`  | Hook      | Wraps `router.subscribeLeave` with abort + same-route guards                                                                                                                                                                                                             |
+| `useRouteExit(handler, options?)`  | Hook      | Wraps `router.subscribeLeave` with abort, same-route and own-page guards                                                                                                                                                                                                             |
 | `link(options)`                    | Function  | `ref={link({ routeName })}` makes an element of the app a link: its `href`, a11y attributes, active class and clicks                                                                                                                                                    |
 | `RouterContext`                    | Context   | Solid context carrying `RouterContextValue` (`{ router, navigator, routeSelector }`). Prefer `useRouter` / `useNavigator` for read-only access — consume `RouterContext` directly only for advanced composition (custom hook bridges, testing, multi-provider wrappers). |
 | `RouteContext`                     | Context   | Solid context carrying `Accessor<RouteState>` — the reactive route snapshot. Prefer `useRoute` for normal use; consume directly when building custom hooks that need to layer effects on the existing accessor.                                                          |
@@ -270,6 +273,29 @@ So a page that Solid has not shown yet stays out of the leave cycle. The rule is
 docblock of `src/hooks/useRouteExit.tsx`; the cells of the `#3138` describe in
 `tests/functional/useRouteExit.test.tsx` hold it.
 
+### A `useRouteExit` Handler Hears the Exit From Its Own Page (#3463)
+
+A page is still there, and its handler with it, while Solid creates the next one, and for
+as long as that one waits for its data. The rule is the docblock of
+`src/hooks/useRouteExit.tsx`. How the hook knows its own exit:
+
+- **On a page of a `<RouteView>`** a handler no longer runs once the view has chosen another
+  page, or none. Every view around the component is asked.
+- **Elsewhere**, in a header or on a page under a `<Switch>` of the application's own, it
+  runs only if the component stays on the screen. In the middle of an update Solid does
+  not say that yet, so the handler waits for the next microtask, and `navigate()` with it:
+  a page under a `<Switch>` of the application's own is mounted for that moment.
+
+Of two navigations in one task a handler hears both (#3484): Solid has not shown the route
+between them. One that waits for an animation of its page has seen it play by then, and holds
+the second. A redirect by `forwardTo` is one navigation. By a guard, or from
+`router.subscribe()` a microtask later, it is two.
+
+A handler runs outside the page that navigates. It may write a signal, and what it reads
+is no dependency of an effect that calls `navigate()`.
+
+The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.tsx`.
+
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 
 A `useRouteExit` exit handler runs as a transition-event listener — it is
@@ -291,6 +317,10 @@ useRouteExit(({ nextRoute }) => {
   }
 });
 ```
+
+A handler that has waited for the next microtask (the section above) is off that stack,
+and a `router.navigate()` right in it goes through. Defer it all the same: the same
+handler runs at once for most exits.
 
 A `useRouteEnter` handler runs in an effect, after the router has announced the
 navigation: `router.navigate()` works there.

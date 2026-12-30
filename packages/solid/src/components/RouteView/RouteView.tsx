@@ -1,6 +1,8 @@
 import { children as resolveChildren, createMemo, untrack } from "solid-js";
 
 import { useRouteNode } from "../../hooks/useRouteNode";
+import { useRouter } from "../../hooks/useRouter";
+import { PageContext, usePage } from "../../page";
 import { Match, NotFound, Self } from "./components";
 import {
   collectElements,
@@ -9,10 +11,12 @@ import {
   winnersEqual,
 } from "./helpers";
 
+import type { Page } from "../../page";
 import type { RouteViewMarker } from "./components";
 import type { RouteViewWinner } from "./helpers";
 import type { RouteViewProps } from "./types";
 import type { JSX } from "@solidjs/web";
+import type { Accessor } from "solid-js";
 
 function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
   const nodeName = untrack(() => props.nodeName);
@@ -28,35 +32,72 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
     return arr;
   });
 
-  // FIX C (research #1094) — winner-keyed pipeline.
+  // What the view has chosen last. `winner()` gives the one before it until Solid has
+  // shown the page, which may wait for its data.
+  let chosen: RouteViewWinner | null = null;
+
+  // Winner-keyed pipeline (#1094).
   // `winner` re-computes on every node-signal fire, but its custom equality
   // (kind + marker identity) stops propagation when the same marker stays
-  // active. `rendered` therefore materializes marker.children exactly once
-  // per winner CHANGE — the active subtree is preserved across in-winner
+  // active. `page` therefore materializes marker.children exactly once per
+  // winner CHANGE — the active subtree is preserved across in-winner
   // navigations (React/Vue adapter parity) instead of dispose+recreate.
-  // This also replaces the previous <Show>+<For> pair (2 extra components +
-  // mapArray machinery per RouteView) with a single memo returned as a
-  // reactive JSX expression.
   const winner = createMemo<RouteViewWinner | null>(
     () => {
       const state = routeState();
 
-      if (!state.route) {
-        return null;
-      }
+      chosen = state.route
+        ? pickWinner(elements(), state.route.name, nodeName)
+        : null;
 
-      return pickWinner(elements(), state.route.name, nodeName);
+      return chosen;
     },
     { equals: winnersEqual },
   );
 
-  const rendered = createMemo<JSX.Element>(() => {
+  const router = useRouter();
+  const around = usePage(router);
+
+  const page = createMemo<Accessor<JSX.Element>>((before) => {
     const current = winner();
 
-    return current === null ? null : materializeWinner(current);
+    // The route may have left the node, and the view goes with the page that it is in.
+    if (current === null) {
+      return () => null;
+    }
+
+    // Not as the view is created: what is around it may be on its way out with the
+    // page before.
+    if (before !== undefined) {
+      around.turn();
+    }
+
+    const ownExit: Page["ownExit"] = (handler) => {
+      const onExit = around.ownExit(handler);
+
+      // Not by the route that is left. A log-out may have put a 404 in the place of the
+      // page's own, and the router asks no handler as it does.
+      return (context) =>
+        winnersEqual(chosen, current) ? onExit(context) : undefined;
+    };
+
+    // The page goes in as a field of an object. A context makes one value of all that is
+    // in it, and while the next page waits for its data, what a component of this one
+    // opens would settle ahead of its elements coming into the document.
+    const provided = (
+      <PageContext value={{ router, ownExit, turn: around.turn }}>
+        {{ content: materializeWinner(current) } as unknown as JSX.Element}
+      </PageContext>
+    ) as unknown as Accessor<{ content: JSX.Element }>;
+
+    // A context ends what is in it once nobody reads it, and the app may show something
+    // else in place of the view.
+    createMemo(() => provided());
+
+    return () => provided().content;
   });
 
-  return rendered as unknown as JSX.Element;
+  return page as unknown as JSX.Element;
 }
 
 RouteViewRoot.displayName = "RouteView";

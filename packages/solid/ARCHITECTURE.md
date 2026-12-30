@@ -60,6 +60,7 @@ src/
 ├── createSignalFromSource.ts   # Signal bridge — converts RouterSource to Solid Accessor
 ├── createStoreFromSource.ts    # Store bridge — converts RouterSource to a derived Solid store (createProjection)
 ├── createRouteSelector.ts      # The route signal and the active-name test of one RouterProvider
+├── page.ts                     # Internal — the page that a component is on, for useRouteExit
 ├── directives/
 │   └── link.tsx                # ref={link({ routeName })} — makes an element of the app a link
 ├── hooks/
@@ -71,7 +72,7 @@ src/
 │   ├── useRouteStore.tsx       # Full route state as store
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route guards (handler captured at hook call)
+│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort, same-route and own-page guards (handler captured at hook call)
 │   ├── useRouteEnter.tsx       # Fire at mount and on later navigations via useRoute() accessor + route.transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 └── components/
@@ -123,16 +124,17 @@ This is the idiomatic Solid pattern for bridging external subscriptions into the
 
 ## Context Architecture
 
-Two contexts serve different purposes:
+Two contexts serve the application, and an internal one serves `useRouteExit`:
 
 ```
 RouterProvider
 ├── RouterContext     value={{ router, navigator, routeSelector }}  # Stable — never changes
 │   └── RouteContext  value={routeSignal}                           # Reactive Accessor — updates on navigation
-│       └── {children}
+│       └── PageContext  value={the root page}                      # Internal; each <RouteView> gives a page of its own
+│           └── {children}
 ```
 
-**Why two contexts, not three:**
+**Why the navigator has no context of its own:**
 
 Solid's fine-grained reactivity makes a separate `NavigatorContext` unnecessary. The navigator is a stable value derived from the router at provider initialization — it doesn't need its own context because reading it never triggers reactive tracking. Both `router` and `navigator` live together in `RouterContext` as a plain object, along with `routeSelector` — the predicate that powers Link's fast path, built over the shared `createActiveNameSelector` (see Active Route Detection below).
 
@@ -140,6 +142,16 @@ Solid's fine-grained reactivity makes a separate `NavigatorContext` unnecessary.
 | --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `RouterContext` | `{ router: Router, navigator: Navigator, routeSelector: (name: string) => boolean }` | No — stable object reference; a `routeSelector` read inside a tracking scope tracks that name's answer | `useRouter`, `useNavigator`, `useRouteUtils`, `useRouterTransition`, `Link` (fast path) |
 | `RouteContext`  | `Accessor<RouteState>`                                                               | Yes — signal updates on navigation                                                              | `useRoute`                                                                              |
+
+### The Page a Component Is On
+
+Solid creates the next page before it removes the one that the router has left, and keeps that one on screen while the next one waits for its data. The subscription of `useRouteExit` lives as long as the component, so by itself it hears the exits of the pages that come after. `PageContext` says which exit is the component's own. `Page.ownExit(handler)` gives a function that runs the handler unless the exit is known to be another page's:
+
+- **On a page of a `<RouteView>`** the exit is another page's once the view has chosen another page, or none. Until then the page around the view is asked, whatever route is being left. The view does not look up which page that route opens: a log-out that removes the route of the page puts a 404 in its place and asks no handler, so the page's exit is the one from the 404. What the view has chosen last is a variable of its own, for the memo gives the page before until the next one is on screen.
+- **The root**, in `RouterProvider`, is a page of every route, and asks whether the component stays on screen. Between the moment when Solid begins to show a route and the end of that update there is no answer, so the handler waits for the next microtask, by which Solid has come to every component that stays and has run the clean-ups of the others.
+- **`Page.turn()`** is called by a `<RouteView>` as it opens another page. What is around the view stays then, so the handler runs at once, and its promise holds the router only while the component is there. Waiting there would mount a page that sends the visitor on from its body.
+
+A provider may be on a page of another provider of the same router, so a root asks the page around it, and hands `turn` on to it.
 
 ## What Follows the Page on Screen
 
@@ -220,7 +232,9 @@ RouteView
 ├── resolveChildren(() => props.children) — Solid children helper
 ├── elements — a memo: collectElements(resolved(), …) walks children, collects markers by $$type
 ├── winner — a memo: pickWinner(elements(), routeName, nodeName), equal while the same marker wins
-└── rendered — a memo: materializeWinner(winner()) reads the children once per winner, so a page stays through the navigations inside it
+└── page — a memo: a PageContext around materializeWinner(winner()), which reads the children once per winner, so a page stays through the navigations inside it
+    ├── the content goes into the context as a field of an object: a context flattens its children into one value, and what a page opens while the next one waits for data would settle ahead of its elements coming into the document
+    └── a memo that reads the content: Solid ends what is in a context once nobody reads it, and the application may show something else in place of the view
 ```
 
 ## Performance

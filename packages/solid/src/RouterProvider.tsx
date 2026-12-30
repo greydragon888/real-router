@@ -12,6 +12,7 @@ import {
   createViewTransitions,
   skipPageLoadCommits,
 } from "./dom-utils";
+import { createRootPage, PageContext } from "./page";
 
 import type {
   RouteAnnouncerOptions,
@@ -99,6 +100,7 @@ export function RouterProvider(
   primeErrorSource(router);
 
   const { routeSignal, routeSelector } = createRouteSelector(router);
+  const page = createRootPage(router, routeSignal);
   const whenShown = createPageQueue();
   // In a frame of its own: the helpers call functions of the app, and an error of
   // one inside an effect would stop every signal on the page.
@@ -196,7 +198,9 @@ export function RouterProvider(
 
   return (
     <RouterContext value={{ router, navigator, routeSelector }}>
-      <RouteContext value={routeSignal}>{props.children}</RouteContext>
+      <RouteContext value={routeSignal}>
+        <PageContext value={page}>{props.children}</PageContext>
+      </RouteContext>
     </RouterContext>
   );
 }
