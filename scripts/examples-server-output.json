@@ -53,6 +53,28 @@
         "line": "Error: Loader exploded for /boom",
         "count": 1,
         "scenario": "e2e/ssr.spec.ts › SSR (Solid) › loader error: rejected loader returns 500 with server-error page"
+      },
+      {
+        "line": "ReferenceError: document is not defined",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR (Solid) › render error: a page that throws returns 500 with the app's error page, and the server goes on"
+      }
+    ],
+    "web/solid/ssr-examples/ssr-streaming": [
+      {
+        "line": "Error: Reviews service unavailable",
+        "count": 1,
+        "scenario": "e2e/ssr-streaming.spec.ts › Streaming SSR Example (Solid) › Scenario 9: <Errored> containment — rejected reviews promise renders boundary fallback, rest of page unaffected"
+      },
+      {
+        "line": "ReferenceError: document is not defined",
+        "count": 1,
+        "scenario": "e2e/ssr-streaming.spec.ts › Streaming SSR Example (Solid) › Scenario 25: a page that throws on the server — 500 with the error page, and the server goes on"
+      },
+      {
+        "line": "ReferenceError: document is not defined",
+        "count": 2,
+        "scenario": "e2e/ssr-streaming.spec.ts › Streaming SSR Example (Solid) › Scenario 26: the error page of a failed server render goes on the next navigation and on 'Try again'"
       }
     ],
     "web/svelte/ssr-examples/ssr": [

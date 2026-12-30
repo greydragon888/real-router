@@ -21658,3 +21658,26 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six ada
 - `tests/property/dom-utils/routeAnnouncer.properties.ts` in React holds the region against a model of the commits, and the focus against a model of the reader, in any order of what the two do.
 - The slash is an axis of `scrollSpy.properties.ts` and `scrollSpyContainer.properties.ts`, and each adapter has a cell for it beside those of the box.
 - `lifecycle-teardown.stress.tsx` and `lifecycle.properties.ts` in React count the listeners that an announcer leaves behind: none.
+
+## A line that two scenarios print has an entry for each (#3469, 2026-12-30)
+
+**Problem.** The weekly `examples.yml` of 2026-12-30 (run 52663620379) was red with every test green. "Server output" found five lines of two Solid examples that `scripts/examples-server-output.json` did not hold. `543f0eb2f` had given these examples a page that throws on the server and an `onError` that logs the error, and had left the list as it was. Three of the lines are one text from two scenarios, and the list had no form for that: of two entries with one line `readExpected` kept the last, and a test refused the second.
+
+**Solution.**
+
+- Each scenario has its entry: the render error of `ssr`, and in `ssr-streaming` Scenario 9 (the rejected reviews), 25 (one request) and 26 (two).
+- `readExpected` adds up the entries of one line. The log does not say which scenario printed it, so a finding names them all. The test refuses a second entry for one line and one scenario.
+- The report puts the scenario in a code span. Outside one, GitHub's Markdown takes the `<Errored>` in the title of Scenario 9 for a tag and drops it (its `/markdown` endpoint).
+- `examples/CLAUDE.md` says how to put the question to the check before the weekly run.
+
+**Why — measured** (2026-12-30).
+
+- **The lines are printed on purpose.** They are the `console.error` in the `onError` of `renderToStream`, one line for each request that throws: Solid's production build logs nothing itself. The React `ssr-streaming` has had the line of its rejected reviews on the list from the start.
+- **Which scenario prints what.** The throwing scenarios alone, five times over, on the packages of `e442f7608`: one line in the render error of `ssr`, one in Scenario 9, one in 25 and two in 26, each time.
+- **Replays.** On the log of the red run the check gave the three rows of CI before the change, and passes after it: 14 lines in 10 examples. On the log of 2026-12-26 (51955207432, before Solid 2) it now misses the same five lines and names their four scenarios.
+- **Rejected: one entry with the count 3.** An entry names one title, which the test looks up in the spec, so a missing line would send its reader to one scenario of the two.
+- **Mutants.** 16. The 9 of the script and the 2 of the list's form die in `examples-server-output.test.mjs`. The 5 that change a count or drop an entry survive there, since the test builds its log from the list, and die on the replay of the red run.
+
+**Not done.** Nothing asks for the entry at the commit that adds the line: what a server prints shows in its e2e, and only the weekly run has every e2e.
+
+**First real run.** The dispatch after the push, then the scheduled run of 2027-01-05 (22:00 UTC).

@@ -30,12 +30,13 @@
 //     prefix only.
 //
 // `scripts/examples-server-output.json` lists the head lines each example
-// prints on purpose, with their count and the scenario that prints them. A
-// head line beyond its example's count is a finding, as is an expected line
-// short of its count, a head line printed outside every example, and an
-// example with `test:e2e` that no line of the log names. The check is exact
-// for a run whose web servers Playwright started itself, as CI's are: a server
-// it reuses prints nothing it can read.
+// prints on purpose, with their count and the scenario that prints them: a line
+// that two scenarios print has an entry for each. A head line beyond its
+// example's count is a finding, as is an expected line short of its count, a
+// head line printed outside every example, and an example with `test:e2e` that
+// no line of the log names. The check is exact for a run whose web servers
+// Playwright started itself, as CI's are: a server it reuses prints nothing it
+// can read.
 //
 // It prints the report as Markdown, appends it to GITHUB_STEP_SUMMARY when
 // that is set, and exits 1 on a finding.
@@ -151,7 +152,8 @@ export function splitByExample(output) {
 
 /**
  * The list, as `{ toolchain, examples }`: the toolchain's lines, and each
- * example's expected lines with their count and scenario.
+ * example's expected lines with their count and scenario. The entries of one
+ * line add up: the log does not say which scenario printed it.
  *
  * @param {string} text the list's JSON
  * @returns {{ toolchain: Set<string>, examples: Map<string, Map<string, { count: number, scenario: string }>> }}
@@ -164,9 +166,12 @@ export function readExpected(text) {
       Object.entries(examples).map(([dir, entries]) => [
         dir,
         new Map(
-          entries.map(({ line, count, scenario }) => [
+          [...Map.groupBy(entries, ({ line }) => line)].map(([line, same]) => [
             line,
-            { count, scenario },
+            {
+              count: same.reduce((sum, { count }) => sum + count, 0),
+              scenario: same.map(({ scenario }) => scenario).join("; "),
+            },
           ]),
         ),
       ]),
@@ -261,7 +266,9 @@ export function render(result) {
       lines.push(`| ${where} | +${count} | ${cell(line)} |`);
     }
     for (const { dir, line, count, scenario } of missing) {
-      lines.push(`| ${cell(dir)} | -${count} | ${cell(line)} — ${scenario} |`);
+      lines.push(
+        `| ${cell(dir)} | -${count} | ${cell(line)} — ${cell(scenario)} |`,
+      );
     }
     lines.push("");
   }

@@ -177,7 +177,7 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 5. Kill preview: `lsof -ti:<that port> | xargs kill -9`
 6. Run: `pnpm test:e2e`
 
-**A line the scenario prints on purpose goes on the list.** In the weekly `examples.yml`, a green e2e is followed by `scripts/examples-server-output.mjs`. It fails on a head line that an example's web server or test process prints, unless `scripts/examples-server-output.json` lists that line for the example. A scenario that makes its server print on purpose, as the `/boom` loader does, adds the line there with its count and its scenario.
+**A line the scenario prints on purpose goes on the list.** In the weekly `examples.yml`, a green e2e is followed by `scripts/examples-server-output.mjs`. It fails on a head line that an example's web server or test process prints, unless `scripts/examples-server-output.json` lists that line for the example. A scenario that makes its server print on purpose, as the `/boom` loader does, adds the line there with its count and its scenario, also when the entry of another scenario has the line. To ask the check before that run, take the pnpm command of the step "Run E2E tests", add `CI=true GITHUB_ACTIONS=true` before it and `--filter <package>` after `-r`, keep the output in a file and run the script on it. The examples left out come back as "Not read"; anything else it reports is yours.
 
 **Take selectors from the running app, not from the source code.** The DOM may differ from what JSX suggests:
 - `forwardTo` changes URLs (sidebar link `/users` may resolve to a different child route via redirect)

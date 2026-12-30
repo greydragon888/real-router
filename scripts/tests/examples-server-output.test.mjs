@@ -522,6 +522,46 @@ test("an expected line short of its count is missing, and an example absent from
   );
 });
 
+test("a line two scenarios print has an entry for each, and their counts add up", () => {
+  const list = readExpected(
+    JSON.stringify({
+      toolchain: [],
+      examples: {
+        "web/a": [
+          { line: "Error: one", count: 1, scenario: "e2e/a.spec.ts › first" },
+          { line: "Error: two", count: 1, scenario: "e2e/a.spec.ts › other" },
+          { line: "Error: one", count: 2, scenario: "e2e/a.spec.ts › second" },
+        ],
+      },
+    }),
+  );
+  const printed = (times) => {
+    const ones = Array.from({ length: times }, () => "[WebServer] Error: one");
+    return assess(streamLog([["web/a", ["Error: two", ...ones]]]), list, [
+      "web/a",
+    ]);
+  };
+
+  assert.deepEqual(printed(3), {
+    unexpected: [],
+    missing: [],
+    notRead: [],
+    seen: { lines: 4, examples: 1 },
+  });
+  assert.deepEqual(printed(4).unexpected, [
+    { dir: "web/a", line: "Error: one", count: 1 },
+  ]);
+  // The log does not say whose line is short, so the finding names both.
+  assert.deepEqual(printed(2).missing, [
+    {
+      dir: "web/a",
+      line: "Error: one",
+      count: 1,
+      scenario: "e2e/a.spec.ts › first; e2e/a.spec.ts › second",
+    },
+  ]);
+});
+
 test("the report names each finding with its example, its count and what was not read", () => {
   const markdown = render({
     unexpected: [
@@ -533,7 +573,7 @@ test("the report names each finding with its example, its count and what was not
         dir: "web/b",
         line: "Error: two",
         count: 1,
-        scenario: "e2e/b.spec.ts › two",
+        scenario: "e2e/b.spec.ts › <Errored> two",
       },
     ],
     notRead: ["web/d"],
@@ -541,9 +581,10 @@ test("the report names each finding with its example, its count and what was not
   });
   assert.match(markdown, /\| `web\/a` \| \+2 \| `Error: new \\\| piped` \|/);
   assert.match(markdown, /\| outside every example \| \+1 \| `outside` \|/);
+  // In code: outside it GitHub drops `<Errored>` from the summary as a tag.
   assert.match(
     markdown,
-    /\| `web\/b` \| -1 \| `Error: two` — e2e\/b\.spec\.ts › two \|/,
+    /\| `web\/b` \| -1 \| `Error: two` — `e2e\/b\.spec\.ts › <Errored> two` \|/,
   );
   assert.match(markdown, /Not read — no line of the log names them: `web\/d`/);
   assert.doesNotMatch(markdown, /Every example printed/);
@@ -677,8 +718,11 @@ test("the list names examples that run e2e, and each entry its scenario and a re
   for (const [example, entries] of Object.entries(raw.examples)) {
     assert.ok(withE2e.has(example), `${example} runs no ${SCRIPT}`);
     assert.ok(entries.length > 0, example);
+    // Scenarios that print one line have an entry each.
     assert.equal(
-      new Set(entries.map(({ line }) => line)).size,
+      new Set(
+        entries.map(({ line, scenario }) => JSON.stringify([line, scenario])),
+      ).size,
       entries.length,
       example,
     );
