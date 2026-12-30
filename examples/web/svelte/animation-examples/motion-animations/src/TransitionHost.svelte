@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RouteView } from "@real-router/svelte";
   import { cubicInOut } from "svelte/easing";
+  import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
 
   import About from "./pages/About.svelte";
@@ -22,6 +23,10 @@
   // App.svelte's <script> runs before <RouterProvider> establishes
   // context — that's why the composable can't be called there.
   const exit = useRouteExitCoordination();
+
+  // Svelte's transitions take no notice of `prefers-reduced-motion` by
+  // themselves: under it the page fades without the slide.
+  const slide = $derived(prefersReducedMotion.current ? 0 : 20);
 </script>
 
 <!--
@@ -31,8 +36,8 @@
 -->
 {#if !exit.isLeaving}
   <div
-    in:fly={{ x: 20, duration: 900, easing: cubicInOut }}
-    out:fly={{ x: -20, duration: 900, easing: cubicInOut }}
+    in:fly={{ x: slide, duration: 900, easing: cubicInOut }}
+    out:fly={{ x: -slide, duration: 900, easing: cubicInOut }}
     onintrostart={exit.onIntroStart}
     onoutroend={exit.onOutroEnd}
   >

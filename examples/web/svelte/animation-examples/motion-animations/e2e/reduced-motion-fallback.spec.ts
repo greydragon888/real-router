@@ -1,17 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-// MotionConfig reducedMotion="user" — when prefers-reduced-motion: reduce
-// is active, the library disables transform and layout animations site-
-// wide. Opacity / backgroundColor still play. So the page-level slide-x
-// collapses, but opacity 0 → 1 still animates (per spec — reduced-motion
-// is "tone it down", not "remove all").
+// Svelte's transitions take no notice of prefers-reduced-motion by
+// themselves. TransitionHost.svelte reads prefersReducedMotion and leaves the
+// slide out, while opacity still animates (reduced-motion is "tone it down",
+// not "remove all").
 //
 // Router still blocks until onoutroend. Verify:
-// 1. Navigation completes successfully (router unblocks)
-// 2. No transform applied to the page-level motion.div (transform stayed
-//    identity throughout)
-test.describe("Reduced motion respect via MotionConfig", () => {
-  test("transform animations are suppressed under prefers-reduced-motion", async ({
+// 1. The page does not slide while it leaves, nor while the next one enters
+// 2. Navigation completes successfully (router unblocks)
+test.describe("Reduced motion respect via prefersReducedMotion", () => {
+  test("the page fades without the slide under prefers-reduced-motion", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -21,29 +19,50 @@ test.describe("Reduced motion respect via MotionConfig", () => {
       page.getByRole("heading", { name: "Motion Animations" }),
     ).toBeVisible();
 
-    // After the page settled (any opacity entry fade done), check that the
-    // motion.div carries no transform — reduced-motion suppressed the
-    // slide-x animation.
-    await page.waitForTimeout(200);
+    // The transform and the opacity of the page-level <div> (it wraps the
+    // page, whose own <div> holds the heading), frame by frame from here on.
+    const frames = await page.evaluateHandle(() => {
+      const seen = {
+        transforms: new Set<string>(),
+        opacities: new Set<string>(),
+      };
 
-    const transformAtRest = await page.evaluate(() => {
-      // Find the page-level motion.div (it wraps the heading; first
-      // descendant of <main>).
-      const wrapper = document.querySelector<HTMLElement>(
-        "main > div > div",
-      );
-      if (!wrapper) return null;
-      const computed = globalThis.getComputedStyle(wrapper);
-      return computed.transform;
+      const sample = (): void => {
+        const wrapper = document.querySelector("main > div");
+
+        if (wrapper) {
+          const { transform, opacity } = globalThis.getComputedStyle(wrapper);
+
+          seen.transforms.add(transform);
+          seen.opacities.add(opacity);
+        }
+
+        requestAnimationFrame(sample);
+      };
+
+      sample();
+
+      return seen;
     });
 
-    // No transform applied (or matrix identity).
-    expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(transformAtRest);
-
-    // Navigation still completes — router unblocks via opacity-only exit.
     await page.getByRole("link", { name: "About" }).first().click();
     await expect(
       page.getByRole("heading", { name: /Four approaches/ }),
     ).toBeVisible({ timeout: 3000 });
+    // Let the entry play to its end.
+    await page.waitForTimeout(1100);
+
+    const { transforms, opacities } = await frames.evaluate((seen) => ({
+      transforms: [...seen.transforms],
+      opacities: [...seen.opacities],
+    }));
+
+    expect(
+      transforms.filter(
+        (value) => !["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(value),
+      ),
+    ).toStrictEqual([]);
+    // The fade is there, so the frames of the transition were looked at.
+    expect(opacities.length).toBeGreaterThan(5);
   });
 });

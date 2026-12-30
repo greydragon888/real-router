@@ -41,11 +41,10 @@
     </li>
     <li>
       <strong>Reduced motion</strong>: with
-      <code>prefers-reduced-motion: reduce</code>, the transition
-      durations on transform animations should be respected — Svelte's
-      transitions honor the media query when used with
-      <code>reduceMotion: "user"</code> patterns. Implementation
-      detail of the chosen transition function.
+      <code>prefers-reduced-motion: reduce</code>, the page fades
+      without the slide. Svelte's transitions take no notice of the media
+      query by themselves, so <code>TransitionHost.svelte</code> reads
+      <code>prefersReducedMotion</code> from <code>svelte/motion</code>.
     </li>
     <li>
       <strong>Abort safety (rapid clicks)</strong>: click sidebar

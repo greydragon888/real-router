@@ -58,7 +58,7 @@ Every browser that supports the Web Animations API (`element.animate()`):
 - Firefox (all current versions, including those without View Transitions)
 - Safari 13.1+
 
-Svelte's `fly` transition uses transform + opacity, both honor `prefers-reduced-motion` when paired with the `reducedMotion` parameter or via custom transition functions.
+Svelte's `fly` transition uses transform + opacity, and takes no notice of `prefers-reduced-motion` by itself. `TransitionHost.svelte` reads `prefersReducedMotion` from `svelte/motion`: under it the page fades without the slide.
 
 ## How it works
 
@@ -101,7 +101,7 @@ This is router-coordinated, identical in spirit to `route-animations/` and `page
 `src/App.svelte` (~25 LOC):
 - `<RouterProvider>` + `<Layout>` + `<TransitionHost>`
 
-`src/TransitionHost.svelte` (~70 LOC):
+`src/TransitionHost.svelte` (~75 LOC):
 - `{#if !exit.isLeaving}` wraps the page-level `<div>` + `<RouteView>`
 - `in:fly` and `out:fly` transitions; `onoutroend` resolves the router Promise
 
@@ -110,7 +110,7 @@ This is router-coordinated, identical in spirit to `route-animations/` and `page
 - `useRouteExit` returns Promise; resolver kept in closure
 - `onOutroEnd` resolves the in-flight Promise
 
-That's the entire infrastructure. ~210 LOC.
+That's the entire infrastructure. ~215 LOC.
 
 ## Known limits
 
