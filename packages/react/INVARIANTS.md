@@ -168,7 +168,7 @@ between passes.
 
 ## Route Exit (useRouteExit)
 
-Issue [#3375](https://github.com/greydragon888/real-router/issues/3375). An application is drawn at random. Nested views show its pages, the same views under a `<Suspense>`, or a `switch` of the application. Each page has `keepAlive` or not, and it opens at once, never, or sends the visitor on from its layout effect. A page that waits is always under a `<Suspense>`, its own or the one around the views: with none React keeps the page that has left on the screen, and it hears on. The visitor goes from route to route, a 404 among them, and a page on the screen starts to wait for its data.
+Issue [#3375](https://github.com/greydragon888/real-router/issues/3375). An application is drawn at random. Nested views show its pages, the same views under a `<Suspense>`, or a `switch` of the application. Each page has `keepAlive` or not, and it opens at once, never, or sends the visitor on from its layout effect. A page that waits is always under a `<Suspense>`, its own or the one around the views: with none React keeps the page that has left on the screen, and it hears on. The visitor goes from route to route, a 404 among them, and a page on the screen starts to wait for its data. With a `switch`, the visitor does not go from page to page inside a layout that waits: React keeps the first page there, and nothing tells the hook that it has left.
 
 | #   | Invariant                                 | Description |
 | --- | ----------------------------------------- | ----------- |

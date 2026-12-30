@@ -304,6 +304,19 @@ describe("useRouteExit", () => {
       render(h(RouterProvider, { router, children: apps[shownBy] }));
 
       for (const step of steps) {
+        const [page] = PAGES_OF[router.getState()!.name];
+
+        // In a `switch` React keeps the page inside a layout that waits, and
+        // nothing tells the hook that the visitor has gone to another one there.
+        if (
+          shownBy === "a switch" &&
+          waiting.has(page) &&
+          "go" in step &&
+          PAGES_OF[step.go][0] === page
+        ) {
+          continue;
+        }
+
         await act(async () => {
           if ("wait" in step) {
             waiting.add(step.wait);
