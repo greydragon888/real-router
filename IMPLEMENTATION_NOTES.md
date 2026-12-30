@@ -21394,3 +21394,20 @@ In the walks a page has to get the hashes that it gets when it is opened directl
 - A page beside a panel, scrolled or grown while the panel is open, gets the hash that it gets without the panel.
 
 The cells are in `RouterProvider.scroll-spy-container.test.tsx`, and each of the other adapters has such a file. `scroll-spy-retention.stress` holds in React, Preact, Svelte and Vue that a spy which has been turned off keeps no page, and in React `lifecycle-teardown.stress.tsx` counts the observers and the listeners.
+
+## The title of the release PR names the issues of the first lines (2026-12-30)
+
+### Problem
+
+`.changeset/extract-pr-refs.mjs` took every `#N` of the pending changesets for the title of the release PR. A description may also point at an issue that the release leaves open, a known limitation say. The release of #3346 is titled `release: version packages (#3346 #3349 #3462)`, while #3349 and #3462 are open. GitHub closes nothing by such a title, but the history of `master` names a release by issues that it does not carry.
+
+### Solution
+
+The script takes the numbers of the first line of each description, where a changeset names the issue it solves. A changeset that names none there gives the numbers of its whole text, as before. `scripts/tests/extract-pr-refs.test.mjs` runs the script as the workflow does.
+
+### Why
+
+- **The first line is where the number stands.** The releases up to `522ce8a06` consumed 2,077 changesets: 1,977 name an issue in the first line, and 53 only in the text under it, the last of these in a release of 2026-09-14.
+- **The way out is the whole text, not its first number.** `check-changeset.mjs` accepts a number anywhere in the description, so a first line may have none. In 11 of the 53 the first number of the text belongs to another issue, and the one in the name of the file comes later.
+- **The reference stays in the changeset.** A reader of the CHANGELOG needs the link to the limitation, so the title is not repaired by a poorer text.
+- **Checked on every release.** Over the changesets of the 625 releases that had any, the new script gives the title of the old one in 417 and a shorter one in 208. It adds no number and leaves no title empty.

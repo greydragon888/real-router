@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Extract unique `#NN` PR/issue references from all pending changesets and
- * format them as a Release-PR title suffix: `" (#1 #2 #3)"` (leading space so
- * it concatenates onto `release: version packages`). Empty string when none.
+ * Extract the unique `#NN` PR/issue references that the pending changesets name
+ * in the first line of their descriptions, and format them as a Release-PR title
+ * suffix: `" (#1 #2 #3)"` (leading space so it concatenates onto
+ * `release: version packages`). Empty string when none.
  *
- * Replaces the inline `grep -roh '#[0-9]\+' .changeset/*.md | sort -u | tr '\n'
- * ' ' | xargs` in changesets.yml — SAME logic (lexical `sort -u`, matching the
- * historical title order like `(#1052 #123 #37 …)`), free of grep
- * `-o`/`-h`/`-P` portability quirks across runners.
+ * The first line names what the release carries. The text under it may point at
+ * an issue that stays open, so it counts only when the first line names none:
+ * `check-changeset.mjs` accepts a reference anywhere in the description.
  *
  * The CLI block runs only when invoked directly (the `import.meta` guard).
  */
@@ -34,6 +34,21 @@ const CHANGESET_DIR = join(process.cwd(), ".changeset");
  */
 const MIN_REF = 100;
 
+/** @param {string} token `#NN` */
+const isRef = (token) => Number(token.slice(1)) >= MIN_REF;
+
+/** @param {string} text */
+const tokensOf = (text) => text.match(/#\d+/g) ?? [];
+
+/**
+ * @param {string} changeset
+ * @returns {string} the first line of the description
+ */
+function titleOf(changeset) {
+  const description = changeset.split("---\n")[2] ?? changeset;
+  return description.trim().split("\n", 1)[0];
+}
+
 /**
  * @param {string} [dir] changeset directory (defaults to ./.changeset)
  * @returns {string[]} unique `#NN` refs, lexically sorted (matches `sort -u`)
@@ -46,13 +61,10 @@ function extractRefs(dir = CHANGESET_DIR) {
   const refs = new Set();
   const dropped = new Set();
   for (const file of files) {
-    const content = readFileSync(join(dir, file), "utf8");
-    for (const m of content.matchAll(/#(\d+)/g)) {
-      if (Number(m[1]) < MIN_REF) {
-        dropped.add(m[0]);
-        continue;
-      }
-      refs.add(m[0]);
+    const changeset = readFileSync(join(dir, file), "utf8");
+    const inTitle = tokensOf(titleOf(changeset));
+    for (const token of inTitle.some(isRef) ? inTitle : tokensOf(changeset)) {
+      (isRef(token) ? refs : dropped).add(token);
     }
   }
   if (dropped.size > 0) {
@@ -60,7 +72,7 @@ function extractRefs(dir = CHANGESET_DIR) {
       `extract-pr-refs: ignored ${String(dropped.size)} sub-#${String(MIN_REF)} token(s) as prose, not references: ${[...dropped].sort().join(" ")}\n`,
     );
   }
-  // Lexical sort to mirror the previous `sort -u` (e.g. "#1052" < "#123" < "#37").
+  // Lexical order, as `sort -u` gives: "#1052" < "#123" < "#37".
   return [...refs].sort();
 }
 
