@@ -9116,6 +9116,9 @@ Three findings (#1215, #1216, #1217) read as independent bugs but shared one str
 
 1. **Reconcile-from-state on (re)creation and first-subscribe.** A source initializes its snapshot from authoritative state and catches up when the first listener re-attaches — the `createRouteSource` / #765 pattern.
 2. **Reconcile triggers observe the authoritative source's full change surface.** #1216: the router-`subscribe` callback re-resolves + re-observes when the tracked container has detached (navigation is exactly when route-tied containers mount / die) — Option A, keeping #780's container-scoped MO.
+
+   > **Superseded in part (2026-12-30, #3346).** The premise of #1216 holds for Solid alone: the other five adapters draw the next page after the commit, so the container is on the page still when the router calls. The spy asks the app for it at each look and after each event that can change the answer. See "The scroll spy follows the box that the app names now".
+
 3. **Lifecycle-shared state is generation-scoped.** #1217: a generation token; instances act only while current (this is _also_ the #1357 discipline — one fix, two classes).
 
 **By-design exception (reconcile-from-state).** Not every source reconciles — some are **event streams**, not state mirrors, and correctly observe only future events: `createErrorSource` / `createTransitionSource` / rx `events$`. #1215 was resolved **WONTFIX by-design** (D2): an error is a transient event, not persistent state; the router retains no "last error" to replay, and an error before the first subscriber surfaces on the navigation promise, not the source. Adding a `getLastError()` retention to reconcile it would be a false symmetry with `getState()`. The contract is: **state mirrors reconcile; event streams do not** — the split is deliberate and documented (sources README, PR-B / #1208 fold). (#3065 made the sources README a landing; the `sources-package` wiki page holds the note now.)
@@ -20054,6 +20057,8 @@ A reader gives the answer the failed operation would end in, and one line carrie
 
 > **Updated (2026-12-25, #3336).** What this record says of Vue no longer holds: a new options object keeps the announcer and the scroll restoration, and a function written into a `reactive` options object is taken over. The spy still follows another function, for the options object stays one of its sources. See "The provider of Vue watches each option by itself".
 
+> **Updated (2026-12-30, #3346).** The scroll spy asks for `scrollContainer` when it needs it as well, in all six adapters, so what is left of it below is gone. See "The scroll spy follows the box that the app names now".
+
 **Problem.** A function that an app writes in the options of `RouterProvider` sees the state of the render that made it. A helper got the options once, as it was made, and went on calling the first function. After a language switch React and Preact announced every page in the old language, until a reload; Svelte, Solid and Angular did it too when the app gave another function, and Solid and Angular when it gave another `prefix`. `scrollContainer` of `scrollRestoration` had the same defect in React, Preact and Svelte. An element that a component keeps in its state is `null` in the first render, so in React and Preact the helper scrolled the window for good, and Back lost the position in the container. The `eslint-disable` comments of these effects said that the function may stay the first one.
 
 **Solution.** A helper asks when it needs the answer.
@@ -20170,6 +20175,8 @@ The utility lives longer, so it has to see another function of the app. The anno
 `queuePostFlushCb` runs between the patch and those hooks and asks no `<Suspense>`. `vue` exports it with its type (read in 3.3.0, 3.4.38 and 3.5.46), and its API reference does not list it.
 
 **Why the spy keeps its rebuild.** The options object itself is one of the sources of the spy, as it was in effect before. The spy keeps the function that it is made with, so the function has to be a source, and that alone is not enough. With a function that the app names once, two pages that worked would break: one that Vue patches in place, `/products/1` into `/products/2`, keeps the section of the page before in the URL until the user scrolls, and one that brings a container of its own, with a loading bar that renders after it, leaves the spy in the old container. A new spy looks for its container and starts with a report of every anchor. Once the spy asks for the container each time (#3346), the object can leave its sources.
+
+> **Superseded (2026-12-30, #3346).** It asks each time now, and the object has left its sources: a new one with the same `selector` and `rootMargin` keeps the spy. See "The scroll spy follows the box that the app names now".
 
 **What an app with inline options sees for the first time.** The utilities do what they have always done for one object that the app makes in `setup`.
 
@@ -20887,6 +20894,8 @@ To lower a dependency on purpose, change its range or add an override. Both chan
 - An app that takes the section of the address off the page, when no anchor enters the zone or leaves it by that, leaves its hash until the reader comes to the next one. The observer has nothing to report. So it is with a jump over several headings on a page where none has been the current one yet.
 - `scrollContainer` is taken as the spy is made, and a page that brings a scroll box of its own is watched through the box of the page left (#3346).
 
+> **Superseded in part (2026-12-30, #3346).** The spy follows the box that the app names now, so the last item is gone. See "The scroll spy follows the box that the app names now".
+
 **The guard.** `tests/property/dom-utils/scrollSpy.properties.ts` in React runs links, opened addresses, new queries and the reader's scrolls in any order over pages of sections of any height, against a model of the page. The cells are in `RouterProvider.scroll-spy-reader.test.tsx`, one for each thing named above; the other adapters have a cell for each of the two issues, and Solid has those of a page that waits in `RouterProvider.waiting-page.test.tsx`.
 
 ## Copies of one build of core are one core (#3399, 2026-12-27)
@@ -21288,3 +21297,100 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 **What stays.** A page that redirects from its own `useEffect` is painted for a frame, since Preact runs that effect after the paint, too. The four routers above do not show it.
 
 **Measured (2026-12-30).** Bursts of random navigations, with refusals and redirecting pages among them, over an application of nested views and links. The DOM was compared with a fresh mount on the same router, before a paint and after it: no difference in 20 569 comparisons on 10.28.2, nor in as many on 11.3.0. The controls differ: 0.27.1 in 336 and 359 of 698, the hook of `preact/compat` in 87 of 2054 on either. The package is 45 bytes larger (gzip), and an application 35 to 50; with the hook of `preact/compat` it would be 84 to 190 larger. In Chromium, medians of 14 rounds, a mount of 1000 links takes as long as before, but 0.4 to 0.5 ms of it has moved ahead of the paint. A navigation past 1000 links that do not change takes as long, and one that changes the params of 200 links 2 to 4 % longer. A synchronous navigation with 100 components on `useRouterTransition` takes 0.13 ms instead of 0.08 on 10.29.8, and 0.08 instead of 0.07 on 11.3.0.
+
+## The scroll spy follows the box that the app names now (#3346, 2026-12-30)
+
+### Problem
+
+`scrollContainer` is a function of the app that names the box that scrolls. The spy built its observers for the answer of the moment when it was made, and looked for another one in two cases: something had changed inside the box that it watched, or a navigation found that box off the page (#1216). A page with a box of its own brings neither. React, Preact, Vue, Svelte and Angular draw the next page after the commit, so the old box was on the page still when the router called, and nothing changed inside it afterwards.
+
+- **The URL kept the section of the page that had left,** `/cart#home-5`, and did not follow the reader on the next page. So it was with tabs that hide or unmount their boxes, with a page that draws its box when its data has come, and in Solid too when an exit animation kept the page before.
+- **A box in the state of a component was never found** in React and Preact. The spy kept the function of the first render, and that one answers `null` for good. In Svelte another function had no effect.
+- **An element that had left the page went on being the box.** Solid leaves it in the variable that a `ref` has filled. The next page without a box kept the hash of the one before. The scroll restoration asks the same function: a page without a box did not open at its top, and its position was saved as that of the dead box.
+- **In Vue the last section never got into the URL** with the options in the template of a component that renders as the page scrolls. The provider made a new spy for each new options object, which covered a part of the first defect (#3336), and each new spy took the hash of the one before it for a place that the reader had not left yet.
+- **On the not-found page the app got a navigation error.** The spy writes a hash by a navigation to the current route, and `navigate` refuses `UNKNOWN_ROUTE`.
+
+### Solution
+
+The spy asks the function whenever it is about to judge the page, and after each event that can change the answer. When the answer is another box, it builds its observers anew for that one (`goOver` of the observer pair).
+
+- **At each look** (`catchUp()`), so that no hash is written for a box that the app does not name.
+- **In the frame after a commit of the router, and after other options** (`createContainerQuestion`), and once more when the wait after a navigation ends. The providers of React, Preact, Vue and Svelte hand over the function of the moment through a getter, and call `askContainer()` for a new options object. Svelte does so for the state that the function reads, too. Solid and Angular hand over a copy of the options of the mount.
+- **When the box comes on the screen or leaves it,** by one more `IntersectionObserver`, on the box itself. While the box is off the screen the spy watches the changes of `document.body` as well, for the next box comes outside of the old one.
+- **When another box scrolls.** Two boxes may both be on the screen, and nothing tells that the app has gone over from one to the other. Only an app that gives a function has this listener.
+
+`scroll-container.ts` asks the function for the spy and for the scroll restoration. An element that one of them has seen on the page, and that is there no more, counts as `null`. One that the page does not have yet is the answer: Solid fills a `ref` before the element gets into the document, and with `<Loading>` long before. When the router leaves such a page before its data has come, `leaveContainer()` takes note that this one never will.
+
+A place that the address names is the current one until the reader scrolls (#3369). Among boxes these rules go with it.
+
+- **The place belongs to a page (`home`).** When the app has gone over to another box, the address names no place there, unless the place is in that box. A place that is in no box, a title above it say, counts beside any.
+- **Each box has a memory of its own (`Stay`):** its page, the hash of the address, what was in the zone, and how far down the box was as the app left it. Back in the box, the section of that hash is the current one again: the same element, or one drawn anew while the box is as it was left. For a section that a link has named, "as it was left" means that the reader has not scrolled the box since. Another page in the box begins anew, and so does one that a navigation has taken to a place or to its top.
+- **The memory outlives a visit.** A dialog may have a path of its own, and then the page under it is another visit when it closes. On the same path the memory counts if the page has stayed on the screen, if it had no hash, or if the box is as it was left. On another path the box has to be as it was left, with the very element in it.
+- **A box without sections has a memory too:** its page has back the hash that the address had over it. The browser reports nothing of such a box, so the spy looks at it by itself.
+- **Boxes lie one over the other (`depth`).** Going back to a box closes those that have opened over it. Its page then has back the hash that the address had over it, an empty one too. What is closing may take its time to slide away, and over a page that scrolls the window its sections are among those of the window: they are no news until the page scrolls.
+
+On the not-found page the spy writes nothing.
+
+### Why
+
+- **A frame after the commit, and not in the listener of the router.** An app that navigates in an effect runs the listener inside that effect, which then tracks what the app's function reads. With the question in the listener itself each click after a sign-out led back to the login page in Vue, Svelte and Angular. In Solid the spy waits for the page of the commit anyway. An error of the function stops nothing there either. The commit of a start, and the one that ends a hydration, are the exception: where the page shows the section of the address already, the spy looks at once.
+- **Rejected: the variant that the issue advised,** which asks in a microtask after the commit, once more 250 ms later, and at every scroll. On pages with long sections it kept the hash of the page before where that page stayed for a second, however the app named its box: by a query, a `ref`, a variable or a state. A tab got its hash at the reader's next scroll only. It also calls the function in every frame of a scroll.
+- **Rejected: a `MutationObserver` over `document.body` all the time.** #780 had taken it off for its price and #1216 declined to bring it back, and it does not hear of a tab that hides with `hidden`: no child list changes.
+- **Rejected: an address that names nothing once the app has named another box.** A page whose title stands above its box lost the hash of the title when the box came with the data.
+- **Rejected: every element out of the document counts as `null`.** On a Solid page that waits for its data the window stood in for the box, and the hash that the address had named went.
+- **Rejected: a memory without the stack.** A dialog that the app keeps, opened again over another section, brought back the hash of the page as it had been at its first opening.
+- **Rejected: a simpler spy, tried in three shapes.** The memory of the boxes is some 350 of the 463 lines that `scroll-spy.ts` has grown by, and a prototype was made without it in each shape. Each kept the hash of the page before where that page stayed under the next one and the box of the next one came with its data.
+  - The section told from where the page stands now, and from nothing else: a section that a link names and that loads later than half a second gave way to the heading above it (#3370), and a heading that stands after the text in the document, in the column beside it, was named whatever the reader had come to.
+  - The spy as it is, with the last hash and the `scrollTop` of each box for a memory: a page that had moved a little under a panel kept the section of the panel once it had closed.
+  - The spy as it is, without a memory: a tab that was hidden in the middle of a long section came back with the hash of the other tab.
+
+### Measured
+
+On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "The release" is `24258c609`.
+
+| Right answers                                                                                                 | In the release  | Now        |
+| ------------------------------------------------------------------------------------------------------------- | --------------- | ---------- |
+| Pages with a box of their own, in six adapters: the page before stays for 0, 400 or 1000 ms                   | 12 of 216       | 216 of 216 |
+| The page before leaves at once, and the next box comes with its data, after 100, 600 or 1200 ms               | 36 of 216       | 216 of 216 |
+| The page before leaves at once, and the next page has no box and scrolls the window                           | 12 of 108       | 108 of 108 |
+| The app keeps its box in a `ref`, a variable or a state, and the page before stays for 0 or 1000 ms           | 27 of 108       | 108 of 108 |
+| Random walks among such pages and pages without a box, in six adapters                                        | 92 or 93 of 204 | 201 of 201 |
+| A dialog over such a page is scrolled and closed, in six adapters                                             | 0 of 18         | 18 of 18   |
+| Tabs that unmount, or hide by `hidden` or `display: none`, in six adapters                                    | 0 of 108        | 108 of 108 |
+| Tabs one over the other that hide by `visibility: hidden`: the hash goes over as the reader scrolls           | 0 of 36         | 36 of 36   |
+| A low list whose box a component keeps in its state, in six adapters                                          | 12 of 36        | 36 of 36   |
+| The not-found page is opened and scrolled, in six adapters: no navigation error                               | 0 of 36         | 36 of 36   |
+| Tabs, two panes, drawers, a `<Suspense>` around the pages and the not-found page, in React and Preact         | 0 of 120        | 120 of 120 |
+| Pages that sleep in React and Vue, and in Vue a `<Suspense>` around the pages and the options in the template | 0 of 24         | 24 of 24   |
+| Panels, dialogs and tabs in React, 83 scenes in each browser                                                  | 62 of 83        | 78 of 83   |
+
+In the walks a page has to get the hashes that it gets when it is opened directly. In the release a walk races with the timers of the spy, so the count moves by one from run to run. Of the five scenes that are wrong now the release has three right: two with `scrollRestoration`, named below, and a page that the reader moves by 60 px under an open panel, where the spy names the section that it names without a panel.
+
+- **The price.** In a scroll of 300 frames the app's function is called 16 to 32 times, against none in the release, and 300 times where another box scrolls, once for each `scroll` event. A chat that grows beside the box costs nothing, as in the release. In Chromium a React app that renders in each frame of the scroll, with the options inline, comes to 351 calls against 62, with 31 scans of the page as in the release; one in Vue to 351 against 603, with 31 scans against 301 and no new observer against 300. `@real-router/react` has grown from 10.80 to 12.17 kB gzip.
+
+### What it leaves
+
+- **A box that has left the page before the spy has seen it there** is taken for one that has yet to come (#3462). A change of the page is looked at 250 ms after it, so a reader who goes on sooner, from a page whose box has just come with its data, leaves such a box in a variable of the app that nothing clears. The spy waits for it until a navigation leads to another page.
+- **A panel with a path and a box of its own beside `scrollRestoration`.** The section of the panel is in the address now, and a link that closes the panel brings it along. The page has no such section, so the restoration opens it at its top. In the release the hash was the one of the page still, and the page stayed there. Going back, a link with `replace` and a link with the `hash` of the section keep the place.
+- While an exit animation keeps the page before, `scrollContainer` finds its box, and the URL can name a section there for that time.
+- Of two boxes that both stay on the screen nothing tells which one the app names now when it is the same function that answers, and there is neither a navigation nor a new options object. The hash goes over with the reader's next scroll. A tab that hides by `visibility: hidden` stays on the screen for the browser. In Solid and Angular a function that reads a signal is such a case, and in every adapter a dialog that opens without a word.
+- With no section in the zone the hash of the page before stays, as in the release.
+- A link without a hash that leads from `/guide#top`, a title above the box, to a page with a box of its own gives that page its first section. With one box for all pages, it is `/api#top`, as in the release.
+- A reader who scrolls the page while a dialog is sliding away over it may leave a section of the dialog in the URL, as in the release.
+- The memory does not follow a page whose own box is replaced under a dialog: with no section in the zone of the new one the hash of the dialog stays. So it does over a page that scrolls the window and has no section at all, as in the release.
+- A box in a shadow tree that comes some time after the one before it has gone is found at the next navigation, or with other options. The observer of the page sees nothing of a shadow tree, and the window hears no scroll there.
+- An app whose box stays off the screen pays for the changes of the whole page meanwhile, as one without a `scrollContainer` does all the time.
+- An error of the app's function is an uncaught error of a frame, as one that comes with a scroll always was. The release called the function at a navigation only where the box had left the page already, and the router logged an error then. Now each navigation to a page without the box calls it.
+- One box of the layout may serve all pages and wait for its first data in a `<Loading>` of Solid. If the reader leaves before they come, the window stands in for the box until it is there, and the hash of a link can give way to a section of the window, a menu say.
+
+### The guard
+
+`tests/property/dom-utils/scrollSpyContainer.properties.ts` in React has five properties.
+
+- A walk among four pages, each with a box or without one, that leave at once or late, hide, or share a box: the last page has to get the hashes that it gets when it is opened directly, and each hash on the way has to name a section of the box of that moment, or be one that the address has had on this page.
+- One page opens over another and closes, and the one under it has its hash back.
+- A visitor goes on to another page and back, and one hash and one navigation are allowed.
+- Two dialogs open and close in any order, with a path of their own or without, over a page that is drawn anew, loads its data again and is led to a section by links. Whenever they are closed, the page has its hash.
+- A page beside a panel, scrolled or grown while the panel is open, gets the hash that it gets without the panel.
+
+The cells are in `RouterProvider.scroll-spy-container.test.tsx`, and each of the other adapters has such a file. `scroll-spy-retention.stress` holds in React, Preact, Svelte and Vue that a spy which has been turned off keeps no page, and in React `lifecycle-teardown.stress.tsx` counts the observers and the listeners.

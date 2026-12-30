@@ -328,6 +328,10 @@ const TRANSPORTS = new Map<string, string>([
     "shared/dom-utils/route-announcer.ts › resolveText().getCustomText",
     "the `getAnnouncementText` option",
   ],
+  [
+    "shared/dom-utils/scroll-container.ts › NamesContainer.scrollContainer",
+    "the `scrollContainer` option",
+  ],
 ]);
 
 const OWN = "the package's own";
@@ -1279,11 +1283,7 @@ const RESULTS = new Map<string, string>([
     TYPED_VALUE,
   ],
   [
-    "shared/dom-utils/scroll-restore.ts › resolveContainer › call:ScrollRestorationOptions.scrollContainer",
-    TYPED_VALUE,
-  ],
-  [
-    "shared/dom-utils/scroll-spy.ts › resolveContainer › call:ScrollSpyOptions.scrollContainer",
+    "shared/dom-utils/scroll-container.ts › resolveContainer › call:NamesContainer.scrollContainer",
     TYPED_VALUE,
   ],
   [
@@ -1482,6 +1482,10 @@ const CONSUMED = new Map<string, string>([
 /** The calls only the token scan reads, as `file › owner › name`: a component's script, a dependency's dispatch. */
 const TOKEN_PLACES = new Map([
   [
+    "packages/svelte/src/RouterProvider.svelte › <module> › scrollContainer",
+    TYPED_VALUE,
+  ],
+  [
     "packages/svelte/src/components/Lazy.svelte › <module> › loader",
     "consumed:Lazy",
   ],
@@ -1519,7 +1523,6 @@ const TOKEN_NAMES = new Set([
   "fallback",
   "fn",
   "getChildren",
-  "getContainer",
   "getCustomText",
   "getResult",
   "guardedLeave",
@@ -1582,13 +1585,6 @@ const DIFFERENCE = {
     "shared/browser-env/popstate-handler.ts › onHashchange › handler",
     "shared/browser-env/popstate-handler.ts › onPopstate › handler",
     "shared/browser-env/validation.ts › createOptionsValidator › validate",
-    "shared/dom-utils/scroll-spy.ts › createObserverPair › getContainer",
-    "shared/dom-utils/scroll-spy.ts › isRightAt › getContainer",
-    "shared/dom-utils/scroll-spy.ts › measure › getContainer",
-    "shared/dom-utils/scroll-spy.ts › meet › getContainer",
-    "shared/dom-utils/scroll-spy.ts › observeMatches › getContainer",
-    "shared/dom-utils/scroll-spy.ts › reconcile › getContainer",
-    "shared/dom-utils/scroll-spy.ts › scrollsPage › getContainer",
   ],
 };
 
@@ -2691,7 +2687,7 @@ describe("the census reads what the packages outside core hand the application (
       ),
       other: applies(
         CUSTOM_BROWSER,
-        "shared/dom-utils/scroll-spy.ts › resolveContainer › call:ScrollSpyOptions.scrollContainer",
+        "shared/dom-utils/scroll-container.ts › resolveContainer › call:NamesContainer.scrollContainer",
       ),
       protocol: applies(CUSTOM_BROWSER, "shared/x.ts › f › then:then"),
     }).toStrictEqual({ member: true, other: false, protocol: false });

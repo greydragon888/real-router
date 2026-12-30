@@ -535,7 +535,9 @@ describe("ScrollSpy — Property Tests", () => {
       await router.start();
     }
 
-    const helpers = [createScrollSpy(router, { selector: "section" })];
+    const helpers: { destroy: () => void }[] = [
+      createScrollSpy(router, { selector: "section" }),
+    ];
 
     if (behavior !== "none") {
       helpers.push(

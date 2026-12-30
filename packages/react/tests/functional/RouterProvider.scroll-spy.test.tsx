@@ -824,7 +824,8 @@ describe("RouterProvider — scrollSpy", () => {
       vi.advanceTimersByTime(300);
     });
 
-    expect(ioInstances).toHaveLength(base + 1);
+    // One for the anchors, and one for the container itself.
+    expect(ioInstances).toHaveLength(base + 2);
     expect(ioInstances.at(-1)?.options?.root).toBe(container);
     expect(ioInstances.at(-1)?.observed.has(anchor)).toBe(true);
   });
@@ -892,9 +893,7 @@ describe("RouterProvider — scrollSpy", () => {
     expect(ioInstances.at(-1)?.options?.root).toBeNull();
   });
 
-  // #1216: the container-scoped MutationObserver cannot see the container's
-  // own removal, a mutation of its parent; a navigation, when a route-tied
-  // container mounts or unmounts, re-resolves it.
+  // #1216: the spy asks for the container in the frame after a navigation.
   it("re-observes a remounted scroll container after a navigation (#1216)", async () => {
     let container = document.createElement("div");
     const a1 = document.createElement("section");
@@ -916,6 +915,10 @@ describe("RouterProvider — scrollSpy", () => {
 
     expect(ioInstances.at(-1)?.observed.has(a1)).toBe(true);
 
+    // The spy has asked for the container that it was made with.
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
     container.remove();
 
     const remounted = document.createElement("div");
@@ -928,6 +931,7 @@ describe("RouterProvider — scrollSpy", () => {
 
     await act(async () => {
       await router.navigate("about");
+      vi.advanceTimersByTime(20);
     });
 
     expect({
@@ -958,6 +962,30 @@ describe("RouterProvider — scrollSpy", () => {
     });
 
     expect(ioInstances).toHaveLength(base);
+  });
+
+  it("a report of the container that comes after the unmount starts no watching", () => {
+    const container = document.createElement("div");
+
+    document.body.append(container);
+
+    const { unmount } = render(
+      <RouterProvider
+        router={router}
+        scrollSpy={{ selector: "[id]", scrollContainer: () => container }}
+      >
+        <div />
+      </RouterProvider>,
+    );
+    // The observer of the container itself takes no options.
+    const presence = ioInstances.findLast(({ options }) => !options)!;
+    const watch = vi.spyOn(MutationObserver.prototype, "observe");
+
+    unmount();
+    // The browser had it on the way.
+    presence.trigger([buildEntry(container, 0, false)]);
+
+    expect(watch).not.toHaveBeenCalled();
   });
 
   it("does NOT recreate the IO when the container is unchanged across reconciles", () => {

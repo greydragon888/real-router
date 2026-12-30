@@ -500,7 +500,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
           }
 
           observe(): void {
-            /* no-op */
+            this.record.disconnected = false;
           }
 
           disconnect(): void {
@@ -526,7 +526,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
         const handle = createScrollSpy(router, { selector: "[id]" });
 
         expect(ioRecords).toHaveLength(1);
-        expect(moRecords).toHaveLength(1);
+        expect(moRecords).toStrictEqual([{ disconnected: false }]);
 
         for (let i = 0; i < n; i++) {
           expect(() => {

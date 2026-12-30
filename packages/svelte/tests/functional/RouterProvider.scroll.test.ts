@@ -406,6 +406,31 @@ describe("RouterProvider — scrollRestoration", () => {
     );
   });
 
+  it("scrolls the window once the container has left with its page (#3346)", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    const container = document.createElement("div");
+
+    container.scrollTo = () => undefined;
+    document.body.append(container);
+    renderScroll(router, { scrollContainer: () => container });
+    // It leaves with its page, once the position there has been saved.
+    router.subscribe(() => {
+      container.remove();
+    });
+    await router.navigate("about");
+    setScrollY(900);
+    scrollTo.mockClear();
+    await router.navigate("home");
+
+    expect({
+      saved: JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as unknown,
+      scrolls: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: { "/": 0, "/about": 900 },
+      scrolls: [[{ top: 0, left: 0, behavior: "auto" }]],
+    });
+  });
+
   // ── scrollContainer that the app replaces (#3335) ─────────────────────────
 
   it.each<
@@ -424,6 +449,7 @@ describe("RouterProvider — scrollRestoration", () => {
         element.scrollTo = () => {
           scrolled.push(name);
         };
+        document.body.append(element);
 
         return () => element;
       };
@@ -462,6 +488,8 @@ describe("RouterProvider — scrollRestoration", () => {
     const boxes = { first: () => elements.first, last: () => elements.last };
     const app: { next?: () => void } = {};
 
+    document.body.append(elements.first, elements.last);
+
     // The app hears a navigation before its provider does, and names the box of
     // the page that comes while the one that goes is still on the screen.
     router.subscribe(() => app.next?.());
@@ -498,6 +526,9 @@ describe("RouterProvider — scrollRestoration", () => {
       document.createElement("div"),
       document.createElement("div"),
     ];
+
+    document.body.append(list, item);
+
     const { component } = render(RouterProviderSignOut, {
       props: { router, boxes: [() => list, () => item] },
     });

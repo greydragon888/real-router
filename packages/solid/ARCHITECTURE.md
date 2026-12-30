@@ -47,6 +47,7 @@ src/
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (see root CLAUDE.md)
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer (a11y aria-live region)
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer: the box that `scrollContainer` names now, for the two scroll helpers
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (opt-in: the hash follows the section on screen)
 │   ├── view-transitions.ts     # createViewTransitions (opt-in View Transitions API integration)

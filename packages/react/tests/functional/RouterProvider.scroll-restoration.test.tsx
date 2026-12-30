@@ -88,7 +88,7 @@ describe("RouterProvider scrollRestoration over a real router", () => {
   let frames: FrameRequestCallback[];
   let scrollTo: Mock<(opts: ScrollToOptions) => void>;
   let router: Router;
-  const anchors: HTMLElement[] = [];
+  const placed: HTMLElement[] = [];
 
   /** Runs one frame: the callbacks queued so far. */
   const frame = (): void => {
@@ -127,15 +127,23 @@ describe("RouterProvider scrollRestoration over a real router", () => {
     await until(() => router.getState()?.path === path);
   };
 
+  /** An element of the app, on the page until the end of the cell. */
+  const place = (): HTMLElement => {
+    const element = document.createElement("div");
+
+    document.body.append(element);
+    placed.push(element);
+
+    return element;
+  };
+
   /** An element with `id`, whose `scrollIntoView` the cell reads. */
   const anchor = (id: string): Mock => {
-    const element = document.createElement("div");
+    const element = place();
     const scrollIntoView = vi.fn();
 
     element.id = id;
     element.scrollIntoView = scrollIntoView;
-    document.body.append(element);
-    anchors.push(element);
 
     return scrollIntoView;
   };
@@ -178,7 +186,7 @@ describe("RouterProvider scrollRestoration over a real router", () => {
     });
     Reflect.deleteProperty(document.documentElement, "scrollHeight");
 
-    for (const element of anchors.splice(0)) {
+    for (const element of placed.splice(0)) {
       element.remove();
     }
 
@@ -224,7 +232,7 @@ describe("RouterProvider scrollRestoration over a real router", () => {
     });
 
     it("scrollContainer: a push lands the container at the top and leaves the window", async () => {
-      const pane = document.createElement("div");
+      const pane = place();
       const paneScrollTo = vi.fn();
 
       pane.scrollTo = paneScrollTo;
@@ -244,7 +252,7 @@ describe("RouterProvider scrollRestoration over a real router", () => {
 
     it("scrollContainer: Back restores the position of the container that the app gives now (#3335)", async () => {
       const createPane = (): HTMLElement => {
-        const pane = document.createElement("div");
+        const pane = place();
 
         pane.scrollTo = (opts?: ScrollToOptions | number) => {
           pane.scrollTop = (opts as ScrollToOptions).top ?? 0;
@@ -364,7 +372,7 @@ describe("RouterProvider scrollRestoration over a real router", () => {
 
         expect(y, "the window stands in, and the page holds 1200").toBe(1200);
 
-        pane = document.createElement("div");
+        pane = place();
         pane.scrollTo = paneScrollTo;
         flush();
 

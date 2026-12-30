@@ -1398,11 +1398,6 @@ const COUNT_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "shared/dom-utils/scroll-spy.ts",
-    form: "N code-artifacts",
-    count: 1,
-  },
-  {
     file: "shared/ssr/deferWireFormat.ts",
     form: "N code-artifacts",
     count: 1,

@@ -114,6 +114,7 @@ describe("RouterProvider — scrollRestoration", () => {
     router.stop();
     sessionStorage.clear();
     history.scrollRestoration = "auto";
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
   });
 
@@ -451,6 +452,42 @@ describe("RouterProvider — scrollRestoration", () => {
     );
   });
 
+  it("scrolls the window once the container has left with its page (#3346)", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    const container = document.createElement("div");
+
+    container.scrollTo = () => undefined;
+    document.body.append(container);
+    render(
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ scrollContainer: () => container }}
+      >
+        <div />
+      </RouterProvider>,
+    );
+    // It leaves with its page, once the position there has been saved.
+    router.subscribe(() => {
+      container.remove();
+    });
+    await act(async () => {
+      await router.navigate("about");
+    });
+    setScrollY(900);
+    scrollTo.mockClear();
+    await act(async () => {
+      await router.navigate("home");
+    });
+
+    expect({
+      saved: JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as unknown,
+      scrolls: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: { "/": 0, "/about": 900 },
+      scrolls: [[{ top: 0, left: 0, behavior: "auto" }]],
+    });
+  });
+
   // ── scrollContainer that the app replaces (#3335) ─────────────────────────
 
   it("scrolls the container that the app keeps in its state", async () => {
@@ -505,6 +542,7 @@ describe("RouterProvider — scrollRestoration", () => {
         element.scrollTo = () => {
           scrolled.push(name);
         };
+        document.body.append(element);
 
         return () => element;
       };

@@ -58,8 +58,11 @@ src/
 │   ├── index.ts                # Barrel re-exports
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer — the box that `scrollContainer` names now, for the two scroll helpers
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
+│   ├── scroll-spy.ts           # createScrollSpy — opt-in, the hash follows the section on screen
 │   ├── view-transitions.ts     # createViewTransitions — opt-in View Transitions API integration
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the end of hydration is no navigation
 │   └── direction-tracker.ts    # createDirectionTracker — back/forward annotation. Exported from src/index.ts but NOT consumed by the Preact RouterProvider; consumers opt in manually (install before usePlugin(browserPlugin)).
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request

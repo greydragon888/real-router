@@ -781,7 +781,8 @@ describe("RouterProvider — scrollSpy", () => {
     moInstances.at(-1)?.trigger([]);
     vi.advanceTimersByTime(300);
 
-    expect(ioInstances).toHaveLength(base + 1);
+    // One for the anchors, and one for the container itself.
+    expect(ioInstances).toHaveLength(base + 2);
     expect(ioInstances.at(-1)?.options?.root).toBe(container);
     expect(ioInstances.at(-1)?.observed.has(anchor)).toBe(true);
   });

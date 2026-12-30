@@ -420,7 +420,7 @@ describe("RouterProvider and a page that waits for its data", () => {
       scrollContainer: () => document.querySelector("main"),
     };
     let observers: {
-      root: Element | null;
+      options: IntersectionObserverInit;
       see: (anchor: Element) => void;
     }[];
 
@@ -436,10 +436,10 @@ describe("RouterProvider and a page that waits for its data", () => {
 
           constructor(
             tell: (entries: Partial<IntersectionObserverEntry>[]) => void,
-            { root }: { root: Element | null },
+            options: IntersectionObserverInit = {},
           ) {
             observers.push({
-              root,
+              options,
               see: (target) => {
                 tell([
                   {
@@ -463,23 +463,24 @@ describe("RouterProvider and a page that waits for its data", () => {
       await vi.advanceTimersByTimeAsync(150);
     };
     const address = (): string => location.pathname + location.hash;
+    /** The containers whose anchors have been watched, one after another. */
+    const watched = (): (string | undefined)[] =>
+      observers
+        // The one that watches a container itself has no margin.
+        .filter(({ options }) => options.rootMargin !== undefined)
+        .map(({ options }) => (options.root as Element | null)?.id);
 
     it("goes over to the container of a page once that page is there", async () => {
       const { finish } = mountApp({ scrollSpy });
 
       await open(WAITS);
 
-      expect(observers.map(({ root }) => root?.id)).toStrictEqual([
-        "box-of-home",
-      ]);
+      expect(watched()).toStrictEqual(["box-of-home"]);
 
       await finish();
       runFrames();
 
-      expect(observers.map(({ root }) => root?.id)).toStrictEqual([
-        "box-of-home",
-        "box-of-about",
-      ]);
+      expect(watched()).toStrictEqual(["box-of-home", "box-of-about"]);
 
       // Until then the navigation may take the page to its top.
       vi.advanceTimersByTime(500);
@@ -604,7 +605,7 @@ describe("RouterProvider and a page that waits for its data", () => {
 
       runFrames();
 
-      expect(observers).toHaveLength(1);
+      expect(watched()).toStrictEqual(["box-of-home"]);
       expect(listen).not.toHaveBeenCalled();
     });
   });

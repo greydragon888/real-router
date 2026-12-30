@@ -31,6 +31,7 @@ describe("provideRealRouter — scrollRestoration", () => {
     router.stop();
     sessionStorage.clear();
     history.scrollRestoration = "auto";
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
     TestBed.resetTestingModule();
   });
@@ -94,7 +95,7 @@ describe("provideRealRouter — scrollRestoration", () => {
 
     anchor.id = "part";
     anchor.scrollIntoView = anchorScrollIntoView;
-    document.body.append(anchor);
+    document.body.append(anchor, list);
     list.scrollTo = listScrollTo;
     list.scrollTop = 700;
     TestBed.configureTestingModule({
@@ -114,7 +115,6 @@ describe("provideRealRouter — scrollRestoration", () => {
     globalThis.location.hash = "#part";
     await router.navigate("users");
     globalThis.location.hash = "";
-    anchor.remove();
 
     expect({
       anchor: anchorScrollIntoView.mock.calls,
@@ -126,6 +126,41 @@ describe("provideRealRouter — scrollRestoration", () => {
       list: [[{ top: 0, left: 0, behavior: "smooth" }]],
       own: JSON.stringify({ "/": 700 }),
       shared: null,
+    });
+  });
+
+  it("scrolls the window once the container has left with its page (#3346)", async () => {
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+    const container = document.createElement("div");
+
+    container.scrollTo = () => undefined;
+    document.body.append(container);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, {
+          scrollRestoration: { scrollContainer: () => container },
+        }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+    // It leaves with its page, once the position there has been saved.
+    router.subscribe(() => {
+      container.remove();
+    });
+    await router.navigate("users");
+    Object.defineProperty(globalThis, "scrollY", {
+      value: 900,
+      configurable: true,
+    });
+    scrollTo.mockClear();
+    await router.navigate("home");
+
+    expect({
+      saved: JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as unknown,
+      scrolls: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: { "/": 0, "/users": 900 },
+      scrolls: [[{ top: 0, left: 0, behavior: "auto" }]],
     });
   });
 
@@ -191,6 +226,7 @@ describe("provideRealRouter — scrollRestoration", () => {
     const other = document.createElement("div");
     const scrollRestoration = { scrollContainer: () => list };
 
+    document.body.append(list, other);
     list.scrollTop = 700;
     TestBed.configureTestingModule({
       providers: [provideRealRouter(router, { scrollRestoration })],
@@ -214,6 +250,7 @@ describe("provideRealRouter — scrollRestoration", () => {
       }
     }
 
+    document.body.append(list);
     list.scrollTop = 700;
     TestBed.configureTestingModule({
       providers: [

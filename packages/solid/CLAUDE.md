@@ -35,7 +35,7 @@ import {
 | `router` | `Router` | — | Router instance (required). Read once |
 | `announceNavigation` | `boolean \| RouteAnnouncerOptions` | `false` | Enable WCAG-compliant screen reader announcements on route change via `aria-live` region. Pass `{ prefix?, getAnnouncementText? }` to customize the announcement text — the callback falls back to the default `h1 → title → route-name` chain when it returns an empty string or throws |
 | `scrollRestoration` | `ScrollRestorationOptions` | `undefined` | Opt into scroll capture + restoration. Keyed by `state.path`, the form core prints the location in (#1923). Read once at mount, `scrollContainer` with the rest |
-| `scrollSpy` | `ScrollSpyOptions` | `undefined` | Opt into router-coordinated `IntersectionObserver`-driven URL hash spy (#575). `{ selector, rootMargin?, scrollContainer? }`. Empty `selector` / `undefined` = off. Read once at mount. Requires `browser-plugin` or `navigation-plugin`; under hash-plugin / memory-plugin → warn-once + NOOP |
+| `scrollSpy` | `ScrollSpyOptions` | `undefined` | Opt into router-coordinated `IntersectionObserver`-driven URL hash spy (#575). `{ selector, rootMargin?, scrollContainer? }`. Empty `selector` / `undefined` = off. Read once at mount, `scrollContainer` with the rest. Requires `browser-plugin` or `navigation-plugin`; under hash-plugin / memory-plugin → warn-once + NOOP |
 | `viewTransitions` | `boolean` | `false` | Opt into View Transitions API integration via `createViewTransitions` utility. Read once at mount. No-op on SSR and browsers without `document.startViewTransition`. CSS customization via `::view-transition-*` pseudo-elements |
 
 Each helper is made in `onSettled` and goes with the provider. All but the view transitions follow the page on screen rather than the router — see "A Page That Waits for Its Data Keeps the One Before It" below.
@@ -81,6 +81,7 @@ src/
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (see root CLAUDE.md)
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual, navigateWithHash, resolveLinkTarget
 │   ├── route-announcer.ts      # createRouteAnnouncer (a11y aria-live region)
+│   ├── scroll-container.ts     # resolveContainer, leaveContainer: the box that `scrollContainer` names now, for the two scroll helpers (#3346)
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (IntersectionObserver → URL hash, #575)
 │   ├── view-transitions.ts     # createViewTransitions (subscribeLeave-based VT integration)

@@ -170,7 +170,13 @@ export function RouterProvider(
   const scrollSpy = untrack(() => {
     const given = props.scrollSpy;
 
-    return given?.selector === "" ? undefined : given;
+    return (
+      !!given?.selector && {
+        selector: given.selector,
+        rootMargin: given.rootMargin,
+        scrollContainer: given.scrollContainer,
+      }
+    );
   });
 
   mountFeature(scrollSpy, (options) =>

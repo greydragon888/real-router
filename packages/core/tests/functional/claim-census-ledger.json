@@ -2373,6 +2373,8 @@
     "packages/vue/CLAUDE.md": [
       "1b27210e0b87"
     ],
-    "shared/dom-utils/CLAUDE.md": []
+    "shared/dom-utils/CLAUDE.md": [
+      "86515fd7eb75"
+    ]
   }
 }

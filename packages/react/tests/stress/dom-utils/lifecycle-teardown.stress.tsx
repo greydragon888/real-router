@@ -289,17 +289,12 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
   });
 
   it(`createScrollSpy: ${CYCLES} cycles before and after start release the subscriptions, every Intersection/Mutation observer + the click and scroll listeners`, async () => {
-    let liveObservers = 0;
+    // Those that observe something.
+    const liveObservers = new Set<object>();
 
     class CountingObserver {
-      private released = false;
-
-      constructor() {
-        liveObservers += 1;
-      }
-
       observe(): void {
-        /* no-op */
+        liveObservers.add(this);
       }
 
       unobserve(): void {
@@ -307,10 +302,7 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
       }
 
       disconnect(): void {
-        if (!this.released) {
-          this.released = true;
-          liveObservers -= 1;
-        }
+        liveObservers.delete(this);
       }
 
       takeRecords(): [] {
@@ -326,11 +318,15 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     router.usePlugin(urlContextPlugin);
 
     const live = instrumentRouter(router);
+    const box = document.createElement("main");
+    const options = { selector: "[id]", scrollContainer: () => box };
+
+    document.body.append(box);
 
     // Before start() the URL-plugin detector waits for the first state on a
     // one-shot router.subscribe, which destroy() releases.
     for (let i = 0; i < CYCLES; i += 1) {
-      createScrollSpy(router, { selector: "[id]" }).destroy();
+      createScrollSpy(router, options).destroy();
     }
 
     expect(live.sub).toBe(0);
@@ -340,21 +336,23 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     const anchor = document.createElement("section");
 
     anchor.id = "anchor";
-    document.body.append(anchor);
+    box.append(anchor);
 
-    const spy = createScrollSpy(router, { selector: "[id]" });
+    const spy = createScrollSpy(router, options);
 
-    // What the cycles below have to release.
+    // What the cycles below have to release. The anchors, the container and the
+    // changes of the page have an observer each.
     expect(live).toStrictEqual({ sub: 1, leave: 0, plugin: 0, transition: 1 });
-    expect(spyListeners()).toStrictEqual([1, 1, 1]);
+    expect(spyListeners()).toStrictEqual([1, 2, 1]);
+    expect(liveObservers.size).toBe(3);
 
     spy.destroy();
 
     for (let i = 0; i < CYCLES; i += 1) {
-      createScrollSpy(router, { selector: "[id]" }).destroy();
+      createScrollSpy(router, options).destroy();
     }
 
-    expect(liveObservers).toBe(0);
+    expect(liveObservers.size).toBe(0);
     expect(live).toStrictEqual({ sub: 0, leave: 0, plugin: 0, transition: 0 });
     expect(spyListeners()).toStrictEqual([0, 0, 0]);
 

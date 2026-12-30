@@ -18,6 +18,7 @@
   import type {
     RouteAnnouncerOptions,
     ScrollRestorationOptions,
+    ScrollSpy,
     ScrollSpyOptions,
   } from "./dom-utils/index.js";
   import type { Router } from "@real-router/core";
@@ -128,23 +129,49 @@
   const spySelector = $derived(scrollSpy?.selector);
   const spyRootMargin = $derived(scrollSpy?.rootMargin);
 
+  let spy: ScrollSpy | undefined;
+
   $effect(() => {
     if (!spyEnabled || !spySelector) {
       return;
     }
 
-    void spyRootMargin;
-    const spy = createScrollSpy(router, {
+    const options: ScrollSpyOptions = {
       selector: spySelector,
       rootMargin: spyRootMargin,
-      // `untrack`: a new function shouldn't re-create the spy. It keeps the one
-      // it was created with.
-      scrollContainer: untrack(() => scrollSpy?.scrollContainer),
-    });
+      // The spy asks in frames and events of its own, when Svelte has updated the
+      // page.
+      get scrollContainer() {
+        return scrollSpy?.scrollContainer;
+      },
+    };
+    // The spy asks as it is made, too, and a new answer makes no new spy.
+    const given = router;
+    const made = untrack(() => createScrollSpy(given, options));
+
+    spy = made;
 
     return () => {
-      spy.destroy();
+      made.destroy();
+      // It would keep the page that it has seen last.
+      spy = undefined;
     };
+  });
+
+  // Other options may name another container, and so may the same function when
+  // the state that it reads changes. It is called here for that state alone.
+  $effect(() => {
+    if (!spyEnabled) {
+      return;
+    }
+
+    try {
+      scrollSpy?.scrollContainer?.();
+    } catch {
+      // The spy calls it, too, where an error stops nothing of the app.
+    }
+
+    spy?.askContainer();
   });
 
   $effect(() => {
