@@ -83,7 +83,7 @@ click /about
 
 **`element.getBoundingClientRect()` after `classList.add`.** Browsers lazily compute style. A class added then quickly observed (or removed by something else) without an intervening style read can have its animation skipped entirely — `getAnimations()` returns `[]` and our Promise resolves at once, the router commits without waiting. Reading `getBoundingClientRect()` is the canonical no-op trigger that forces style recalc, guaranteeing the animation is actually registered before we await it.
 
-**Why `getAnimations()` instead of `animationend`.** `animationend` bubbles up from descendants — `shared/styles.css` has a `fadeIn` keyframe on `a.active`, for example, and link clicks fire animationend events that would resolve our exit Promise prematurely. `Element.getAnimations()` is scoped to that element only.
+**Why `getAnimations()` instead of `animationend`.** `animationend` bubbles up from descendants: a CSS animation that ends on any element inside the page would resolve our exit Promise prematurely. `Element.getAnimations()` is scoped to that element only.
 
 ## The hook
 
