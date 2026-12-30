@@ -205,9 +205,8 @@ describe("#1197 — external abort during async subscribeLeave canonicalizes", (
     getPluginApi(router).addEventListener(events.TRANSITION_ERROR, onError);
 
     // Async leave parks the pipeline; the external signal aborts while parked.
-    router.subscribeLeave(
-      () => new Promise<void>((resolve) => setTimeout(resolve, 50)),
-    );
+    // No timer ends the leave: a host that stalls could fire it ahead of the abort.
+    router.subscribeLeave(() => new Promise<void>(() => undefined));
 
     const controller = new AbortController();
     const nav = router.navigate("items", { id: "1" }, undefined, {
@@ -272,12 +271,15 @@ describe("#1197 — external abort during async subscribeLeave canonicalizes", (
 
     await router.start("/home");
 
-    // Async leave parks; a second navigate supersedes → internal cancel whose
-    // reason is already a RouterError(TRANSITION_CANCELLED) — passed through.
+    // Async leave parks the first navigate; a second one supersedes it → internal
+    // cancel whose reason is already a RouterError(TRANSITION_CANCELLED) — passed
+    // through. No timer ends the leave, as above.
     router.subscribeLeave(({ signal }) => {
+      const isFirst = left === undefined;
+
       left ??= signal;
 
-      return new Promise<void>((resolve) => setTimeout(resolve, 50));
+      return isFirst ? new Promise<void>(() => undefined) : undefined;
     });
 
     const first = router.navigate("items", { id: "1" });
