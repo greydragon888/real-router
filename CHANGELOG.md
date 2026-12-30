@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-30]
+
+### @real-router/angular@0.29.1
+
+### Patch Changes
+
+- [#3465](https://github.com/greydragon888/real-router/pull/3465) [`dfff4d1`](https://github.com/greydragon888/real-router/commit/dfff4d1e4238cde2d98c15154f766f4dd05dbc6f) Thanks [@greydragon888](https://github.com/greydragon888)! - `injectRouteExit` runs only for a component that has been rendered ([#3447](https://github.com/greydragon888/real-router/issues/3447))
+
+  A page that calls `injectRouteExit` and sends the visitor on from its constructor, as in "not signed in, go to login", ran its own exit handler before Angular had created its view. A handler that reads `viewChild.required()` threw `NG0951` there, the router refused the redirect, and the visitor stayed on the page.
+
+  - The handler of a component or a directive now runs for a leave that begins once Angular has rendered it. A page that is left earlier runs nothing, so its handler no longer refuses or delays the redirect. That covers a redirect from the constructor of the page, from `ngOnInit`, `ngAfterViewInit` or an `effect()` as the page opens, and from those of a component inside it. A redirect from `afterNextRender()` or later runs the handler, as before.
+  - A layout that opens together with its page, at the URL the app opens at or in a section that a link opens, does not hear such a redirect either.
+  - A page that an error in its constructor, or in the constructor of a component inside it, keeps off the screen no longer holds the visitor.
+  - Three kinds of component on the page run their handler from the next task on at the latest, and no longer at once: one that an error, or a `detach()` above it, keeps Angular from rendering; one that the app renders with a `detectChanges()` of its own; and one that calls `injectRouteExit` when it is already on the page.
+  - On the server the handler of a component or a directive does not run. A call anywhere else, in a root service for example, works as before.
+  - A test renders a component before it leaves the page: `fixture.detectChanges()`.
+
+### @real-router/svelte@0.29.2
+
+### Patch Changes
+
+- [#3465](https://github.com/greydragon888/real-router/pull/3465) [`dfff4d1`](https://github.com/greydragon888/real-router/commit/dfff4d1e4238cde2d98c15154f766f4dd05dbc6f) Thanks [@greydragon888](https://github.com/greydragon888)! - `useRouteExit` runs only for a page that has mounted ([#3376](https://github.com/greydragon888/real-router/issues/3376))
+
+  A page that calls `useRouteExit` and sends the visitor on from its `<script>`, as in "not signed in, go to login", ran its own exit handler before Svelte had set `bind:this`. A handler that reads its element threw there, the router refused the redirect, and the visitor stayed on the page.
+
+  - The handler now listens from an `$effect` of its component on. A page that is left earlier runs nothing, so its handler no longer refuses or delays the redirect. That covers a redirect from the `<script>` of the page, from an `$effect.pre`, from an `$effect` or `onMount` above the call and from a component inside the page as it mounts, and a page left while its `<script>` waits for an `await`.
+  - A layout that opens together with its page, at the URL the app opens at or in a section that a link opens, mounts after the page. It does not hear a redirect that the page makes as it mounts, not from `onMount` either.
+  - Of components that mount together, the inner one now runs its handler first. It was the outer one.
+  - When a component inside the page throws in its `onMount`, with no `<svelte:boundary>` around it, Svelte holds back the `$effect`s and the `onMount` of the page, and of a layout that mounts with it, until their state changes. The exit handlers wait with them.
+  - A test that calls `mount()` or `hydrate()` and leaves the page in the same task calls `flushSync()` in between.
+
 ## [2026-12-29]
 
 ### @real-router/browser-plugin@0.31.1
