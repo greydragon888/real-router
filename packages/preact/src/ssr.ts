@@ -1,4 +1,4 @@
-// SSR-feature entry — Preact 10+
+// SSR-feature entry
 //
 // Server-side and SSR-aware components/hooks. Mirror of `@real-router/react/ssr`
 // — same exports, same API surface. Pair with `@real-router/ssr-data-plugin`'s

@@ -21,8 +21,8 @@ Two entry points via `package.json` `exports`. No modern/legacy split (Preact ha
 | SSR | `@real-router/preact/ssr` | 8 SSR-feature exports: `<ClientOnly>`, `<ServerOnly>`, `<Await>`, `<Streamed>`, `<HttpStatusCode>`, `<HttpStatusProvider>`, `useDeferred`, `createHttpStatusSink` |
 
 ```
-@real-router/preact       →  src/index.ts  →  Client API (Preact 10+)
-@real-router/preact/ssr   →  src/ssr.ts    →  SSR-feature surface (Preact 10+)
+@real-router/preact       →  src/index.ts  →  Client API (Preact 11.3.0+)
+@real-router/preact/ssr   →  src/ssr.ts    →  SSR-feature surface (Preact 11.3.0+)
 ```
 
 **Build output** (tsdown dual entry):
@@ -47,7 +47,7 @@ dist/
 
 ```
 src/
-├── index.ts                    # Main entry — client API (Preact 10+)
+├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
 ├── RouterProvider.tsx           # Context provider — wires router to Preact tree
 ├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory
@@ -83,7 +83,7 @@ src/
     ├── ClientOnly.tsx          # /ssr — server fallback → client children swap after mount
     ├── ServerOnly.tsx          # /ssr — symmetric inverse of ClientOnly
     ├── Streamed.tsx            # /ssr — cross-adapter <Suspense> alias (preact/compat)
-    ├── Await.tsx               # /ssr — <Await name="key">{(v) => …}</Await> via Suspense-thenable convention
+    ├── Await.tsx               # /ssr — <Await name="key">{(v) => …}</Await> via use() of preact/compat
     ├── HttpStatusCode.tsx      # /ssr — render-time HTTP status (sink write)
     ├── HttpStatusProvider.tsx  # /ssr — provides HttpStatusSink via Preact context
     └── RouteView/              # Declarative route matching (no keepAlive)
@@ -116,11 +116,11 @@ src/
 3. The same commit subscribes an early listener. The `useEffect` of the hook subscribes for good and takes it away.
 4. A listener draws the component again when the snapshot is not the one it shows, so a notification that brings nothing new costs no render.
 
-`preact/compat` subscribes in `useEffect` alone, which Preact runs after the paint. A component that has just mounted misses a navigation that lands in between: when the first of two navigations in a row opens a section, the browser paints that section on the page of the first. `tests/integration/no-wrong-frame-3270.test.tsx` holds both hooks to that, and its cell on `preact/compat` fails on a Preact that subscribes in time. Once every Preact of the peer range does, the adapter's hook can go.
+`preact/compat` subscribes in `useEffect` alone, which Preact runs after the paint. A component that has just mounted misses a navigation that lands in between: when the first of two navigations in a row opens a section, the browser paints that section on the page of the first. `tests/integration/no-wrong-frame-3270.test.tsx` holds both hooks to that, and its cell on `preact/compat` fails on a Preact that subscribes in time. Once the Preact that the peer range starts from does, the adapter's hook can go.
 
 The early listener cannot stay. When a component suspends on its first render, Preact drops its hooks, yet it runs the layout effects of that render with those of the render that succeeds, and never cleans them up. A subscription in a layout effect would keep every visit of such a page in memory. The `useEffect` of that render is dropped, so nothing takes its early listener away but a timer of 100 ms. A `useEffect` that comes later than the timer compares the snapshot, and the component catches up.
 
-Before its first commit a component is not drawn again. When a page has suspended while it hydrates, Preact 10 runs its `useEffect` as it renders the page again, and a state set there makes it drop the layout effects whose dependencies have not changed, those of the app included. `tests/integration/suspended-render-3470.test.tsx` holds both rules.
+Before its first commit a component is not drawn again. When a page that hydrates is drawn again while it waits, Preact runs the `useEffect` of that render as it starts the next one, and a state set there makes it drop the layout effects whose dependencies have not changed, those of the app included. `tests/integration/suspended-render-3470.test.tsx` holds both rules.
 
 A page that redirects from its own `useEffect` is painted for a frame all the same: Preact runs that effect after the paint, too.
 
@@ -130,7 +130,7 @@ Preact has no concurrent rendering, so there is no tearing to handle.
 
 `useRouteExit` subscribes in `useEffect`, which Preact runs after the paint. So a render that suspended leaves no handler behind, and none runs with the refs of a render that never got to the screen. The other adapters wait for the page in the same way.
 
-Preact 11 cleans up a `useEffect` after the next paint, so the hook also has a flag that a layout effect takes down during the unmount. The page that has left does not hear a navigation that starts at once. Every commit puts the flag up, not the first alone: on Preact 10 a layout effect that runs once may be dropped, as above.
+Preact cleans up a `useEffect` after the next paint, so the hook also has a flag that a layout effect takes down during the unmount. The page that has left does not hear a navigation that starts at once. Every commit puts the flag up, not the first alone: a layout effect that runs once may be dropped, as above.
 
 ## Context Architecture
 
@@ -192,7 +192,7 @@ RouterErrorBoundary
 
 **RouteView (no keepAlive):** Renders only the first matching `<RouteView.Match>`. On navigation, the previous match unmounts completely — no state preservation. `<RouteView.NotFound>` renders on `UNKNOWN_ROUTE`.
 
-**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary (from `preact/compat`) with that fallback. Use this with `lazy()` from `preact/compat` to code-split route components. **Note:** on Preact 10 a lazy page that hydrates must render exactly one root node; Preact 11 has no such limit.
+**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary (from `preact/compat`) with that fallback. Use this with `lazy()` from `preact/compat` to code-split route components. **Note:** a lazy page that hydrates must render exactly one root node. A server that has loaded the code of the page writes no marks around the boundary, and Preact then takes one node for it.
 
 ## Performance Optimizations
 
@@ -241,9 +241,9 @@ tests/
 └── setup.ts              # JSDOM + @testing-library/jest-dom matchers
 ```
 
-**Two vitest projects, one run:** `vitest.config.mts` declares `test.projects` — `preact 11` on the `preact` devDependency, and `preact 10` on `preact-10`, an npm alias of the package at the minor the peer range starts from. One source and one build serve both majors, and `tests/functional/peer-range.test.ts` fails a project that runs the other major. The property and the stress suites run on 11.
+**The start of the peer range:** `tests/integration/left-page-3476.test.tsx` holds what an earlier Preact draws wrong when the user leaves a page that waits, throws or hydrates. The suites run on the `preact` devDependency alone.
 
-**Unmounting goes through `act`:** in the unit and the stress suites `@testing-library/preact` resolves to `tests/helpers/testing-library.ts`, which runs `unmount` and the cleanup after each test inside `act`. Preact 11 leaves the cleanup of a `useEffect` until after the next paint, and the library unmounts outside `act`.
+**Unmounting goes through `act`:** in the unit and the stress suites `@testing-library/preact` resolves to `tests/helpers/testing-library.ts`, which runs `unmount` and the cleanup after each test inside `act`. Preact leaves the cleanup of a `useEffect` until after the next paint, and the library unmounts outside `act`.
 
 **Coverage:** enforced by vitest; the thresholds live in the vitest config, not here.
 

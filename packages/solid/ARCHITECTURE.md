@@ -106,7 +106,7 @@ src/
 | `keepAlive` / Activity      | React 19.2+                                     | Not available                              | Not available                                           |
 | Entry points                | Main + Legacy + /ssr + /legacy/ssr + /ink + RSC | Main + /ssr                                | Main + /ssr                                             |
 | Build tool                  | tsdown                                          | tsdown                                     | rollup + `@solidjs/compiler`                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0          |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 11.3.0                         | `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0          |
 | RouteView child detection   | React element type checking                     | `toChildArray` + element type checking     | Symbol-based marker objects (`$$type`)                  |
 
 ### createSignalFromSource

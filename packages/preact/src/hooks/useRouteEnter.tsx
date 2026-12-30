@@ -126,8 +126,8 @@ export function useRouteEnter(
     handlerRef.current = handler;
   });
 
-  // A page that suspends again keeps its state on Preact 11, the gate with it,
-  // and runs this effect once more: the gate has handled that route and skips it.
+  // A page that suspends again keeps its state, the gate with it, and runs this
+  // effect once more: the gate has handled that route and skips it.
   useEffect(() => {
     const context = gate(route, previousRoute, skipSameRoute);
 

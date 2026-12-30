@@ -5,7 +5,7 @@
 ## What This Demonstrates
 
 - **`@real-router/ssr-data-plugin` for critical + deferred data** — `state.context.data.product` resolves before shell renders; reviews and related items are deferred via `defer({ critical, deferred })` and stream in via inline `<script>__rrDefer__("key", json)</script>` settle scripts emitted by `injectDeferredScripts`
-- **`@real-router/preact/ssr` consumer surface** — `<Await name="reviews">{(reviews) => …}</Await>` + `<Streamed>` (Suspense alias) backed by `useDeferred(key)`. `<Await>` throws the promise to `<Suspense>` and keeps its status on the promise object, so it works on Preact 10 and 11
+- **`@real-router/preact/ssr` consumer surface** — `<Await name="reviews">{(reviews) => …}</Await>` + `<Streamed>` (Suspense alias) backed by `useDeferred(key)`. `<Await>` reads the promise with `use()` of `preact/compat`
 - **Preact streaming primitive** — `renderToReadableStream` from `preact-render-to-string/stream` (since 6.5.x, Jan 2025)
 - **HTTP-level streaming** — Express server pipes the readable-stream chunks; `Transfer-Encoding: chunked` confirmed in response headers; settle scripts ride the same chunked transfer
 - **Per-request `createRequestScope`** — each request gets an isolated router, disposed through `cleanup()` in the server's `finally`
@@ -20,7 +20,7 @@ This example demonstrates what Preact streaming SSR **actually can do**, with ho
 |---|---|---|
 | `renderToReadableStream` Web Stream output | ✅ since `preact-render-to-string@6.5.x` | **Used** as the pipeline |
 | `<Suspense>` + `lazy()` + dynamic import for code-split streaming | ✅ since `@6.6.x` (out-of-order via `<preact-island>` custom element) | **Used** for the specs section — see below |
-| `<Suspense>` + `use(promise)` for in-component data deferral | ✅ on Preact 11, from `preact/compat`; Preact 10 has no such hook | **`<Await>` from `@real-router/preact/ssr`**, which works on both majors: it throws the promise and keeps `.status`/`.value`/`.reason` on it (same shape React 19's internal `use()` cache uses); on Preact 11 `use(useDeferred(key))` reads the same promise. Reviews and related items are wired through `defer({ deferred: { reviews, related } })` |
+| `<Suspense>` + `use(promise)` for in-component data deferral | ✅ from `preact/compat` | **`<Await>` from `@real-router/preact/ssr`**, which is `use(useDeferred(key))` with a render function. Reviews and related items are wired through `defer({ deferred: { reviews, related } })` |
 | Async function components inside `<Suspense>` (server-only render) | ⚠️ empirically: renderer treats async returns as undefined and silently skips | Not used; `<Await>` synchronously throws the deferred promise instead |
 | Selective hydration on individual islands | ⚠️ partial — a boundary whose code is still loading hydrates when the code arrives; no priorities by interaction | The client entry is a module script, so hydration starts once the whole response has arrived, the `__rrDefer__` settle scripts included |
 

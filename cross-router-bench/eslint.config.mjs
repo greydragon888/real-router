@@ -934,10 +934,10 @@ const blocks = tsEslint.config(
       // (rejects > 2^53); our checked values are small/bounded (status codes,
       // cache sizes), so isInteger is correct and clearer. No autofix by design.
       "unicorn/prefer-number-is-safe-integer": "off",
-      // The autofix relocates code across `/* v8 ignore next N */` boundaries
-      // (e.g. preact/Await.tsx), mis-targeting our precise coverage annotations
-      // and silently regressing the 100%-coverage gate. Control-flow inversion is
-      // not worth that risk; declined repo-wide.
+      // The autofix relocates code across `/* v8 ignore next N */` boundaries,
+      // mis-targeting our precise coverage annotations and silently regressing the
+      // 100%-coverage gate. Control-flow inversion is not worth that risk; declined
+      // repo-wide.
       "unicorn/prefer-early-return": "off",
 
       // --- Naming / style opinions (high churn, low value here) ---
@@ -1006,8 +1006,8 @@ const blocks = tsEslint.config(
       "unicorn/prefer-dom-node-html-methods": "off",
       // v72: `.then(f, g)` → `.then(f).catch(g)` changes semantics — the 2-arg
       // form's reject handler does NOT catch errors thrown by the fulfill handler.
-      // Both shipped sites (preact `Await` promise-tracking, ssr-data settle map)
-      // deliberately rely on that separation; no safe autofix, all uses intentional.
+      // The shipped sites deliberately rely on that separation; no safe autofix,
+      // all uses intentional.
       "unicorn/prefer-then-catch": "off",
       // v70: `Iterator#find/map/…` helpers are ES2025 (Node 22+) — same broad-
       // runtime-target risk as prefer-iterator-to-array above. 2 test hits only.

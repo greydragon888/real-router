@@ -109,7 +109,7 @@ src/
 | Context count               | 2 (React), 3 (Preact)                        | 3                                          | 2                                                       | 3                                                    |
 | Components                  | JSX (.tsx)                                   | JSX (.tsx)                                 | JSX (.tsx)                                              | `defineComponent` + `h()` (.ts)                      |
 | Build tool                  | tsdown                                       | tsdown                                     | rollup + `@solidjs/compiler`                            | tsdown                                               |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 10.28.0 or ^11.0.0-0           | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.3.0                                       |
+| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) | `preact` >= 11.3.0                         | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0             | `vue` >= 3.3.0                                       |
 | Children access             | `{children}` / slots                         | `{children}` / slots                       | slots                                                   | `slots.default?.()`                                  |
 | File extensions             | .tsx                                         | .tsx                                       | .tsx                                                    | .ts                                                  |
 

@@ -1,7 +1,6 @@
 import { act, render, screen } from "@testing-library/preact";
 import { lazy } from "preact/compat";
 import { useState } from "preact/hooks";
-import preact from "preact/package.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider, RouteView, useRouteEnter } from "@real-router/preact";
@@ -210,10 +209,9 @@ describe("useRouteEnter", () => {
   });
 
   // The page loads a panel under the `fallback` of its own Match, so all of it
-  // suspends a second time. Preact 11 keeps its state and runs its effects
-  // again, and only the dedupe of `createRouteEnterGate` holds the handler back.
-  // Preact 10 mounts the page anew, the gate with it.
-  it("counts a page that suspends again as one entry, unless Preact mounts it anew", async () => {
+  // suspends a second time. Preact keeps its state and runs its effects again,
+  // and only the dedupe of `createRouteEnterGate` holds the handler back.
+  it("counts a page that suspends again as one entry", async () => {
     const handler = vi.fn();
     let openPanel!: () => void;
     let load!: (module: { default: () => JSX.Element }) => void;
@@ -265,9 +263,7 @@ describe("useRouteEnter", () => {
     });
 
     expect(screen.getByTestId("page")).toBeInTheDocument();
-    expect(handler).toHaveBeenCalledTimes(
-      preact.version.startsWith("10.") ? 2 : 1,
-    );
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("does not fire on unmount", async () => {

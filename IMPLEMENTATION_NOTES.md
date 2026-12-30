@@ -7834,6 +7834,8 @@ Angular `ssr-mixed/` is uniquely structured: `AngularNodeAppEngine` takes contro
 
 ## Preact 11 forward-compat & peer-dep floor bump (#592)
 
+> **Superseded in part (2026-12-30).** The peer range is `>=11.3.0`, without Preact 10: "The Preact adapter starts at Preact 11.3".
+
 ### Problem
 
 Preact 11 (currently in beta) restructures the `JSX` namespace: only `JSX.Element` and `JSX.IntrinsicElements` remain inside it; everything else (`HTMLAttributes`, `TargetedMouseEvent`, …) moves to the top-level `preact` namespace. Our `@real-router/preact` adapter referenced `JSX.HTMLAttributes` and `JSX.TargetedMouseEvent` in two source files (`src/types.ts`, `src/components/Link.tsx`), so the bundle would not type-check against v11. Peer dep `>=10.0.0` also had no way to opt into Preact 11 betas.
@@ -17903,7 +17905,7 @@ Each historical form of the class's places outside core reads red: the sources a
   - `typed-value` — a slot whose type admits no thenable: the serializers, the SSR mode resolver, the route announcer's `getAnnouncementText`, `scrollContainer`, rx's `filter`, `distinctUntilChanged` and operators, Angular's request factories, solid's `link` accessor, `RouteView` children and `RouterErrorBoundary` `fallback`, Vue's slots and `fallback`, search-schema's `onError`, and the calls of the `browser` option whose type admits no thenable;
   - `custom-browser` — the other calls of the `browser` option: its writers, `getState`, and the removers its listener registrations hand back. The option stands in for the platform's History or Navigation API, whose members are synchronous;
   - `rx-standard` — an observer's callbacks, a subscribe function, a teardown and an unsubscribe: the Observable standard drops what they return, as RxJS does (not measured);
-  - `then-return` — what a `then` call returns when a package hands it both handlers: Angular's `injectDeferred` and preact's `Await`.
+  - `then-return` — what a `then` call returns when a package hands it both handlers: Angular's `injectDeferred` and preact's `Await`. The latter calls `use()` instead since #3476.
 - **What it costs.**
   - The census builds one program per package: the file takes about 13 s, nearly all of it at collection.
   - Two transports name a dependency's own file, `@angular/core/types/_api-chunk.d.ts` and `preact/src/dom.d.ts`: a release that moves the declaration reds the census until the entry is renamed.
@@ -20500,6 +20502,8 @@ The subscription is in `useLayoutEffect`. Its cleanup runs during the unmount on
 
 ## The unit suite of the Preact adapter runs on both majors of its peer range (#2659, 2026-12-26)
 
+> **Superseded (2026-12-30).** The peer range holds Preact 11 alone, and the suite runs once: "The Preact adapter starts at Preact 11.3". `tests/helpers/testing-library.ts` stays.
+
 ### Problem
 
 The peer range admits Preact 10.28 and later and all of 11, from one source and one build. With the devDependency on 11 nothing would run on 10, and 10 is still 90 % of the npm downloads of `preact` (the week to 2026-12-26).
@@ -20519,6 +20523,8 @@ The peer range admits Preact 10.28 and later and all of 11, from one source and 
 - **What it does not hold:** the property and the stress suites run on 11 only, and so does the type-check. The types of `src` were checked by hand on 10.28.0, 10.28.2, 10.29.8, 11.0.0 and 11.3.0.
 
 ## The Preact examples run on Preact 11, and the Preact and React SSR examples type-check their build (#2659, 2026-12-26)
+
+> **Updated (2026-12-30).** `useListFlip` declares `RefObject<T | null>`, as in the React example: the adapter takes Preact 11 alone.
 
 > **Updated (2026-12-27).** Why Dependabot's lockfile goes back is known, a check fails on it, and `resolve:dependabot` puts the releases back on a clean rebase too: "A bump that takes other releases back is red, and the workflow puts them back".
 
@@ -21420,6 +21426,8 @@ The script takes the numbers of the first line of each description, where a chan
 
 ## A page of the Preact adapter that suspends leaves no listener behind (#3470, 2026-12-30)
 
+> **Updated (2026-12-30).** The third point of the problem holds on Preact 11.3.0 too, for a page that hydrates and is drawn again while it waits, and the flag goes up at every commit for that. The peer range starts at 11.3.0: "The Preact adapter starts at Preact 11.3".
+
 ### Problem
 
 A page that waits for its data throws a promise from its render, as `use()` and the `useSuspenseQuery()` of TanStack Query do. If that is the first render, Preact drops the hooks of the component. The layout effects that this render has queued stay, though. Preact runs them with those of the render that succeeds and never calls their cleanups. The `useEffect`s of the render are dropped. Two hooks of the adapter subscribed in `useLayoutEffect`.
@@ -21520,3 +21528,37 @@ It happened without a redirect too, which the issue did not have. With a `<Suspe
 - Of random applications (`routeExit.properties.ts`) the release fails about 47%, and the fix none of 120 000. The property passes over a step from page to page inside a layout that waits in a `switch`: that is the first point of "What stays".
 - In Node on jsdom a page switch takes about 5 µs more with five handlers, and about 1 µs more with none.
 - React 18.0.0 to 19.3.1 were run, `/legacy` below 19.2, and a tree of Ink 8.
+
+## The Preact adapter starts at Preact 11.3 (#3476, 2026-12-30)
+
+### Problem
+
+The peer range took Preact 10.28 and later and all of 11, and on a part of it a page that the user has left stays on the screen. #3476 had one such defect, on 10.28.0 to 10.28.2, and asked to start at 10.28.3. 124 scenes on seven releases each, and five of them on every stable release of the range, show four more, and 11.3.0 is the first release that is right in all five.
+
+| The page that the user leaves | 10.28.0 to 10.28.2 | 10.28.3, 10.28.4 | 10.29 | 11.0.0, 11.0.1 | 11.0.2 to 11.2.0 | 11.3.0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| waits for its data once more | stays on the screen | right | right | right | right | right |
+| has thrown, and nothing has caught the error | nothing is drawn from then on | the same | right | each next page appears twice | right | right |
+| came from the server behind `lazy()`, and its code has not come yet; then the user opens it again | `[object Object]` | the same | the same | right | right | right |
+| sets the title and takes it back in the cleanup of its `useEffect`; the next page sets a state in a layout effect | right | right | right | the title of the next page is lost | the same | right |
+| came from the server with two parts that wait, and the user leaves one of them, a tab say | right | a `TypeError`, and the next page is not drawn | a `TypeError` | a `TypeError` | a `TypeError` | right |
+
+Chromium 160 gives what jsdom gives: the five on ten of the releases, and all 124 on 11.3.0. Each of the five fails in plain Preact as well, without the router, so the adapter has nothing to mend.
+
+### Solution
+
+- **The peer is `preact` `>=11.3.0`.** The devDependency `preact-10`, the second Vitest project and `peer-range.test.ts`, which compared the two, are gone. `tests/integration/left-page-3476.test.tsx` has a cell for each scene, and on every release that the table calls wrong the cell of the scene is red.
+- **`<Await>` reads its promise with `use()` of `preact/compat`,** as the one of React does. It kept the state of the promise by itself, since Preact 10 has no `use()`.
+- **Two precautions of the hooks stay, though they were written down for Preact 10:** the store hook does not draw a component before its first commit, and `useRouteExit` puts its flag up at every commit. Without them the whole suite was green on 11.3.0, and one random walk of 1000 was not. When a page that hydrates is drawn again while it waits, by its parent say, 11.3.0 runs the `useEffect` of that render as it starts the next one. Two cells of `suspended-render-3470.test.tsx` draw their page again now, and hold both. So does the one on a page that is left while it hydrates: as it was, it held the start of the flag on Preact 10 alone.
+
+### Why
+
+- **Not 10.28.3, and not 10.29.** The third row is wrong on the whole line of 10 and the fifth from 10.28.3 on, and that branch has had no fix since 10.29.8.
+- **What an application meets.** On Preact 10 npm refuses the install and names the range, pnpm and Bun warn. With `^11.0.0` npm moves Preact to 11.3.0 by itself. An application that stays on 10 keeps `@real-router/preact` 0.27. `@tanstack/preact-query`, `@preact/signals`, `preact-iso`, `wouter-preact`, `preact-render-to-string` and `@testing-library/preact` take 11.
+- **The CommonJS build stays.** Preact 11 ships ES modules only, so `require("@real-router/preact")` needs a Node.js that can `require()` one: 20.19, 22.12 or later.
+- **No test runs the start of the range** once the devDependency has moved on, as with Svelte and Angular. To try a release, make it the devDependency, run the suite and put the manifest back.
+
+### What stays
+
+- **A lazy page that hydrates must render exactly one root node, on Preact 11 as well.** The adapter's documents had said that 11 has no such limit. It has none only for a response that waited for the code of the page: `preact-render-to-string` marks where a boundary begins and ends only when it waited for it, and a server waits for the code once. Without the marks Preact takes one node for the page.
+- **A part of a server page that waits as it hydrates keeps the route it came with** when the route changes meanwhile and the part is not the direct child of its boundary: `useRoute()` in a layout or under a `<RouteView>`. It is so until the user leaves the whole page. A component that reads a context does the same in plain Preact, from 10.28.3 to 11.3.0: the new value marks it for a render while Preact has put it aside, and with that mark on it Preact does not draw it once the data has come. `useRouteNode()` is not affected: it takes the route from its source.
