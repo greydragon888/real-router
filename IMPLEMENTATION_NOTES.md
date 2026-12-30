@@ -21460,6 +21460,6 @@ It happened without a redirect too, which the issue did not have. With a `<Suspe
 
 - In Chromium 160, on a production build, 11 scenarios: the release opens page C in 2 of them and the fix in 9. The other two are the `<Activity>` of the application and the redirect from the body.
 - Every walk of one to three steps through 252 small applications, 279 720 runs. A rule written from the screen and the router alone says who should hear. Of the 632 862 calls of the release the fix keeps 505 430, in their order, and drops the ones of pages that have left.
-- Of random applications (`routeExit.properties.ts`) the release fails 700 of 1500 and the fix none of 6000.
+- Of random applications (`routeExit.properties.ts`) the release fails 693 to 700 of 1500, by the run, and the fix none of 6000.
 - In Node on jsdom a page switch takes about 5 µs more with five handlers, and about 1 µs more with none.
 - React 18.0.0 to 19.3.1 were run, `/legacy` below 19.2, and a tree of Ink 8.
