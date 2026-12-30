@@ -4603,6 +4603,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4631,6 +4634,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4659,6 +4665,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4687,6 +4696,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4727,6 +4739,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4770,6 +4785,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4798,6 +4816,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4862,6 +4883,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4899,6 +4923,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4939,6 +4966,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4982,6 +5012,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5013,6 +5046,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5038,6 +5074,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5063,6 +5102,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5088,6 +5130,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5128,6 +5173,9 @@ importers:
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.0)
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5159,6 +5207,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5193,6 +5244,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -5218,6 +5272,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.4.0
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.16)(yaml@2.9.1))
+      svelte-check:
+        specifier: 4.8.2
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0(@typescript-eslint/types@8.77.0))(typescript@6.0.3)
       typescript:
         specifier: 6.0.3
         version: 6.0.3

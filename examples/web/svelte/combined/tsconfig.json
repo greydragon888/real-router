@@ -12,6 +12,8 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
     "types": ["vitest/globals", "@testing-library/jest-dom"]
   },
   "include": ["src", "tests", "../shared"]

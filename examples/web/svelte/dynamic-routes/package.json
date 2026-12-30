@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "pnpm -w run use-checkout",
     "dev": "vite",
-    "build": "vite build",
+    "build": "svelte-check && vite build",
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
@@ -25,6 +25,7 @@
     "@testing-library/svelte": "~5.4.2",
     "@testing-library/user-event": "~14.6.1",
     "jsdom": "31.3.0",
+    "svelte-check": "4.8.2",
     "typescript": "6.0.3",
     "vite": "8.4.5",
     "vitest": "5.1.2"
