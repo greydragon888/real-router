@@ -400,7 +400,7 @@ useRouteEnter(({ route, previousRoute }) => {
 - **React removes the page.** The handler sits in a ref that an insertion effect clears, and React cleans that effect up ahead of the layout effects of the page that opens in the same commit. The subscription, in `useEffect`, goes after them.
 - **React keeps the page and hides it.** `useSlotHears` (`Slot.tsx`) knows which slot the last commit of its view shows, and whether something around the view hides it. The hook asks every view around the page. `replace()` and `navigateToNotFound()` ask no page, so a 404 counts as the route whose place it took until the 404 shows: a page that waits under a fallback has its exit then.
 
-Do not move the subscription into a layout effect, as Preact has it. React cleans those up when a page suspends again under its own `fallback`, and a visitor who leaves it there would lose the draft that the handler saves.
+Do not move the subscription into a layout effect. React cleans those up when a page suspends again under its own `fallback`, and a visitor who leaves it there would lose the draft that the handler saves.
 
 ### useRoute throws when route is undefined
 
