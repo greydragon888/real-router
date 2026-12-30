@@ -231,22 +231,38 @@ describe("a page that finds its own record missing (#2946)", () => {
 
   // The page calls `useRouteExit` below that effect, where Svelte runs neither
   // an `$effect` nor an `onDestroy` of a page that the effect takes away.
-  it("useRouteExit hears the exit that an effect of the page begins, and no later one", async () => {
-    const heard: string[] = [];
-    const { go } = await open("/", {
+  it.each([
+    {
+      page: "a page that the effect takes away",
       signedIn: false,
-      onExit: (to) => {
-        heard.push(to);
-      },
-    });
+      shows: "login",
+      exits: [],
+    },
+    {
+      page: "a page that the visitor leaves",
+      signedIn: true,
+      shows: "item chair",
+      exits: ["/"],
+    },
+  ])(
+    "the handler of useRouteExit goes with $page",
+    async ({ signedIn, shows, exits }) => {
+      const heard: string[] = [];
+      const { go } = await open("/", {
+        signedIn,
+        onExit: (to) => {
+          heard.push(to);
+        },
+      });
 
-    await expect(go("item", "1")).resolves.toBe("login");
+      await expect(go("item", "1")).resolves.toBe(shows);
 
-    await go("home");
-    await go("about");
+      await go("home");
+      await go("about");
 
-    expect(heard).toStrictEqual(["/login?returnTo=%2Fitems%2F1"]);
-  });
+      expect(heard).toStrictEqual(exits);
+    },
+  );
 
   it("useRouteEnter fires for each entry of the page when nothing else reads the route", async () => {
     const entered: string[] = [];

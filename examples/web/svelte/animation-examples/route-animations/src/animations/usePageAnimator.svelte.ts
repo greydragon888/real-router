@@ -17,7 +17,7 @@ const EXIT_CLASS = "leaving";
  * reduced-motion fast-path via allSettled-on-empty-array) are visible
  * to the reader of the example. `useRouteExit` from
  * `@real-router/svelte` handles router-side coordination (abort
- * pre-check, same-route skip, subscription lifecycle via `onDestroy`).
+ * pre-check, same-route skip, a subscription that goes with the component).
  *
  * Symmetric with `useHeroMorph` and `useListFlip` — three thin
  * composables called once from `App.svelte`'s `<script>`, each owning

@@ -10,6 +10,7 @@ import {
 import { createLiveRouteSource, createRouteSource } from "@real-router/sources";
 
 import { ROUTER } from "../tokens";
+import { renderNow } from "./render";
 
 import type { Signal } from "@angular/core";
 import type { Router, State } from "@real-router/core";
@@ -335,7 +336,7 @@ export function createRender(
   page: Page | null,
 ): () => void {
   const render = (): void => {
-    cdr.detectChanges();
+    renderNow(cdr);
   };
 
   return () => {

@@ -1,6 +1,12 @@
-import { DestroyRef, assertInInjectionContext, inject } from "@angular/core";
+import {
+  DestroyRef,
+  assertInInjectionContext,
+  inject,
+  untracked,
+} from "@angular/core";
 import { guardLeaveListener } from "@real-router/sources";
 
+import { injectIsRendered } from "../internal/render";
 import { injectRouter } from "./injectRouter";
 
 import type { State } from "@real-router/core";
@@ -48,6 +54,16 @@ export type RouteExitHandler = (
  * Cleanup is bound to the injection context's `DestroyRef`. Must be
  * called within an injection context (constructor, field initializer,
  * or `runInInjectionContext`).
+ *
+ * **Only once rendered:** the handler of a component or a directive hears a leave
+ * that begins after Angular has rendered it, when its `viewChild()` queries answer
+ * (#3447). A page that sends the visitor on from its constructor, `ngOnInit`,
+ * `ngAfterViewInit` or an `effect` as it opens runs nothing; one that does so
+ * from `afterNextRender` or later runs the handler. A component that stands on
+ * the page without such a render hears a leave from the next task on: after an
+ * error, under a `cdr.detach()`, after a `detectChanges()` of the application's
+ * own, and when it calls this function late. On the server, where nothing is
+ * shown, the handler never runs.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -114,9 +130,16 @@ export function injectRouteExit(
   // The same-route + reentrant-abort guards and the Promise passthrough live in
   // the shared listener (@real-router/sources, #1435); the handler is captured
   // at injection time (Angular `inject*` runs once at construction).
-  const off = router.subscribeLeave(
-    guardLeaveListener(handler, { skipSameRoute }),
-  );
+  const guardedLeave = guardLeaveListener(handler, { skipSameRoute });
+  // The hook may be called in an effect, where Angular creates no other one.
+  const isRendered = untracked(injectIsRendered);
+  const off = router.subscribeLeave((leaveState) => {
+    if (!isRendered()) {
+      return;
+    }
+
+    return guardedLeave(leaveState);
+  });
 
   destroyRef.onDestroy(off);
 }

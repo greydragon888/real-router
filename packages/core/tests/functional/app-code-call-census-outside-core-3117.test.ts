@@ -753,6 +753,10 @@ const RESULTS = new Map<string, string>([
     PLATFORM_STANDARD,
   ],
   [
+    "packages/angular/src/functions/injectRouteExit.ts › injectRouteExit › call:LeaveFn",
+    "consumed:subscribeLeave",
+  ],
+  [
     "packages/angular/src/ssr/functions/injectDeferred.ts › injectDeferred › then:then",
     THEN_RETURN,
   ],

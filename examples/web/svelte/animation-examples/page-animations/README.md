@@ -23,7 +23,7 @@ Pick `page-animations/` if your animations are entry / exit per page with no cro
 
 ## What it covers
 
-- **Per-page distribution**: each page subscribes to the router from its own `useRouteExit` + `useRouteEnter` (called inside `useRouteAnimation`). Subscriptions are torn down when the page unmounts via `onCleanup` (registered automatically inside the adapter hooks) and re-registered when it mounts.
+- **Per-page distribution**: each page subscribes to the router from its own `useRouteExit` + `useRouteEnter` (called inside `useRouteAnimation`). The adapter hooks subscribe as the page mounts and unsubscribe as it unmounts.
 - **Entry + exit per page**: `subscribeLeave` returns a `Promise` that resolves when `Element.getAnimations() + .finished` settles; the router awaits it. `useRouteEnter` adds the entry class on nav-driven mount.
 - **Per-page choice**: `Products` uses slide-in / slide-out, everything else fades. The hook does not care — pages pass their own class names.
 - **`skipSameRoute` guard**: query-only navigations (sort / filter on the same route) skip the animation. Without this, every filter click would re-fade the whole page.
@@ -70,7 +70,7 @@ click /about
   │
   ├─ Activation guards → setState → TRANSITION_SUCCESS
   │
-  ├─ Home unmounts (onCleanup tears down useRouteExit subscription),
+  ├─ Home unmounts (useRouteExit ends its subscription),
   │   About mounts
   │
   └─ About's useRouteEnter handler fires (skip-initial: only because

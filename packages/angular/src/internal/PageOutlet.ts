@@ -11,6 +11,7 @@ import {
 } from "@angular/core";
 
 import { createPage, rethrowLater, SHOWN } from "./pages";
+import { renderNow } from "./render";
 
 import type { Outlet } from "./pages";
 import type { TemplateRef, ViewRef } from "@angular/core";
@@ -91,7 +92,7 @@ export class PageOutlet implements Outlet {
     }
 
     try {
-      this.view.detectChanges();
+      renderNow(this.view);
     } catch (error) {
       rethrowLater(error);
     }

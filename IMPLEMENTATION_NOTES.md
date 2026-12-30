@@ -21059,6 +21059,8 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "Before" is th
 
 ## A connected source shows the state the router committed (#2946, 2026-12-26)
 
+> **Updated (2026-12-29, #3376).** `useRouteExit` of Svelte subscribes in an `$effect` now, so a page that has not mounted has no exit. Its clean-up is still the effect's own. See "The exit hooks of Svelte and Angular wait for the page to be shown".
+
 **Problem.** A page finds nothing and calls `router.navigateToNotFound()`. The router commits the not-found page, and the user goes on looking at the page that made the call. `useRoute()`, `useRouteNode()` and `RouteView` of all six adapters read a source of `@real-router/sources`. A source with listeners kept the state it held when the new one had the same `path` and `context.url.hash` and was no `reload` (`stabilizeState`).
 
 A path and a hash do not name a state. Fourteen ways to a new state at the path already shown were measured, and the source showed the old page after each:
@@ -21230,3 +21232,32 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 - What `any` let through is an error now, as it is under `bundler`. One case is correct code: a library with `declaration: true` that exports a component as a value of its own, or a wrapper of a composable, and writes no type for it; a re-export does not fail. Of the 26 value exports `RouterProvider` (TS2883) and seven components (TS4023) fail in any layout, since no entry exports their prop types. Five more fail under pnpm (TS2883) where the library does not name the package that holds the type, in an import or among its `dependencies` or `peerDependencies`: `useRouteUtils` for `@real-router/route-utils`, and `Link`, `useRouter`, `useRoute` and `useRouteNode` for `@real-router/core`. 0.29.0 fails on the same 13 under `bundler`, and an annotation cures each. The other adapters have the gap too (#3454).
 - The other 22 published packages have no such import in their JavaScript and lose no type under `nodenext`. `solid` has them in the declarations of `dist/types`, which its `exports` do not reach.
 - Vite 8.4.4, Rollup 5.2.1, esbuild 0.28.2 and Rsbuild 2.3.10 build the application with each of the three.
+
+## The exit hooks of Svelte and Angular wait for the page to be shown (#3376, #3447, 2026-12-29)
+
+**Problem.** `useRouteExit` of Svelte and `injectRouteExit` of Angular listened from the call on, in the `<script>` and in the constructor. A page that sends the visitor on as it opens, "not signed in, go to login", was heard by its own handler before it had an element: `bind:this` was not set, and `viewChild.required()` threw `NG0951`. The router refused the redirect, and the visitor stayed on the page. The other four adapters subscribe once the component is mounted, or gate the handler until then (Vue).
+
+| The page sends the visitor on from | the release | now |
+| --- | --- | --- |
+| Svelte: its `<script>` or `$effect.pre` below the call, or a component inside it as that one mounts | refused when the handler reads the element | lands, the page has no exit |
+| Svelte: its `$effect` or `onMount` below the call | lands, the page has its exit; refused when a layout opens together with the page and its handler reads the layout's element | lands, the page has its exit |
+| Angular: its constructor below the call, or that of a component inside it | refused when the handler reads `viewChild.required()` | lands, the page has no exit |
+| Angular: its `ngOnInit` or an `effect()` | refused when the element stands in an `@if`; when it does not, the handler runs for a page that nobody has seen | lands, the page has no exit |
+| Angular: `afterNextRender()`, a microtask, a later task | lands, the page has its exit | the same |
+
+**Solution.** The hook of Svelte subscribes in an `$effect`. The hook of Angular subscribes at the call, and its listener asks `injectIsRendered()` (`src/internal/render.ts`) before it runs the handler. `packages/angular/CLAUDE.md` lists the three ways in which that function learns of a render.
+
+**Why.**
+
+- **A page that has not been shown has no exit.** The owner's decision, 2026-12-29, after TanStack Router. The routers have no hook for an exit animation, so their leave guards were compared. In TanStack Router 1.171.0 and React Router 8.5.5 `useBlocker` listens from an effect: a redirect from an effect above the call, or from a component inside the page, does not reach the page's blocker. In TanStack Router one from an effect below the call does, and at the URL the application opens at the page is heard ahead of the layout; Svelte does both now. React Router listens one render later. Vue Router 5.7.6 does the other thing: it runs the guards of the redirect once the page is on the screen, its `onBeforeRouteLeave` among them. A prototype of that for Svelte showed the visitor the page that sends them away for as long as its exit animation played, 300 ms.
+- **Angular has no one moment that says "rendered".** Each of the three was tried without the others. `afterNextRender()` is not called for the `detectChanges()` with which the adapter shows a page in the task of the navigation, so a page on the screen stayed unheard until Angular's next pass. An `effect()` runs as the render reaches the component, ahead of the `@if` inside it, and the handler found no element there. Whether the element is on the page says nothing of a dialog that is rendered elsewhere, and is true of a page whose `@if` has not run yet.
+- **The timer is there for a page that an error leaves on the screen.** Without it such a page was not heard until a pass of Angular went through, and a form that refuses to go with unsaved changes let the visitor go. `effect()` asks Angular for a pass as it is created, and the timer is set behind it: ahead of it the timer came first, and a dialog was heard before it was rendered. In Angular's zone each such timer brought a pass of its own, eleven for a page with ten hooks where there had been one (zone.js 0.16.4), so it runs outside. The render clears it: a test under `fakeAsync` with `flush: false` fails on a timer that is left.
+- **A component and a directive have a `ChangeDetectorRef` and an `ElementRef`, in an application that has an `NgZone`.** With the `ElementRef` alone as the sign, the class of a directive that a test makes with a stand-in for its element was taken for one that has not been rendered, and its handler stayed silent. Without the `NgZone`, a class that a test makes with stand-ins for both in a bare `Injector.create()` threw `NG0201`, where the release works.
+- **`untracked()` around it.** The hook may be called inside an `effect()`, where Angular refuses to create another (`NG0602`).
+- **Svelte: `$effect` and `onMount` are one moment here.** Every cell passes with either; the effect returns its own clean-up. The order of the handlers turned with it: Svelte runs the effects of children first. In Angular it stays, since the hook still subscribes at the call.
+
+**What stays.** A page that an error has kept from being rendered in full is heard, as in the release, and a handler that reads the part that is missing throws there.
+
+**What is heard later than in the release.** A component that Angular has not rendered since the call: one that an error or a `detach()` above it keeps from that, one that the application renders with a `detectChanges()` of its own, and one that calls the hook when it is already on the page. Each is heard from Angular's next pass or the next task on. The release heard it at once.
+
+**Measured (2026-12-29)** on Angular 22.3.3 and Svelte 5.63.0, the unit suite of Angular on 22.1.3 as well. For Angular, 1234 combinations of a way to show the page, a place of the redirect and what went wrong: the release refuses 362 of them and the fix 44, all of which the release refuses too. In 14 the handler means to, in 28 it reads an element that an error or a `detach()` keeps from being rendered, and in 2 jsdom has no `getAnimations()`. In Chromium 160, on applications built with `vite build`, all 14 redirects open the page they ask for. The release left the visitor on the page in 4 of the 6 of Svelte, and in 6 of the 8 of Angular, where the element of the page stands in an `@if` and the handler reads it with `viewChild.required()`.
