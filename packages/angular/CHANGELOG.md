@@ -1,5 +1,13 @@
 # @real-router/angular
 
+## 0.30.1
+
+### Patch Changes
+
+- [#3485](https://github.com/greydragon888/real-router/pull/3485) [`f238077`](https://github.com/greydragon888/real-router/commit/f238077179c26e20a73c13cdcba1b7cd71160ff9) Thanks [@greydragon888](https://github.com/greydragon888)! - An `effect()` that navigates does not run again for what an exit handler reads ([#3463](https://github.com/greydragon888/real-router/issues/3463))
+
+  The signals that a handler of `injectRouteExit` read became dependencies of the `effect()` that had called `router.navigate()`. A handler that counts the saves under way with `saves.set(saves() + 1)`, and back as they end, made that effect run again and again. What a handler reads is no longer a dependency of the effect.
+
 ## 0.30.0
 
 ### Minor Changes
