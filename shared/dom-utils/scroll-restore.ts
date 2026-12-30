@@ -1,11 +1,7 @@
 import { getPluginApi } from "@real-router/core/api";
 
-import { completesHydration } from "./page-load.js";
-import {
-  isSamePage,
-  leaveContainer,
-  resolveContainer,
-} from "./scroll-container.js";
+import { completesHydration, hasSamePath } from "./page-load.js";
+import { leaveContainer, resolveContainer } from "./scroll-container.js";
 
 import type { Router, State } from "@real-router/core";
 
@@ -419,7 +415,7 @@ export function createScrollRestoration(
       const position = readPos(element);
       const held = heldKeyLeft(route);
 
-      if (!isSamePage(route, previousRoute)) {
+      if (!hasSamePath(route, previousRoute)) {
         leaveContainer(element);
       }
 

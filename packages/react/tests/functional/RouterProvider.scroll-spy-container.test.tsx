@@ -824,8 +824,11 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
       }
 
       /** Opens the page, and scrolls it to where no heading is in the zone. */
-      async function openAtFifth(app: ReactNode): Promise<void> {
-        await open("/guide", app);
+      async function openAtFifth(
+        app: ReactNode,
+        address = "/guide",
+      ): Promise<void> {
+        await open(address, app);
         scrollTo(4 * SECTION - 100);
         await advance(REST_MS);
         // The heading leaves through the top.
@@ -1392,13 +1395,16 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
           ["is drawn anew", true, undefined],
           ["moves a little", false, 4 * SECTION + 20],
           ["moves a little, and is drawn anew", true, 4 * SECTION + 20],
+          // The links of the app have no slash at the end.
+          ["was opened at /guide/", false, 4 * SECTION + 20, "/guide/"],
         ])(
           "over a page at a section, that %s",
-          async (_how, isDrawnAnew, to) => {
+          async (_how, isDrawnAnew, to, address?: string) => {
             await openAtFifth(
               <App scrollContainer={firstOrPage}>
                 <Modal isDrawnAnew={isDrawnAnew} />
               </App>,
+              address,
             );
             await readModal(to);
 

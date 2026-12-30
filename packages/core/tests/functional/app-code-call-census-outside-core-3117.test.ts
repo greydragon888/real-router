@@ -475,6 +475,7 @@ const HOPS = new Map<string, string>([
     "the step `hydrateRouter` puts on the router",
   ],
   ["shared/dom-utils/route-announcer.ts › createRouteAnnouncer()", OWN],
+  ["shared/dom-utils/route-announcer.ts › watchEdits()", OWN],
   ["shared/dom-utils/scroll-restore.ts › createScrollRestoration()", OWN],
   [
     "shared/dom-utils/scroll-restore.ts › locationOf().getLocation",

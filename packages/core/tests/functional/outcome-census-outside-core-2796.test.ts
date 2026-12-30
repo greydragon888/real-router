@@ -1758,7 +1758,9 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createRouteAnnouncer › slot:isDestroyed": NO,
     "createRouteAnnouncer › slot:isReady": NO,
     "createRouteAnnouncer › slot:lastAnnouncedText": NO,
+    "createRouteAnnouncer › slot:latestRoute": NO,
     "createRouteAnnouncer › slot:pendingRoute": NO,
+    "watchEdits › slot:control": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
     "addressKey › slot:api": NO,

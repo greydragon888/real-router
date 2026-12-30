@@ -125,6 +125,8 @@ const arbPage = fc.record({
   // app does it, or not at all.
   behavior: fc.constantFrom<Behavior>("auto", "smooth", "steps", "none"),
   opened: fc.option(fc.nat(11), { nil: undefined }),
+  // What the opened path ends with. The links of the app have no slash (#3349).
+  slash: fc.constantFrom("", "/"),
   change: fc.constantFrom<Change>("none", "text", "far", "hidden", "elements"),
   // The selector may match a box around the sections, too.
   isBoxed: fc.boolean(),
@@ -371,6 +373,13 @@ const unchanged = ({ hash, isNamed, isOverdue, looked }: Moment): Outcome => ({
   looked,
 });
 
+/**
+ * Whether a link to the hash that is shown is one to where the router is. The links
+ * have no query, and no slash at the end, which an opened address may have.
+ */
+const isThere = ({ pathname, search }: Moment): boolean =>
+  search === "" && !pathname.endsWith("/");
+
 function afterLink(before: Moment, _: Step, way: Way): Outcome {
   const { target } = way;
 
@@ -381,7 +390,7 @@ function afterLink(before: Moment, _: Step, way: Way): Outcome {
   }
 
   // The router refuses a link to where it is.
-  return before.search === "" ? unchanged(before) : afterQuery(before, PUSH);
+  return isThere(before) ? unchanged(before) : afterQuery(before, PUSH);
 }
 
 const afterPermalink = (before: Moment): Outcome =>
@@ -478,7 +487,7 @@ function isTaken(
     }
     default: {
       // The router refuses a link to where it is.
-      const isRefused = target === before.hash && before.search === "";
+      const isRefused = target === before.hash && isThere(before);
 
       return (
         behavior === "none" ||
@@ -626,7 +635,10 @@ describe("ScrollSpy — Property Tests", () => {
     numRuns: 5 * NUM_RUNS.standard,
   })(
     "a link or an opened address decides which section is the current one, until the reader scrolls",
-    async ({ window, behavior, opened, change, last, ...app }, steps) => {
+    async (
+      { window, behavior, opened, slash, change, last, ...app },
+      steps,
+    ) => {
       const content: Content = {
         ...app,
         name: "guide",
@@ -670,8 +682,10 @@ describe("ScrollSpy — Property Tests", () => {
       const first =
         opened === undefined ? "" : `guide${opened % content.heights.length}`;
 
+      const path = `/guide${slash}`;
+
       setInterval(changeIt, CHANGE_MS);
-      await open(first ? `/guide#${first}` : "/guide", behavior, last);
+      await open(first ? `${path}#${first}` : path, behavior, last);
 
       if (last === "page") {
         draw(content);

@@ -4,11 +4,12 @@
  * What the spy makes of the boxes of a page that scrolls, the tests of the React
  * adapter hold.
  */
-import { events } from "@real-router/core";
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { createRouter, events } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, nextTick, ref, watchEffect } from "vue";
+import { defineComponent, Fragment, h, nextTick, ref, watchEffect } from "vue";
 
 import { RouterProvider, useRoute } from "@real-router/vue";
 
@@ -134,6 +135,54 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
 
     expect(url()).toBe("/home#list-1");
   });
+
+  it.each([
+    // The links of the app have no slash there (#3349).
+    ["an address that had a slash at the end", "preserve", "/home"],
+    ["addresses that all have a slash at the end", "always", "/home/"],
+  ] as const)(
+    "a tab comes back with its list sorted anew, at %s",
+    async (_, trailingSlash, path) => {
+      const Tabs = defineComponent({
+        setup() {
+          const { route } = useRoute();
+
+          return () => [
+            h("main", { id: "list" }, [
+              h(Fragment, { key: route.value.path }, sections("list")),
+            ]),
+            h("main", sections("text")),
+          ];
+        },
+      });
+      const scrollSpy = {
+        selector: "h2",
+        scrollContainer: boxAt("main:not([hidden])"),
+      };
+
+      router.stop();
+      globalThis.history.replaceState(null, "", "/home/");
+      router = createRouter([{ name: "home", path: "/home?sort" }], {
+        trailingSlash,
+      });
+      router.usePlugin(browserPluginFactory());
+      await router.start();
+      wrapper = mount(
+        () =>
+          h(RouterProvider, { router, scrollSpy }, { default: () => h(Tabs) }),
+        { attachTo: document.body },
+      );
+      await rest();
+      await hideBetweenHeadings("#list");
+
+      expect(url()).toBe(`${path}#text-1`);
+
+      await router.navigate("home", {}, { sort: "price" });
+      await showBetweenHeadings("#list");
+
+      expect(url()).toBe(`${path}#list-1`);
+    },
+  );
 
   it("nothing but the reader's scroll tells of the box on top", async () => {
     let top = "#list";

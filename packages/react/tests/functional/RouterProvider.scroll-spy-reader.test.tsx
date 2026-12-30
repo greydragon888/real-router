@@ -1028,6 +1028,30 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       expect(current()).toStrictEqual(at("/guide#g4"));
     });
 
+    it("names the section in the zone when the page comes back from a 404 at its path, and the reader had left the one in the address", async () => {
+      await open("/guide", <Headings />);
+      fireEvent.click(screen.getByText("g5"));
+      elementOf("g5").scrollIntoView();
+      await advance(REST_MS);
+      await readerScrolls(-2 * SHORT);
+
+      expect(current()).toStrictEqual(at("/guide#g4"));
+
+      act(() => {
+        router.navigateToNotFound();
+      });
+      rerender(null);
+      relayOut({});
+      await advance(REST_MS);
+      await act(async () => {
+        await router.navigate("guide", {}, {}, { reload: true });
+      });
+      rerender(<Headings />);
+      await advance(REST_MS);
+
+      expect(current()).toStrictEqual(at("/guide#g2"));
+    });
+
     it("names the section the reader has scrolled to while a guard held a link", async () => {
       await open(
         "/guide",
@@ -1538,6 +1562,19 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       expect(page.scrolled).toBe(Math.round(2 * SHORT));
       expect(current()).toStrictEqual(at("/guide#g3"));
     });
+
+    it.each(["/guide", "/guide/"])(
+      "keeps the section that the app has centred on the page opened at %s when a link changes the query, and a heading comes into the zone",
+      async (address) => {
+        await load(`${address}#g9`, <Headings />);
+        elementOf("g9").scrollIntoView({ block: "center" });
+        await advance(REST_MS);
+        await navigate({ lang: "en" });
+        await headingComes();
+
+        expect(current()).toStrictEqual(at("/guide#g9"));
+      },
+    );
 
     it("keeps the section a page is opened at when the app replaces the query", async () => {
       await open("/guide#g9", <Headings />, {});
@@ -3203,25 +3240,28 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       },
     );
 
-    it("names the same section when a change of the query draws the page anew around the reader", async () => {
-      const content = (times: number) => (
-        <Sections key={times} page="guide" height={50} />
-      );
+    it.each(["/guide", "/guide/"])(
+      "names the same section when a change of the query draws the page opened at %s anew around the reader",
+      async (address) => {
+        const content = (times: number) => (
+          <Sections key={times} page="guide" height={50} />
+        );
 
-      await open("/guide", content(1));
-      relayOut({ below: WINDOW });
-      await readerScrolls(60);
+        await open(address, content(1));
+        relayOut({ below: WINDOW });
+        await readerScrolls(60);
 
-      const hashes = hashesFromNow();
+        const hashes = hashesFromNow();
 
-      await act(async () => {
-        await router.navigate("guide", {}, { lang: "en" });
-      });
-      rerender(content(2));
-      await advance(REST_MS);
+        await act(async () => {
+          await router.navigate("guide", {}, { lang: "en" });
+        });
+        rerender(content(2));
+        await advance(REST_MS);
 
-      expect(hashes).toStrictEqual(["#g6"]);
-    });
+        expect(hashes).toStrictEqual(["#g6"]);
+      },
+    );
 
     it("names the same section when a change of the query draws the box that scrolls anew around the reader", async () => {
       const content = (times: number) => (

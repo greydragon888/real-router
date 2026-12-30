@@ -62,7 +62,7 @@ src/
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — opt-in, the hash follows the section on screen
 │   ├── view-transitions.ts     # createViewTransitions — opt-in View Transitions API integration
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the end of hydration is no navigation
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the end of hydration is no navigation; hasSamePath, one path without its query and the slash at its end
 │   └── direction-tracker.ts    # createDirectionTracker — back/forward annotation. Exported from src/index.ts but NOT consumed by the Preact RouterProvider; consumers opt in manually (install before usePlugin(browserPlugin)).
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request

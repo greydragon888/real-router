@@ -17,7 +17,7 @@ Sign in as `alice@example.com` (admin), `bob@example.com` (editor) or `carol@exa
 - **Validation in development.** `import.meta.env.DEV && validationPlugin()` registers `@real-router/validation-plugin` under `pnpm dev`, and `vite build` leaves its code out of the bundle. It checks the routes when it registers and every tree `replace()` swaps in, so a `forwardTo` or a `defaultRoute` that names no route throws, and it refuses a navigation call whose params the URL cannot hold, such as `navigate("users.profile", { id: NaN })`.
 - **Plugins in `router.ts`:** validation in development, browser, persistent params, search schema in `development` mode (it logs a rejected value and restores the default), logger (transitions in the console), lifecycle and preload. `queryParams: { numberFormat: "auto" }` makes `?page` a number.
 - **Error states.** A failed load shows its error on the list and the detail page, a wrong email shows a toast on the login page, and an unknown URL renders `RouteView.NotFound`.
-- `RouterProvider announceNavigation` announces each navigation to screen readers.
+- `RouterProvider announceNavigation` announces each new page to screen readers. A new order or page of the list changes the query alone, and the focus stays on the `<select>` or the button.
 
 ## Tests
 

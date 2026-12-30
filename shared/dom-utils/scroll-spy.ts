@@ -1,12 +1,8 @@
 import { UNKNOWN_ROUTE } from "@real-router/core";
 import { getTransitionSource } from "@real-router/sources";
 
-import { completesHydration } from "./page-load.js";
-import {
-  isSamePage,
-  leaveContainer,
-  resolveContainer,
-} from "./scroll-container.js";
+import { completesHydration, hasSamePath, pathnameOf } from "./page-load.js";
+import { leaveContainer, resolveContainer } from "./scroll-container.js";
 
 import type { NavigationOptions, Router, State } from "@real-router/core";
 
@@ -547,7 +543,7 @@ const createObserverPair = (
   // one before it.
   let zone = UNKNOWN_ZONE;
   // The page that the router shows.
-  let page: Page = { path: location.pathname };
+  let page: Page = { path: pathnameOf(location.pathname) };
   // What the spy has seen at the last look, and on which page. It keeps no page that
   // has left.
   let seen = new WeakMap<Element, Sight>();
@@ -1174,8 +1170,10 @@ const createObserverPair = (
       follow();
     },
     turnPage(): void {
-      if (page.path !== location.pathname) {
-        page = { path: location.pathname };
+      const path = pathnameOf(location.pathname);
+
+      if (page.path !== path) {
+        page = { path };
       }
     },
     look,
@@ -1641,7 +1639,7 @@ const createNamedPlace = (
     },
     follow(route, previousRoute): void {
       const isHashNew = getUrlContext(route)?.hashChanged === true;
-      const isPageKept = isSamePage(route, previousRoute);
+      const isPageKept = hasSamePath(route, previousRoute);
 
       // An app that replaces the query goes on with the same visit.
       if (!isHashNew && isPageKept && isRewritten(route)) {
@@ -1918,7 +1916,7 @@ export function createScrollSpy(
       return;
     }
 
-    if (previousRoute && !isSamePage(route, previousRoute)) {
+    if (previousRoute && !hasSamePath(route, previousRoute)) {
       leaveContainer(observers.box);
     }
 

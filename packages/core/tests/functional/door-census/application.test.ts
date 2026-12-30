@@ -155,7 +155,7 @@ describe("application-door census (#2303)", () => {
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
           const name = node.expression.text;
 
-          if (name in counts) {
+          if (Object.hasOwn(counts, name)) {
             counts[name] += 1;
           }
         }
