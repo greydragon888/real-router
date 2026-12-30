@@ -4,7 +4,8 @@
  * What the spy makes of the boxes of a page that scrolls, the tests of the React
  * adapter hold.
  */
-import { events } from "@real-router/core";
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { createRouter, events } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { render, screen } from "@testing-library/svelte";
 import { SvelteMap } from "svelte/reactivity";
@@ -88,6 +89,29 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
 
     expect(url()).toBe("/home#text-1");
 
+    await showBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#list-1");
+  });
+
+  it("a tab comes back with its list sorted anew, at an address that had a slash at the end", async () => {
+    const getBox = boxAt("main:not([hidden])");
+
+    router.stop();
+    globalThis.history.replaceState(null, "", "/home/");
+    router = createRouter([{ name: "home", path: "/home?sort" }]);
+    router.usePlugin(browserPluginFactory());
+    await router.start();
+    render(RouterProviderPanes, {
+      props: { router, scrollContainer: () => getBox },
+    });
+    await rest();
+    await hideBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#text-1");
+
+    // The links of the app have no slash at the end (#3349).
+    await router.navigate("home", {}, { sort: "price" });
     await showBetweenHeadings("#list");
 
     expect(url()).toBe("/home#list-1");

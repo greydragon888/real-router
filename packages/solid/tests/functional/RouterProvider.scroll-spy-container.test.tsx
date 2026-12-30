@@ -3,7 +3,8 @@
  * next page brings one of its own, or has none (#3346). What the spy makes of the
  * boxes of a page that scrolls, the tests of the React adapter hold.
  */
-import { events } from "@real-router/core";
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { createRouter, events } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { render } from "@solidjs/testing-library";
 import {
@@ -196,49 +197,66 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
   });
 
   // Solid creates the box, and gives it to the `ref`, while its content waits.
-  it("the box of a `ref` waits for its data, and the address names a section in it", async () => {
-    let box: HTMLElement | undefined;
-    let finish: (name: string) => void = () => {};
-    const data = new Promise<string>((resolve) => {
-      finish = resolve;
-    });
+  it.each<[string, string, (app: Router) => Promise<unknown>]>([
+    [
+      "the address names a section in it",
+      "/home#home-2",
+      () => Promise.resolve(),
+    ],
+    [
+      "the app changes the query of an address that had a slash at the end",
+      "/home/#home-2",
+      (app) => app.navigate("home", {}, { sort: "price" }),
+    ],
+  ])(
+    "the box of a `ref` waits for its data, and %s",
+    async (_, address, change) => {
+      let box: HTMLElement | undefined;
+      let finish: (name: string) => void = () => {};
+      const data = new Promise<string>((resolve) => {
+        finish = resolve;
+      });
 
-    const Content = () => {
-      const name = createMemo(() => data);
+      const Content = () => {
+        const name = createMemo(() => data);
 
-      return <Sections of={name()} />;
-    };
+        return <Sections of={name()} />;
+      };
 
-    router.stop();
-    globalThis.history.replaceState(null, "", "/home#home-2");
-    router = createTestRouterWithADefaultRouter();
-    await router.start();
-    render(() => (
-      <RouterProvider
-        router={router}
-        scrollSpy={{ selector: "h2", scrollContainer: () => box ?? null }}
-      >
-        <aside>
-          <h2 id="menu" />
-        </aside>
-        <Loading fallback="…">
-          <main ref={box}>
-            <Content />
-          </main>
-        </Loading>
-      </RouterProvider>
-    ));
-    await rest();
+      router.stop();
+      globalThis.history.replaceState(null, "", address);
+      router = createRouter([{ name: "home", path: "/home?sort" }]);
+      router.usePlugin(browserPluginFactory());
+      await router.start();
+      render(() => (
+        <RouterProvider
+          router={router}
+          scrollSpy={{ selector: "h2", scrollContainer: () => box ?? null }}
+        >
+          <aside>
+            <h2 id="menu" />
+          </aside>
+          <Loading fallback="…">
+            <main ref={box}>
+              <Content />
+            </main>
+          </Loading>
+        </RouterProvider>
+      ));
+      await rest();
+      await change(router);
+      await rest();
 
-    expect(box?.isConnected).toBe(false);
-    expect(url()).toBe("/home#home-2");
+      expect(box?.isConnected).toBe(false);
+      expect(url()).toBe("/home#home-2");
 
-    finish("home");
-    await rest();
+      finish("home");
+      await rest();
 
-    expect(box?.isConnected).toBe(true);
-    expect(url()).toBe("/home#home-2");
-  });
+      expect(box?.isConnected).toBe(true);
+      expect(url()).toBe("/home#home-2");
+    },
+  );
 
   it("a tab hides with none of its headings in the zone, and comes back", async () => {
     render(() => (
@@ -262,6 +280,52 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
 
     expect(url()).toBe("/home#text-1");
 
+    await showBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#list-1");
+  });
+
+  it("a tab comes back with its list sorted anew, at an address that had a slash at the end", async () => {
+    const Tabs = () => {
+      const route = useRoute();
+
+      return (
+        <>
+          <main id="list">
+            <For each={[route().route.search.sort]}>
+              {() => <Sections of="list" />}
+            </For>
+          </main>
+          <main>
+            <Sections of="text" />
+          </main>
+        </>
+      );
+    };
+
+    router.stop();
+    globalThis.history.replaceState(null, "", "/home/");
+    router = createRouter([{ name: "home", path: "/home?sort" }]);
+    router.usePlugin(browserPluginFactory());
+    await router.start();
+    render(() => (
+      <RouterProvider
+        router={router}
+        scrollSpy={{
+          selector: "h2",
+          scrollContainer: boxAt("main:not([hidden])"),
+        }}
+      >
+        <Tabs />
+      </RouterProvider>
+    ));
+    await rest();
+    await hideBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#text-1");
+
+    // The links of the app have no slash at the end (#3349).
+    await router.navigate("home", {}, { sort: "price" });
     await showBetweenHeadings("#list");
 
     expect(url()).toBe("/home#list-1");

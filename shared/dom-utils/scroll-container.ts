@@ -1,5 +1,3 @@
-import type { State } from "@real-router/core";
-
 /** Options that name the box that scrolls. */
 interface NamesContainer {
   scrollContainer?: (() => HTMLElement | null) | undefined;
@@ -32,12 +30,6 @@ export const resolveContainer = (
 
   return hasLeft ? null : container;
 };
-
-const pathnameOf = ({ path }: State): string => path.split("?", 1)[0];
-
-/** Whether both are of one page: a new query or a new hash leaves the reader on it. */
-export const isSamePage = (route: State, previousRoute: State): boolean =>
-  pathnameOf(route) === pathnameOf(previousRoute);
 
 /**
  * The router goes from the page of `box`, the last answer of the app, to another one.

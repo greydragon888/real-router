@@ -31,14 +31,19 @@ import {
 
 import type { Router } from "@real-router/core";
 
-/** Each page has a box of its own. `/panes` has two, and `/plain` has none. */
+/**
+ * Each page has a box of its own. `/panes` has two, and `/plain` has none. Another
+ * `sort` draws the headings anew.
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @for (box of boxes(); track box) {
       <main [id]="box">
-        <h2 [id]="box + '-1'"></h2>
-        <h2 [id]="box + '-2'"></h2>
+        @for (sort of sorts(); track sort) {
+          <h2 [id]="box + '-1'"></h2>
+          <h2 [id]="box + '-2'"></h2>
+        }
       </main>
     } @empty {
       <section>
@@ -59,6 +64,10 @@ class Pages {
     return name === "panes" ? ["list", "text"] : [name];
   });
 
+  protected readonly sorts = computed(() => [
+    this.#route.routeState().route.search.sort,
+  ]);
+
   readonly #route = injectRoute();
 }
 
@@ -73,7 +82,7 @@ describe("provideRealRouter — scrollSpy goes over to the box that the app name
     router = createRouter([
       { name: "home", path: "/home" },
       { name: "about", path: "/about" },
-      { name: "panes", path: "/panes" },
+      { name: "panes", path: "/panes?sort" },
       { name: "plain", path: "/plain" },
     ]);
     router.usePlugin(browserPluginFactory());
@@ -190,6 +199,22 @@ describe("provideRealRouter — scrollSpy goes over to the box that the app name
 
     expect(url()).toBe("/panes#text-1");
 
+    await showBetweenHeadings("#list");
+
+    expect(url()).toBe("/panes#list-1");
+  });
+
+  it("a tab comes back with its list sorted anew, at an address that had a slash at the end", async () => {
+    await open("/panes/", {
+      selector: "h2",
+      scrollContainer: boxAt("main:not([hidden])"),
+    });
+    await hideBetweenHeadings("#list");
+
+    expect(url()).toBe("/panes#text-1");
+
+    // The links of the app have no slash at the end (#3349).
+    await router.navigate("panes", {}, { sort: "price" });
     await showBetweenHeadings("#list");
 
     expect(url()).toBe("/panes#list-1");

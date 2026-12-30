@@ -7,7 +7,8 @@
  * `router.subscribe` / `router.subscribeLeave` registrations, listeners of the
  * shared transition source, plugin-API event listeners
  * (`getPluginApi(router).addEventListener`), global listeners
- * (`pagehide`, `popstate`, `click`, `scroll`, `scrollend`), and
+ * (`pagehide`, `popstate`, `click`, `scroll`, `scrollend`), listeners of the
+ * document (`input`, `pointerdown`, `mousedown`, `click`, `keydown`), and
  * IntersectionObserver / MutationObserver instances.
  * A create→destroy cycle that forgets one teardown leaks one resource per cycle
  * into a long-lived router / global. Timers, rAF handles and DOM nodes are not
@@ -22,9 +23,9 @@
  *   broken teardown  → count grows to `CYCLES` (≈1000)
  *
  * The ≥1000× gap is the proven discriminating power. To re-validate: delete an
- * `unsubscribe()` / `removeEventListener` / `disconnect()` call from any utility's
- * `destroy()` and the matching assertion fails with the leaked count — except in
- * scroll-spy's debouncer and cooldown, which hold timers alone.
+ * `unsubscribe()` / `removeEventListener` / `disconnect()` / `abort()` call from any
+ * utility's `destroy()` and the matching assertion fails with the leaked count —
+ * except in scroll-spy's debouncer and cooldown, which hold timers alone.
  */
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
@@ -156,6 +157,30 @@ function instrumentRouter(router: Router): {
 const keyOf = (type: string, options: unknown): string =>
   `${type} ${(options as AddEventListenerOptions | undefined)?.capture === true}`;
 
+/**
+ * How many listeners of the document hear each event of a control that the reader
+ * changes. A listener reads where the event comes from, or its key.
+ */
+function documentListeners(): number[] {
+  const field = document.createElement("input");
+
+  document.body.append(field);
+
+  return ["input", "pointerdown", "mousedown", "click", "keydown"].map(
+    (type) => {
+      const event = new KeyboardEvent(type, { bubbles: true, key: "a" });
+      const reads = [
+        vi.spyOn(event, "composedPath"),
+        vi.spyOn(event, "key", "get"),
+      ];
+
+      field.dispatchEvent(event);
+
+      return reads.reduce((sum, { mock }) => sum + mock.calls.length, 0);
+    },
+  );
+}
+
 describe("dom-utils reactive lifecycle — create→destroy leaks no resources", () => {
   let liveListeners: Map<string, Set<unknown>>;
 
@@ -201,18 +226,26 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     document.body.innerHTML = "";
   });
 
-  it(`createRouteAnnouncer: ${CYCLES} cycles release every router.subscribe`, async () => {
+  it(`createRouteAnnouncer: ${CYCLES} cycles release every router.subscribe + the listeners of the document`, async () => {
     const router = createRouter(ROUTES);
 
     await router.start("/");
 
     const live = instrumentRouter(router);
+    const announcer = createRouteAnnouncer(router, () => true);
+
+    // What the cycles below have to release.
+    expect(live.sub).toBe(1);
+    expect(documentListeners()).toStrictEqual([1, 1, 1, 1, 1]);
+
+    announcer.destroy();
 
     for (let i = 0; i < CYCLES; i += 1) {
       createRouteAnnouncer(router, () => true).destroy();
     }
 
     expect(live.sub).toBe(0);
+    expect(documentListeners()).toStrictEqual([0, 0, 0, 0, 0]);
 
     router.stop();
   });

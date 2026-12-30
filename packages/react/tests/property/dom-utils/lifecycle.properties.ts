@@ -12,7 +12,8 @@
  * Covered factories (all from `shared/dom-utils/`):
  *
  * - `createRouteAnnouncer`         — Safari-ready timeout + clear timeout +
- *                                    router subscription + announcer DOM node
+ *                                    router subscription + announcer DOM node +
+ *                                    five listeners of the document
  * - `createScrollRestoration`      — pagehide and popstate listeners + router
  *                                    subscription + history.scrollRestoration
  *                                    flip
@@ -199,6 +200,24 @@ function trackGlobalListeners(): {
   };
 }
 
+/**
+ * How many listeners of the document hear each event of a control that the reader
+ * changes. A listener reads where the event comes from, or its key.
+ */
+function countDocumentListeners(): number[] {
+  return ["input", "pointerdown", "mousedown", "click", "keydown"].map(
+    (type) => {
+      const event = new KeyboardEvent(type, { bubbles: true });
+      const path = vi.spyOn(event, "composedPath");
+      const key = vi.spyOn(event, "key", "get");
+
+      document.body.dispatchEvent(event);
+
+      return path.mock.calls.length + key.mock.calls.length;
+    },
+  );
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -250,7 +269,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
     );
 
     test.prop([arbCycleCount], { numRuns: NUM_RUNS.standard })(
-      "K create+destroy cycles leave subscriber count at zero",
+      "K create+destroy cycles leave the router subscription and the listeners of the document at zero",
       (k) => {
         document.body.innerHTML = "";
         const mock = createMockRouter();
@@ -258,10 +277,13 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
         for (let i = 0; i < k; i++) {
           const handle = createRouteAnnouncer(mock.router, () => true);
 
+          expect(countDocumentListeners()).toStrictEqual([1, 1, 1, 1, 1]);
+
           handle.destroy();
         }
 
         expect(mock.subscribeCount()).toBe(0);
+        expect(countDocumentListeners()).toStrictEqual([0, 0, 0, 0, 0]);
         expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);
       },
     );

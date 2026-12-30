@@ -471,11 +471,14 @@ describe("ScrollSpy among boxes — Property Tests", () => {
     };
   }
 
-  /** Opens the app at the address of the page, in a new tab. */
-  async function start(name: Name): Promise<void> {
+  /**
+   * Opens the app at the address of the page, in a new tab. The address may end with a
+   * slash: the links of the app have none there (#3349).
+   */
+  async function start(name: Name, slash = ""): Promise<void> {
     close();
     openPage(WINDOW);
-    globalThis.history.replaceState(null, "", `/${name}`);
+    globalThis.history.replaceState(null, "", `/${name}${slash}`);
     router = createRouter(
       NAMES.map((name) => ({ name, path: `/${name}?tab` })),
     );
@@ -1133,11 +1136,12 @@ describe("ScrollSpy among boxes — Property Tests", () => {
       fc.option(fc.nat(3000), { nil: undefined }),
       arbMove,
       fc.constantFrom(700, REST_MS),
+      fc.constantFrom("", "/"),
     ],
     { numRuns: NUM_RUNS.standard },
   )(
     "a page beside a panel gets the hash that it gets without one",
-    async (layers, isEmpty, to, before, move, wait) => {
+    async (layers, isEmpty, to, before, move, wait, slash) => {
       const [panel, other] = layers.dialogs;
       const dialogs: Layers["dialogs"] = [
         { ...panel, heights: isEmpty ? [] : panel.heights },
@@ -1146,7 +1150,7 @@ describe("ScrollSpy among boxes — Property Tests", () => {
       const hashes: string[] = [];
 
       for (const isOpen of [false, true]) {
-        await start("guide");
+        await start("guide", slash);
 
         const app = layersOf({ ...layers, dialogs });
         const open = (dialog: number): Promise<void> =>

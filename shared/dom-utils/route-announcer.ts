@@ -1,3 +1,5 @@
+import { hasSamePath } from "./page-load.js";
+
 import type { Router, State } from "@real-router/core";
 
 const CLEAR_DELAY = 7000;
@@ -50,6 +52,17 @@ function writeCount(element: HTMLElement, value: number): void {
 }
 
 /**
+ * Whether the reader is on one page still. Another route is another page, also at the
+ * same path: a 404 may take the path of the page that it stands in for (#3349).
+ */
+const isSamePage = (route: State, previousRoute: State): boolean =>
+  route.name === previousRoute.name && hasSamePath(route, previousRoute);
+
+/**
+ * Announces a new page and gives the focus to its `<h1>`. A navigation that leaves
+ * the reader on the page says nothing and moves no focus, and a control that the
+ * reader is changing keeps the focus on the new page, too (#3349).
+ *
  * `getOptions` answers with the app's `announceNavigation` as it is now. Each
  * announcement asks for it anew, so its text follows a language switch (#3335).
  */
@@ -74,23 +87,27 @@ export function createRouteAnnouncer(
   let isDestroyed = false;
   let lastAnnouncedText = "";
   let pendingRoute: State | null = null;
+  let latestRoute: State;
   let clearTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
   const announcer = getOrCreateAnnouncer();
+  const edits = watchEdits();
 
   writeCount(announcer, readCount(announcer) + 1);
 
-  const announce = (route: State): void => {
+  // The text is of the page as it is now: it may have written its query since it
+  // opened. A page that the reader has left by now says nothing.
+  const announce = (opened: State): void => {
     const given = getOptions();
 
-    if (!given) {
+    if (!given || !isSamePage(opened, latestRoute)) {
       return;
     }
 
     const { prefix, getAnnouncementText } = readOptions(given);
     const h1 = document.querySelector<HTMLElement>("h1");
     const text = resolveText(
-      route,
+      latestRoute,
       prefix ?? "Navigated to ",
       getAnnouncementText,
       h1,
@@ -108,13 +125,15 @@ export function createRouteAnnouncer(
       lastAnnouncedText = "";
     }, CLEAR_DELAY);
 
-    manageFocus(h1);
+    if (!edits.isEditing()) {
+      manageFocus(h1);
+    }
   };
 
   // Safari-ready delay: announcing before VoiceOver wires up the aria-live region
   // causes the first announcement to be silently dropped. Wait SAFARI_READY_DELAY ms
-  // before marking the announcer "ready" — any navigation during that window is
-  // buffered in pendingRoute and flushed once the delay expires.
+  // before marking the announcer "ready" — a page that opens during that window is
+  // buffered in pendingRoute and announced once the delay expires.
   const safariTimeoutId = setTimeout(() => {
     isReady = true;
 
@@ -137,6 +156,12 @@ export function createRouteAnnouncer(
     if (previousRoute === undefined && initialLoadPending) {
       initialLoadPending = false;
 
+      return;
+    }
+
+    latestRoute = route;
+
+    if (previousRoute && isSamePage(route, previousRoute)) {
       return;
     }
 
@@ -166,6 +191,7 @@ export function createRouteAnnouncer(
   return {
     destroy() {
       isDestroyed = true;
+      edits.stop();
       unsubscribe();
       clearTimeout(clearTimeoutId);
       clearTimeout(safariTimeoutId);
@@ -280,6 +306,57 @@ function resolveText(
     h1Text || document.title || routeName || globalThis.location.pathname;
 
   return `${prefix}${rawText}`;
+}
+
+/**
+ * The control that the reader is changing: a field they type into, a `<select>`
+ * they choose from. Enter, or a press outside of it, ends the change.
+ */
+function watchEdits(): { isEditing: () => boolean; stop: () => void } {
+  const listening = new AbortController();
+  const options = { capture: true, signal: listening.signal };
+  let control: Element | null = null;
+
+  const onPress = (event: Event): void => {
+    if (!control?.contains(event.composedPath()[0] as Node)) {
+      control = null;
+    }
+  };
+
+  document.addEventListener(
+    "input",
+    (event) => {
+      control = event.composedPath()[0] as Element;
+    },
+    options,
+  );
+  // A list of suggestions opens its page on any of the three, and may be gone before
+  // the next one. For a press of a screen reader Firefox sends no `pointerdown`.
+  document.addEventListener("pointerdown", onPress, options);
+  document.addEventListener("mousedown", onPress, options);
+  document.addEventListener("click", onPress, options);
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      // An Enter of the code 229 is the input method's: it ends a composition, and the
+      // reader types on.
+      // eslint-disable-next-line @typescript-eslint/no-deprecated, unicorn/prefer-keyboard-event-key -- in Safari nothing else tells it
+      if (event.key === "Enter" && event.keyCode !== 229) {
+        control = null;
+      }
+    },
+    options,
+  );
+
+  return {
+    isEditing: () =>
+      control !== null &&
+      (control.getRootNode() as Document | ShadowRoot).activeElement ===
+        control,
+    stop: () => {
+      listening.abort();
+    },
+  };
 }
 
 function manageFocus(h1: HTMLElement | null): void {

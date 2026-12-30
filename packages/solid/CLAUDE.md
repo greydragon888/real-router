@@ -33,7 +33,7 @@ import {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `router` | `Router` | — | Router instance (required). Read once |
-| `announceNavigation` | `boolean \| RouteAnnouncerOptions` | `false` | Enable WCAG-compliant screen reader announcements on route change via `aria-live` region. Pass `{ prefix?, getAnnouncementText? }` to customize the announcement text — the callback falls back to the default `h1 → title → route-name` chain when it returns an empty string or throws |
+| `announceNavigation` | `boolean \| RouteAnnouncerOptions` | `false` | Enable WCAG-compliant screen reader announcements of each new page — another route or another path — via `aria-live` region, and give the focus to its `<h1>`. A new query or hash says nothing and moves no focus, and a control that the user is changing keeps the focus (#3349). Pass `{ prefix?, getAnnouncementText? }` to customize the announcement text — the callback falls back to the default `h1 → title → route-name` chain when it returns an empty string or throws |
 | `scrollRestoration` | `ScrollRestorationOptions` | `undefined` | Opt into scroll capture + restoration. Keyed by `state.path`, the form core prints the location in (#1923). Read once at mount, `scrollContainer` with the rest |
 | `scrollSpy` | `ScrollSpyOptions` | `undefined` | Opt into router-coordinated `IntersectionObserver`-driven URL hash spy (#575). `{ selector, rootMargin?, scrollContainer? }`. Empty `selector` / `undefined` = off. Read once at mount, `scrollContainer` with the rest. Requires `browser-plugin` or `navigation-plugin`; under hash-plugin / memory-plugin → warn-once + NOOP |
 | `viewTransitions` | `boolean` | `false` | Opt into View Transitions API integration via `createViewTransitions` utility. Read once at mount. No-op on SSR and browsers without `document.startViewTransition`. CSS customization via `::view-transition-*` pseudo-elements |
@@ -86,7 +86,7 @@ src/
 │   ├── scroll-spy.ts           # createScrollSpy (IntersectionObserver → URL hash, #575)
 │   ├── view-transitions.ts     # createViewTransitions (subscribeLeave-based VT integration)
 │   ├── direction-tracker.ts    # createDirectionTracker (back/forward annotation)
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration (#3234)
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration (#3234); hasSamePath — one path, without its query and the slash at its end, for the announcer and the two scroll helpers (#3349)
 │   └── index.ts                # barrel
 ├── RouterProvider.tsx
 ├── createRouteSelector.ts      # RouterProvider's route signal + routeSelector over createActiveNameSelector

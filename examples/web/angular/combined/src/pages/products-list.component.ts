@@ -29,17 +29,19 @@ import type { Product } from "../../../../../shared/api";
           </select>
         </div>
         <button
-          [disabled]="query().page <= 1"
-          (click)="show({ page: query().page - 1 })"
+          [attr.aria-disabled]="isFirstPage()"
+          [style.opacity]="isFirstPage() ? 0.5 : 1"
+          (click)="isFirstPage() || show({ page: query().page - 1 })"
         >
           ← Previous
         </button>
-        <span>
+        <span role="status">
           Page <strong>{{ query().page }}</strong>
         </span>
         <button
-          [disabled]="lastPage()"
-          (click)="show({ page: query().page + 1 })"
+          [attr.aria-disabled]="isLastPage()"
+          [style.opacity]="isLastPage() ? 0.5 : 1"
+          (click)="isLastPage() || show({ page: query().page + 1 })"
         >
           Next →
         </button>
@@ -95,7 +97,10 @@ export class ProductsListComponent {
 
     return store.get(errorKey(this.key())) as string | null | undefined;
   });
-  readonly lastPage = computed(
+  // `aria-disabled` and not `disabled`: a button that gets disabled loses the
+  // focus, and a new query of the page gives it to nothing else.
+  readonly isFirstPage = computed(() => this.query().page <= 1);
+  readonly isLastPage = computed(
     () => (this.products()?.length ?? 0) < PRODUCTS_PAGE_SIZE,
   );
 

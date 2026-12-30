@@ -13,11 +13,11 @@
  *   - 7000 ms `CLEAR_DELAY` after each announce — `clearTimeout` must reset
  *     when a new announce arrives so the previous text isn't blanked
  *     mid-stream
- *   - `lastAnnouncedText` dedupe — repeat-navigation that resolves to the
- *     same announcement text does not re-write
+ *   - `lastAnnouncedText` dedupe — a page that resolves to the text
+ *     announced last does not re-write
  *   - the initial page load — the `start()` commit, the one with no previous
  *     route — is not announced. The router starts before the provider
- *     mounts, so every navigation a test makes is announced; each test lands
+ *     mounts, so every page a test goes to is announced; each test lands
  *     a first one before measuring announcer behaviour.
  *
  * Test design — no `<h1>` element is rendered: `resolveText` falls through
@@ -68,14 +68,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Lands a first announced navigation — a force-nav on the start route — and
+ * Lands a first announced navigation — to a route that no test goes to — and
  * returns the announcer element so callers can keep observing it.
  */
 async function landFirstNav(router: Router): Promise<Element> {
   await act(async () => {
-    await router
-      .navigate("route0", {}, undefined, { force: true })
-      .catch(() => {});
+    await router.navigate("route14").catch(() => {});
   });
   await flushAnnouncerPipeline();
 
@@ -106,6 +104,8 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
     for (const node of document.querySelectorAll(ANNOUNCER_SELECTOR)) {
       node.remove();
     }
+
+    document.title = "";
   });
 
   it("after the Safari-ready window, 10 distinct-route navs produce distinct announcer text", async () => {
@@ -147,10 +147,10 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
     }
   });
 
-  it("repeat navigation that yields identical announcement text does not re-write the announcer", async () => {
-    // First cross-route nav announces; subsequent same-route force navs
-    // resolve to the same text → `lastAnnouncedText` dedupe keeps the
-    // announcer's content stable (no flicker, no clearTimeout churn).
+  it("a page that yields the announcement text of the one before does not re-write the announcer", async () => {
+    // The first page announces; the next ones resolve to the same text →
+    // `lastAnnouncedText` dedupe keeps the announcer's content stable (no
+    // flicker, no clearTimeout churn).
     render(
       <RouterProvider router={router} announceNavigation>
         <div />
@@ -160,7 +160,7 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
     await sleep(SAFARI_READY_WAIT_MS);
     const announcer = await landFirstNav(router);
 
-    // First cross-route nav: announce.
+    document.title = "Page";
     await act(async () => {
       await router.navigate("route1").catch(() => {});
     });
@@ -168,7 +168,7 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
 
     const firstText = announcer.textContent;
 
-    expect(firstText).toBe("Navigated to route1");
+    expect(firstText).toBe("Navigated to Page");
 
     // A re-write of the same text leaves the same content behind, so the
     // test counts the writes themselves.
@@ -183,14 +183,12 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
       subtree: true,
     });
 
-    // Force-navigate to the same route 10 times. Route name is unchanged,
-    // no <h1> → resolveText returns the same text → dedupe path keeps the
-    // announcer content stable.
+    // Go between two pages 10 times. No <h1>, and one title for both →
+    // resolveText returns the same text → dedupe path keeps the announcer
+    // content stable.
     for (let i = 0; i < 10; i++) {
       await act(async () => {
-        await router
-          .navigate("route1", {}, undefined, { force: true })
-          .catch(() => {});
+        await router.navigate(`route${2 - (i % 2)}`).catch(() => {});
       });
       await flushAnnouncerPipeline();
     }

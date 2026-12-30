@@ -13,11 +13,11 @@
  *   - 7000 ms `CLEAR_DELAY` after each announce — `clearTimeout` must reset
  *     when a new announce arrives so the previous text isn't blanked
  *     mid-stream
- *   - `lastAnnouncedText` dedupe — repeat-navigation that resolves to the
- *     same announcement text does not re-write
+ *   - `lastAnnouncedText` dedupe — a page that resolves to the text
+ *     announced last does not re-write
  *   - the initial page load — the `start()` commit, the one with no previous
  *     route — is not announced. The router starts before the provider
- *     mounts, so every navigation a test makes is announced; each test lands
+ *     mounts, so every page a test goes to is announced; each test lands
  *     a first one before measuring announcer behaviour.
  *
  * Test design — no `<h1>` element is rendered: `resolveText` falls through
@@ -64,13 +64,11 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Lands a first announced navigation — a force-nav on the start route — and
+ * Lands a first announced navigation — to a route that no test goes to — and
  * returns the announcer element so callers can keep observing it.
  */
 async function landFirstNav(router: Router): Promise<Element> {
-  await router
-    .navigate("route0", {}, undefined, { force: true })
-    .catch(() => {});
+  await router.navigate("route14").catch(() => {});
   await flushAnnouncerPipeline();
 
   const announcer = document.querySelector(ANNOUNCER_SELECTOR);
@@ -99,6 +97,8 @@ describe("§7.2 #14 — announceNavigation rapid navigations (Vue)", () => {
     for (const node of document.querySelectorAll(ANNOUNCER_SELECTOR)) {
       node.remove();
     }
+
+    document.title = "";
   });
 
   it("14.1: after the Safari-ready window, 10 distinct-route navs produce distinct announcer text", async () => {
@@ -137,7 +137,7 @@ describe("§7.2 #14 — announceNavigation rapid navigations (Vue)", () => {
     }
   });
 
-  it("14.2: repeat navigation that yields identical announcement text does not re-write the announcer", async () => {
+  it("14.2: a page that yields the announcement text of the one before does not re-write the announcer", async () => {
     const { mount } = await import("@vue/test-utils");
 
     mount({
@@ -152,24 +152,38 @@ describe("§7.2 #14 — announceNavigation rapid navigations (Vue)", () => {
     await sleep(SAFARI_READY_WAIT_MS);
     const announcer = await landFirstNav(router);
 
+    document.title = "Page";
     await router.navigate("route1").catch(() => {});
     await flushAnnouncerPipeline();
 
-    const firstText = announcer.textContent;
+    expect(announcer.textContent).toBe("Navigated to Page");
 
-    expect(firstText).not.toBe("");
+    // A re-write of the same text leaves the same content behind, so the
+    // test counts the writes themselves.
+    let writes = 0;
+    const observer = new MutationObserver((records) => {
+      writes += records.length;
+    });
 
-    // Force-navigate to the same route 10 times. Route name unchanged,
-    // no <h1> → resolveText returns the same text → dedupe keeps the
-    // announcer content stable.
+    observer.observe(announcer, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    // Go between two pages 10 times. No <h1>, and one title for both →
+    // resolveText returns the same text → dedupe keeps the announcer
+    // content stable.
     for (let i = 0; i < 10; i++) {
-      await router
-        .navigate("route1", {}, undefined, { force: true })
-        .catch(() => {});
+      await router.navigate(`route${2 - (i % 2)}`).catch(() => {});
       await flushAnnouncerPipeline();
     }
 
-    expect(announcer.textContent).toBe(firstText);
+    writes += observer.takeRecords().length;
+    observer.disconnect();
+
+    expect(writes).toBe(0);
+    expect(announcer.textContent).toBe("Navigated to Page");
   });
 
   it("14.3: post-unmount navigations do NOT mutate the announcer's textContent", async () => {

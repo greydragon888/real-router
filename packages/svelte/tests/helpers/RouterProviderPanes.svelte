@@ -1,6 +1,8 @@
 <script lang="ts">
   import { RouterProvider } from "@real-router/svelte";
 
+  import SortedHeadings from "./SortedHeadings.svelte";
+
   import type { Router } from "@real-router/core";
 
   type GetBox = () => HTMLElement | null;
@@ -37,8 +39,7 @@
   {#each ["list", "text"] as name (name)}
     <button onclick={() => (picked = name)}>{name}</button>
     <main id={name}>
-      <h2 id="{name}-1"></h2>
-      <h2 id="{name}-2"></h2>
+      <SortedHeadings of={name} />
     </main>
   {/each}
 </RouterProvider>

@@ -171,7 +171,7 @@ describe("Stress: announceNavigation rapid navigations", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("same-text dedup under burst: 100 forced navigations to the same route → announced and focused once", async () => {
+  it("same-text dedup under burst: 100 navigations between pages with one heading → announced and focused once", async () => {
     const h1 = document.createElement("h1");
 
     h1.textContent = "Page";
@@ -203,12 +203,10 @@ describe("Stress: announceNavigation rapid navigations", () => {
 
     vi.advanceTimersByTime(6000);
 
-    // Forced navigations commit the same route again, so each one reaches the
-    // announcer with the text it last announced.
+    // The heading stays as the pages change, so each one reaches the announcer
+    // with the text it last announced.
     for (let i = 0; i < 100; i++) {
-      await router
-        .navigate("route1", {}, undefined, { force: true })
-        .catch(() => undefined);
+      await router.navigate(`route${2 - (i % 2)}`).catch(() => undefined);
       flushSync();
     }
 

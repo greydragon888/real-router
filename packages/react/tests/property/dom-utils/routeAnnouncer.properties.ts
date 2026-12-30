@@ -149,30 +149,41 @@ const GIVEN: Record<string, boolean | RouteAnnouncerOptions> = {
   on: true,
   "prefix en": { prefix: "Now on " },
   "prefix de": { prefix: "Jetzt auf " },
-  "text en": { getAnnouncementText: (route) => `The ${route.name} page` },
-  "text de": { getAnnouncementText: (route) => `Die Seite ${route.name}` },
+  "text en": { getAnnouncementText: (route) => `The page ${route.path}` },
+  "text de": { getAnnouncementText: (route) => `Die Seite ${route.path}` },
 };
-const SAYS: Record<string, (name: string) => string> = {
+const SAYS: Record<string, (name: string, path: string) => string> = {
   on: (name) => `Navigated to ${name}`,
   "prefix en": (name) => `Now on ${name}`,
   "prefix de": (name) => `Jetzt auf ${name}`,
-  "text en": (name) => `The ${name} page`,
-  "text de": (name) => `Die Seite ${name}`,
+  "text en": (_, path) => `The page ${path}`,
+  "text de": (_, path) => `Die Seite ${path}`,
 };
 const READY_AFTER = 100;
 const CLEARED_AFTER = 7000;
+
+/** The name of the route that shows the page: "a" of the pages "a" and "a/2". */
+const nameOf = (page: string): string => page.split("/", 1)[0];
 
 /** What the region has to say: the clock, the pages on their way, the options. */
 class RegionModel {
   given = "on";
   said = "";
+  page = "start";
+  #path = "/start";
   #now = 0;
   #clearedAt = Infinity;
   #held: string | undefined;
-  #pages: { name: string; frames: number }[] = [];
+  #pages: { page: string; frames: number }[] = [];
 
-  navigate(name: string): void {
-    this.#pages.push({ name, frames: 0 });
+  navigate(page: string, query: string): void {
+    this.#path = `/${page}${query}`;
+
+    // A page that writes its query, or is opened again, is there already.
+    if (page !== this.page) {
+      this.page = page;
+      this.#pages.push({ page, frames: 0 });
+    }
   }
 
   frame(): void {
@@ -180,11 +191,11 @@ class RegionModel {
 
     this.#pages = this.#pages.filter((page) => page.frames < 2);
 
-    for (const { name } of landed) {
+    for (const { page } of landed) {
       if (this.#now < READY_AFTER) {
-        this.#held = name;
+        this.#held = page;
       } else {
-        this.#say(name, this.#now);
+        this.#say(page, this.#now);
       }
     }
   }
@@ -205,10 +216,15 @@ class RegionModel {
     this.#now = until;
   }
 
-  #say(name: string, at: number): void {
-    const text = this.given === "off" ? this.said : SAYS[this.given](name);
+  #say(page: string, at: number): void {
+    const text =
+      this.given === "off"
+        ? this.said
+        : SAYS[this.given](nameOf(page), this.#path);
 
-    if (text !== this.said) {
+    // The reader can have left the page before its turn, and a page may have the text
+    // of the one before it.
+    if (page === this.page && text !== this.said) {
       this.said = text;
       this.#clearedAt = at + CLEARED_AFTER;
     }
@@ -216,8 +232,9 @@ class RegionModel {
 }
 
 const arbStep = fc.oneof(
-  { weight: 3, arbitrary: fc.constantFrom("to a", "to b") },
-  { weight: 3, arbitrary: fc.constantFrom("on a", "on b") },
+  { weight: 3, arbitrary: fc.constantFrom("to a", "to a/2", "to b") },
+  { weight: 3, arbitrary: fc.constantFrom("on a", "on a/2", "on b") },
+  { weight: 3, arbitrary: fc.constant("query") },
   { weight: 5, arbitrary: fc.constant("frame") },
   {
     weight: 3,
@@ -251,8 +268,9 @@ describe("RouteAnnouncer — what the app gives now", () => {
 
         const { router, trigger } = createMockRouter();
         const model = new RegionModel();
+        let query = 0;
 
-        trigger("start");
+        trigger(model.page);
 
         const announcer = createRouteAnnouncer(
           router,
@@ -260,6 +278,10 @@ describe("RouteAnnouncer — what the app gives now", () => {
         );
         const region = document.querySelector(ANNOUNCER_ATTR)!;
 
+        const go = (page: string, search = "") => {
+          trigger(nameOf(page), page.slice(nameOf(page).length) + search);
+          model.navigate(page, search);
+        };
         const paint = () => {
           for (const frame of frames.splice(0)) {
             frame();
@@ -270,14 +292,15 @@ describe("RouteAnnouncer — what the app gives now", () => {
 
         for (const step of steps) {
           if (/^(?:to|on) /.test(step)) {
-            trigger(step.slice(3));
-            model.navigate(step.slice(3));
+            go(step.slice(3));
 
             // "on": the page is painted, so its announcement is due.
             if (step.startsWith("on ")) {
               paint();
               paint();
             }
+          } else if (step === "query") {
+            go(model.page, `?q=${++query}`);
           } else if (step === "frame") {
             paint();
           } else if (step.endsWith(" ms")) {
@@ -293,5 +316,227 @@ describe("RouteAnnouncer — what the app gives now", () => {
         announcer.destroy();
       },
     );
+  });
+});
+
+const CONTROLS = ["field", "choice"] as const;
+const PLACES = [...CONTROLS, "button"] as const;
+/** What the reader presses. The option is a part of the choice. */
+const PRESSED = [...PLACES, "option"] as const;
+const arbDeed = fc.oneof(
+  {
+    weight: 2,
+    arbitrary: fc.constantFrom(...PLACES.map((id) => `focus ${id}`)),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.constantFrom(...CONTROLS.map((id) => `input ${id}`)),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.constantFrom(
+      ...PRESSED.flatMap((id) => [
+        `pointerdown ${id}`,
+        `mousedown ${id}`,
+        `click ${id}`,
+      ]),
+    ),
+  },
+  { weight: 2, arbitrary: fc.constantFrom("keydown Enter", "keydown Home") },
+  { weight: 4, arbitrary: fc.constantFrom("page", "twin", "query") },
+  { weight: 2, arbitrary: fc.constantFrom("leave", "redraw", "wait") },
+);
+
+/** Where the focus is after what the reader and the app have done. */
+class FocusModel {
+  /** What has the focus. Nothing has it: `""`. */
+  place = "field";
+  page = 0;
+  title = "Page 0";
+  /** The control that the reader is changing. */
+  #changed = "";
+  /** The heading that the region still speaks of. */
+  #said = "";
+
+  do(deed: string, what: string): void {
+    switch (deed) {
+      case "focus": {
+        this.place = what;
+
+        break;
+      }
+      case "input": {
+        this.place = what;
+        this.#changed = what;
+
+        break;
+      }
+      case "pointerdown":
+      case "mousedown":
+      case "click": {
+        if ((what === "option" ? "choice" : what) !== this.#changed) {
+          this.#changed = "";
+        }
+
+        break;
+      }
+      case "keydown": {
+        if (what === "Enter") {
+          this.#changed = "";
+        }
+
+        break;
+      }
+      case "page":
+      case "twin": {
+        this.page++;
+
+        if (deed === "page") {
+          this.title = `Page ${this.page}`;
+        }
+
+        this.#announce();
+
+        break;
+      }
+      case "leave": {
+        this.#changed = "";
+        this.place = "";
+
+        break;
+      }
+      case "redraw": {
+        // A new element is there under the id of the one that was changed.
+        if (this.place === this.#changed) {
+          this.#changed = "";
+        }
+
+        this.place = "";
+
+        break;
+      }
+      case "wait": {
+        this.#said = "";
+
+        break;
+      }
+    }
+  }
+
+  /** The focus moves with an announcement, and a text that has just been said has none. */
+  #announce(): void {
+    if (this.title === this.#said) {
+      return;
+    }
+
+    this.#said = this.title;
+
+    if (this.place === "" || this.place !== this.#changed) {
+      this.place = "heading";
+    }
+  }
+}
+
+describe("RouteAnnouncer — the focus", () => {
+  beforeAll(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+      cb();
+    });
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  describe("Invariant 6: a new page takes the focus, except from the control that the reader is changing (#3349)", () => {
+    test.prop([fc.array(arbDeed, { minLength: 3, maxLength: 30 })], {
+      numRuns: 500,
+    })("the focus is where the reader and the pages have left it", (deeds) => {
+      document.body.innerHTML =
+        '<input id="field"><select id="choice"><option id="option"></option></select><button id="button"></button><h1 id="heading"></h1>';
+
+      const { router, trigger } = createMockRouter();
+      const model = new FocusModel();
+      const find = (id: string) =>
+        document.querySelector<HTMLElement>(`#${id}`)!;
+      let query = 0;
+
+      trigger("page-0");
+
+      const announcer = createRouteAnnouncer(router, () => true);
+
+      vi.advanceTimersByTime(READY_AFTER);
+      find(model.place).focus();
+
+      for (const step of deeds) {
+        const [deed, what = ""] = step.split(" ", 2);
+        const active = document.activeElement as HTMLElement;
+
+        model.do(deed, what);
+
+        switch (deed) {
+          case "focus": {
+            find(what).focus();
+
+            break;
+          }
+          case "page":
+          case "twin": {
+            // The heading of a twin is that of the page before it.
+            find("heading").textContent = model.title;
+            trigger(`page-${model.page}`);
+
+            break;
+          }
+          case "query": {
+            trigger(`page-${model.page}`, `?q=${++query}`);
+
+            break;
+          }
+          case "leave": {
+            document.body.dispatchEvent(new Event("pointerdown"));
+            active.blur();
+
+            break;
+          }
+          case "redraw": {
+            // The page draws the element with the focus anew, and that loses it.
+            if (active !== document.body) {
+              active.replaceWith(active.cloneNode(true));
+            }
+
+            break;
+          }
+          case "wait": {
+            vi.advanceTimersByTime(CLEARED_AFTER);
+
+            break;
+          }
+          case "keydown": {
+            active.dispatchEvent(
+              new KeyboardEvent(deed, { key: what, bubbles: true }),
+            );
+
+            break;
+          }
+          case "input": {
+            find(what).focus();
+            find(what).dispatchEvent(new Event(deed, { bubbles: true }));
+
+            break;
+          }
+          default: {
+            // The app keeps the focus where it is, as a list of suggestions does.
+            find(what).dispatchEvent(new MouseEvent(deed, { bubbles: true }));
+          }
+        }
+
+        expect(document.activeElement?.id).toBe(model.place);
+      }
+
+      announcer.destroy();
+    });
   });
 });

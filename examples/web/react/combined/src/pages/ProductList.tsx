@@ -27,6 +27,12 @@ export function ProductList(): JSX.Element {
     void navigator.navigate("products", {}, { ...route.search, ...search });
   };
 
+  // `aria-disabled` and not `disabled`: a button that gets disabled loses the
+  // focus, and a new query of the page gives it to nothing else.
+  const isFirstPage = query.page <= 1;
+  const isLastPage =
+    products === undefined || products.length < PRODUCTS_PAGE_SIZE;
+
   let content: JSX.Element;
 
   if (error) {
@@ -85,22 +91,26 @@ export function ProductList(): JSX.Element {
           </select>
         </div>
         <button
-          disabled={query.page <= 1}
+          aria-disabled={isFirstPage}
+          style={{ opacity: isFirstPage ? 0.5 : 1 }}
           onClick={() => {
-            show({ page: query.page - 1 });
+            if (!isFirstPage) {
+              show({ page: query.page - 1 });
+            }
           }}
         >
           ← Previous
         </button>
-        <span>
+        <span role="status">
           Page <strong>{query.page}</strong>
         </span>
         <button
-          disabled={
-            products === undefined || products.length < PRODUCTS_PAGE_SIZE
-          }
+          aria-disabled={isLastPage}
+          style={{ opacity: isLastPage ? 0.5 : 1 }}
           onClick={() => {
-            show({ page: query.page + 1 });
+            if (!isLastPage) {
+              show({ page: query.page + 1 });
+            }
           }}
         >
           Next →

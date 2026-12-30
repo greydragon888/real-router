@@ -20,6 +20,13 @@ type ScrollRestorationOptions = NonNullable<
   ScrollRestorationProps["scrollRestoration"]
 >;
 
+/** The content of a page whose data does not come. */
+const Waiting = () => {
+  const text = createMemo(() => new Promise<string>(() => {}));
+
+  return <p>{text()}</p>;
+};
+
 // The boxes of an app with two scrolled panes.
 type Box = "first" | "last";
 
@@ -488,12 +495,6 @@ describe("RouterProvider — scrollRestoration", () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
     let container: HTMLElement | null = null;
 
-    const Content = () => {
-      const text = createMemo(() => new Promise<string>(() => {}));
-
-      return <p>{text()}</p>;
-    };
-
     render(() => (
       <RouterProvider
         router={router}
@@ -508,7 +509,7 @@ describe("RouterProvider — scrollRestoration", () => {
                   container = element;
                 }}
               >
-                <Content />
+                <Waiting />
               </main>
             </Loading>
           </RouteView.Match>
@@ -526,6 +527,34 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(scrollTo.mock.calls).toStrictEqual([
       [{ top: 0, left: 0, behavior: "auto" }],
     ]);
+  });
+
+  it("leaves the window alone when the query changes meanwhile, at an address that had a slash at the end", async () => {
+    let container: HTMLElement | undefined;
+
+    router.stop();
+    router = createRouter([{ name: "list", path: "/list?sort" }]);
+    await router.start("/list/");
+    render(() => (
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ scrollContainer: () => container ?? null }}
+      >
+        <Loading fallback="…">
+          <main ref={container}>
+            <Waiting />
+          </main>
+        </Loading>
+      </RouterProvider>
+    ));
+    container!.scrollTo = () => undefined;
+
+    const scrollTo = vi.spyOn(globalThis, "scrollTo");
+
+    await router.navigate("list", {}, { sort: "price" });
+
+    expect(container).toHaveProperty("isConnected", false);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   // ── options that the app replaces ─────────────────────────────────────────

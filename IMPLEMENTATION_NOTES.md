@@ -20183,6 +20183,9 @@ The utility lives longer, so it has to see another function of the app. The anno
 **What an app with inline options sees for the first time.** The utilities do what they have always done for one object that the app makes in `setup`.
 
 - The announcement moves the focus to the first `<h1>`, also out of a search box that navigates as the user types. The same text within seven seconds is spoken once.
+
+  > **Superseded in part (2026-12-30, #3349).** A search box that the user types into keeps the focus. See "An announcement is for a new page, and the control that the reader changes keeps the focus".
+
 - A push moves the page to its top, also one that only opens a panel beside a list.
 - `mode: "top"` moves the page at every navigation, to the section that it names if it names one. With a spy the page moves to the start of a section as the user scrolls into it.
 - A page that scrolls itself in `onMounted`, as a chat does to its last message, is moved to its top a frame later. One that does so in a `requestAnimationFrame` stays.
@@ -21070,6 +21073,9 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "Before" is th
 - A reader who goes up without a stop, and begins in the first half second after a link that has left the page where it was, sees the section named at the end. The page might be on its way to the top as well.
 - A section that grows without being drawn anew, and moves the current one out of the zone, is not named until the reader scrolls. It stands where it stood, as a title that sticks to the window does. Nor is a section named whose heading the page puts back above the zone, as before.
 - With `announceNavigation` the first hash that the spy writes moves the focus to the `<h1>` (#3349), and now it writes one also where the router starts after the page.
+
+  > **Superseded (2026-12-30, #3349).** A new hash is no new page, and the announcer leaves the focus where it is.
+
 - A jump over the only heading of a page within one frame leaves no trace.
 - An anchor that goes in and out of the zone all the time, an item of a ticker that runs through it say, takes the hash from the section that the reader comes to. When it does so every 0.1 s, it puts the look off for as long, for every report starts the debounce over. A ticker that is drawn anew in one place does neither.
 - A fixed title that is drawn anew all the time may be named when the reader scrolls up inside a long section. It looks like a section that has grown.
@@ -21562,3 +21568,81 @@ Chromium 160 gives what jsdom gives: the five on ten of the releases, and all 12
 
 - **A lazy page that hydrates must render exactly one root node, on Preact 11 as well.** The adapter's documents had said that 11 has no such limit. It has none only for a response that waited for the code of the page: `preact-render-to-string` marks where a boundary begins and ends only when it waited for it, and a server waits for the code once. Without the marks Preact takes one node for the page.
 - **A part of a server page that waits as it hydrates keeps the route it came with** when the route changes meanwhile and the part is not the direct child of its boundary: `useRoute()` in a layout or under a `<RouteView>`. It is so until the user leaves the whole page. A component that reads a context does the same in plain Preact, from 10.28.3 to 11.3.0: the new value marks it for a render while Preact has put it aside, and with that mark on it Preact does not draw it once the data has come. `useRouteNode()` is not affected: it takes the route from its source.
+
+## An announcement is for a new page, and the control that the reader changes keeps the focus (#3349, 2026-12-30)
+
+### Problem
+
+`announceNavigation` took every commit of the router for a new page. It said the text of the page, unless that was the one it had said last, within seven seconds, and the `<h1>` took the focus with it. An address changes more often than a page does.
+
+- **A search field that writes `?q=` as the reader types** kept the "c" of "cart". The heading took the focus after the first letter, and the rest of the word went nowhere.
+- **A `<select>` that writes `?sort=`** lost the focus with the choice.
+- **The hash that `scrollSpy` writes** took the focus out of the field that the reader was writing in, and moved it to the heading as a page with the spy opened.
+- **A link to page 2 of a list, or to the next tab,** sent a keyboard reader back to the top of the page. What the region said was hit and miss, for it does not repeat its last text within seven seconds: of three presses of "Next" in a row it told of the first one alone.
+
+A field can open a page, too. The search box of a header leads to the results with its first letter, and it kept the "c" as well.
+
+The scroll helpers had asked what "the same page" is before. `isSamePage` of `scroll-container.ts` compared the paths without the query for both, and the spy also compared `location.pathname` with the one that it had seen last. Neither comparison knew of the slash that `trailingSlash: "preserve"` keeps from the address that was opened. On a page opened at `/guide/` the next navigation prints `/guide?sort=price`, so its first change of the query was another page to the spy: a section drawn anew lost its place in the address, and so did a tab that the reader came back to.
+
+### Solution
+
+- **A path has one form.** `pathnameOf` in `page-load.ts` takes off the query and the slash at the end, and `hasSamePath` beside it compares two states. The announcer, the scroll restoration and the scroll spy ask it, and what the spy reads from `location.pathname` goes through `pathnameOf`, too.
+- **On the same page the announcer does nothing.** To it the same page is one route name at one path. Another query, another hash and a reload say nothing and move no focus.
+- **A control that the reader is changing keeps the focus on a new page.** The last `input` event came from the control that has the focus, and since then there has been no Enter and no press outside of it. The page is announced, and the focus stays. After Enter or a press the heading takes it, as before. An Enter of the code 229 belongs to an input method and ends nothing.
+- **A press is `pointerdown`, `mousedown` or `click`, whichever comes.** A list of suggestions may open its page on the first of them and be gone before the next, and for a press of a screen reader Firefox sends no `pointerdown`.
+- **The focus moves with an announcement, as before, and in no other way.** The text said last is not said again within seven seconds, and the focus stays where it is.
+- **The text is of the state of the moment.** A page that writes its query as it opens is announced once, with the query. A page that the reader has left before its two frames are over says nothing.
+- **In Angular the announcer is made outside of the zone.** It hears each key and each press on the page, and in the zone each of them would ask for a pass of change detection.
+
+### Why
+
+- **The address tells a new page from the same one.** React Router 8.5.5, TanStack Router 1.171.0 and Vue Router 5.7.6 move no focus. Reach Router 1.3.4, on whose research the feature stands, moves it when the pathname changes, and Gatsby 5.15.0 has its pages in a fork of that router. Next.js 16.5.3 and Nuxt 4.7.1 announce a text that differs from the last one, and move no focus. The other way round there are `ember-a11y-refocus` 5.2.0 and `svelte-navigator` 3.2.2, to which a new query is a page.
+- **The route name is a part of the announcer's rule, and of no other.** A 404 stands at the path of the page that was not found, `navigateToNotFound()` leaves the path of the page that called it, and an index child has the path of its parent: each of them has a heading of its own to tell of. To the scroll spy a 404 and the way back from it are one visit. With the name in its rule, too, a page that came back from a 404 at its path kept the hash from before it, while the page stood at its top and showed another section.
+- **`input` tells that the reader is changing a control, and the focus alone does not.** The field of a combobox keeps the focus while a click on a suggestion opens a page, and a field with `autofocus` has it before the reader has done anything.
+- **Rejected: the address alone.** The header's search box still kept the "c".
+- **Rejected: every commit is announced, and only a field keeps the focus.** The region spoke in the middle of a word, a page with the spy moved the focus as it opened, and Enter in a search box left the reader in it.
+- **Rejected: a mark at the call,** as `reset: false` in SvelteKit 3.7.0. Until each call has it, the field loses the focus.
+- **Rejected: a link to another query is a page.** Tabs that are links went on moving the focus.
+- **Rejected: a second look at the focus, half a second after the page,** for a panel that closes together with its field. The focus that it moved took a selected text away, and the arrow keys from a block that the reader had just clicked. Each condition that was to keep it from that brought the next case: what a press inside of the panel means, a finger that scrolls, a selection in a shadow tree, which `getSelection()` does not show.
+- **Rejected: the focus on the heading of each new page, also when its text is not said again.** Reach Router and SvelteKit move the focus at each new page, if not to a heading. Here a list that opens its first item by itself took the focus from the field that the reader had gone to meanwhile, and the letters went nowhere.
+- **Rejected: an exception for the click that ends a selection beside the field.** It was told by its `detail`, which is 0 when no press comes before the click, as a screen reader sends it. In Firefox a screen reader's click has a `detail` of 1.
+
+### Measured
+
+On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six adapters under `browser-plugin`: 18 pairs for each row.
+
+| The reader | Before | Now |
+| --- | --- | --- |
+| opens the results by their address and types "cart" into the field, which writes `?q=` | the field holds "c", the heading has the focus | "cart", the field has it, and nothing is said |
+| chooses an order in a `<select>`, which writes `?sort=` | the heading | the `<select>`, and nothing is said |
+| comes by a link, types "ca", stops for eight seconds, types "rt" | "car", the heading, and the page is said twice | "cart", the field, once |
+| opens a page with the scroll spy, which writes the first section | the heading, "Navigated to Guide" | nothing has the focus, and nothing is said |
+| writes "ab" into a note there, stops for eight seconds, turns the wheel, writes "cd" | "ab", the heading | "abcd", the note |
+| types "cart" into the search box of the header, on another page | "c", the heading | "cart", the box, "Navigated to Search" |
+| chooses a page in a `<select>` of the header | the heading | the `<select>`, "Navigated to List" |
+| presses Enter in the header's form, clicks a suggestion, follows a link to another route or to other params | the heading | the heading |
+
+### What it leaves
+
+- **What a new query brings is for the page to say:** page 2, a tab in `?tab=`, a language in `?lang=`, another search on the results. It takes a live region of its own.
+- **A reload that brings other content is the same page, too:** "Retry" after a failure, an account in place of the sign-in form at its address. In the release it was announced, and its heading took the focus. So was a "Refresh" that stays, and a reload that the app makes by itself while the reader types.
+- **A button that goes away with its query or its content takes the focus along:** "Next" on the last page, the × of a filter, "Retry". The page has to move the focus, or to keep the button and set `aria-disabled`.
+- An `<h1>` that comes with its data, later than the two frames, gets no focus, as before. When such a page wrote its query after that, the commit of the query used to announce the page once more, with its heading.
+- **A panel that closes after the page has come takes the focus along with its field.** It is on `<body>` then, and in the release it was on the heading. The page is announced.
+- **In Chromium a control that gets hidden in the same moment may still have the focus when the page is announced,** and nothing has it after: a menu that closes as its `<select>` opens the page, the page of the field that `keepAlive` keeps hidden. When it leaves the document, or in the other two engines, the heading takes the focus.
+- After letters in a field a page under the same heading, within seven seconds, does not get the focus: its text is not said again. If the field has gone, nothing has it. In the release the heading had taken the focus at the first letter.
+- A reader who selects the text of a field with the mouse and lets go beside it has ended the change in Chromium and WebKit, which send a click then. A page that comes after it takes the focus, as before. Firefox sends none, and the field keeps the focus.
+- "Back" right after the letters leaves the reader in the field that they typed into, and so does a page that the app opens by itself some seconds after the last letter.
+- In WebKit a checkbox, a radio button and a slider take no focus from the mouse, so the page that one of them opens gives the focus to its heading, as before.
+- A control that is out of sight and not hidden keeps the focus: a step of a carousel beside the screen, a panel at `opacity: 0`.
+- A link inside of an editor is a part of the control. The page that it opens is announced, and an editor that stays beside the page keeps the focus.
+- With `rewritePathOnMatch: false` an address goes on in its own case and encoding until the next navigation, which prints them anew. The first new query is announced there, as before.
+- An editor in a frame, and one that cancels `beforeinput` and writes its text by itself, send no `input` to the document. A page that they open takes the focus, as before.
+- Under `navigation-plugin` a plain `<a href="?page=2">` and a form of the method GET leave the focus where the browser puts it.
+
+### The guard
+
+- `RouterProvider.a11y-new-page-3349.test.tsx` in React has each rule above but the one on Angular's zone. A file of the same name in each of the other adapters, `navigation-announcer-new-page-3349.test.ts` in Angular, has what the changeset of its package names: a field and a `<select>` that write the query, a hash of the spy, a reload, a page that writes its query as it opens or that the reader has left at once, a field that opens a page, and beside them Enter, a click, another route and other params, after which the heading has the focus.
+- `tests/property/dom-utils/routeAnnouncer.properties.ts` in React holds the region against a model of the commits, and the focus against a model of the reader, in any order of what the two do.
+- The slash is an axis of `scrollSpy.properties.ts` and `scrollSpyContainer.properties.ts`, and each adapter has a cell for it beside those of the box.
+- `lifecycle-teardown.stress.tsx` and `lifecycle.properties.ts` in React count the listeners that an announcer leaves behind: none.

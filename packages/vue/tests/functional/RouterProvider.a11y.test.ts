@@ -692,34 +692,31 @@ describe("RouterProvider — announceNavigation edge cases", () => {
     );
   });
 
-  it("`text === lastAnnouncedText` — repeated navigation to the same route does not re-trigger the announcement", async () => {
-    // After the first announcement lands, the subscribe callback's guard
-    // `text === lastAnnouncedText` short-circuits the announcer.textContent
-    // assignment. Verify by:
-    //  1) Navigate to a route → announcement lands.
-    //  2) Capture textContent.
-    //  3) Manually clear the announcer's textContent (simulate AT having
+  it("`text === lastAnnouncedText` — a page with the text announced last does not re-trigger the announcement", async () => {
+    // After the first announcement lands, the guard `text === lastAnnouncedText`
+    // short-circuits the announcer.textContent assignment. Verify by:
+    //  1) Navigate to a page → announcement lands.
+    //  2) Manually clear the announcer's textContent (simulate AT having
     //     read it).
-    //  4) Re-navigate via `{ force: true }` to the same route.
-    //  5) Expect textContent to stay empty — the dedupe gate suppresses
+    //  3) Navigate to another page that has the same title.
+    //  4) Expect textContent to stay empty — the dedupe gate suppresses
     //     the re-announce.
+    document.title = "Catalog";
     mountAnnouncer(baseRouter);
 
     vi.advanceTimersByTime(100);
 
-    await baseRouter.navigate("about"); // announced as well
-    await baseRouter.navigate("home");
+    await baseRouter.navigate("about");
 
     const announcer = document.querySelector(ANNOUNCER_SEL);
 
     expect(announcer).not.toBeNull();
-    expect(announcer!.textContent).toBe("Navigated to home");
+    expect(announcer!.textContent).toBe("Navigated to Catalog");
 
     // Clear textContent to simulate the AT having read the live region.
     announcer!.textContent = "";
 
-    // Force the router into a fresh subscribe event for the same route.
-    await baseRouter.navigate("home", undefined, undefined, { force: true });
+    await baseRouter.navigate("home");
 
     // dedupe gate fires → no re-announce.
     expect(announcer!.textContent).toBe("");

@@ -61,7 +61,8 @@ export const arbInstanceCount: fc.Arbitrary<number> = fc.integer({
 
 export function createMockRouter(): {
   router: Router;
-  trigger: (routeName: string) => void;
+  /** `rest` is what the path has after the name of the route. */
+  trigger: (routeName: string, rest?: string) => void;
 } {
   type Callback = (data: { route: State; previousRoute?: State }) => void;
   const callbacks: Callback[] = [];
@@ -88,12 +89,12 @@ export function createMockRouter(): {
 
   return {
     router: mockRouter as unknown as Router,
-    trigger(routeName: string): void {
+    trigger(routeName: string, rest = ""): void {
       const route: State = {
         name: routeName,
         params: {},
         search: {},
-        path: `/${routeName}`,
+        path: `/${routeName}${rest}`,
         transition: STUB_TRANSITION,
         context: {},
       };

@@ -86,7 +86,7 @@ src/                            # Main entry — client API
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (opt-in IntersectionObserver → URL hash)
 │   ├── view-transitions.ts     # createViewTransitions (opt-in View Transitions API integration)
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — taken by internal/install.ts and NavigationAnnouncer
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — taken by internal/install.ts and NavigationAnnouncer; hasSamePath, one path without its query and the slash at its end
 │   ├── direction-tracker.ts    # createDirectionTracker — optional public utility (re-exported from src/index.ts)
 │   └── index.ts
 └── ssr/                        # SSR-feature entry — @real-router/angular/ssr
@@ -259,7 +259,7 @@ Template renders `<ng-content>` (always) plus the error template alongside it wh
 
 ### NavigationAnnouncer
 
-Minimal component. `ngOnInit` creates the announcer with `createRouteAnnouncer` from `dom-utils`, which reads the `prefix` and `getAnnouncementText` inputs at each announcement; `DestroyRef` destroys it. No template content — the announcer creates its own `aria-live` DOM node.
+Minimal component. `ngOnInit` creates the announcer with `createRouteAnnouncer` from `dom-utils`, outside of Angular's zone: the announcer hears each key and each press on the page, and none of them is a reason to render. It reads the `prefix` and `getAnnouncementText` inputs at each announcement; `DestroyRef` destroys it. No template content — the announcer creates its own `aria-live` DOM node.
 
 ### Scroll Restoration
 

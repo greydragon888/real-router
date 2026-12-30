@@ -151,6 +151,7 @@ test.describe("Combined Example", () => {
       });
       await expect(page.locator("main .card:visible")).toContainText("Laptop");
       await expect(page.getByRole("button", { name: "Next →" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Next →" })).toBeFocused();
 
       await page.goBack();
       await expect(page).toHaveURL(/page=1/);

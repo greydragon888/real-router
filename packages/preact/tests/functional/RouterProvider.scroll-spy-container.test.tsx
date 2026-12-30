@@ -4,9 +4,11 @@
  * What the spy makes of the boxes of a page that scrolls, the tests of the React
  * adapter hold.
  */
-import { events } from "@real-router/core";
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { createRouter, events } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -164,6 +166,53 @@ describe("RouterProvider — scrollSpy goes over to the box that the app names n
 
     expect(url()).toBe("/home#text-1");
 
+    await showBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#list-1");
+  });
+
+  it("a tab comes back with its list sorted anew, at an address that had a slash at the end", async () => {
+    function Tabs() {
+      const { path } = useRoute().route;
+
+      return (
+        <>
+          <main id="list">
+            <Fragment key={path}>
+              <h2 id="list-1" />
+              <h2 id="list-2" />
+            </Fragment>
+          </main>
+          <Box name="text" />
+        </>
+      );
+    }
+
+    router.stop();
+    globalThis.history.replaceState(null, "", "/home/");
+    router = createRouter([{ name: "home", path: "/home?sort" }]);
+    router.usePlugin(browserPluginFactory());
+    await router.start();
+    render(
+      <RouterProvider
+        router={router}
+        scrollSpy={{
+          selector: "h2",
+          scrollContainer: boxAt("main:not([hidden])"),
+        }}
+      >
+        <Tabs />
+      </RouterProvider>,
+    );
+    await rest();
+    await hideBetweenHeadings("#list");
+
+    expect(url()).toBe("/home#text-1");
+
+    // The links of the app have no slash at the end (#3349).
+    await act(async () => {
+      await router.navigate("home", {}, { sort: "price" });
+    });
     await showBetweenHeadings("#list");
 
     expect(url()).toBe("/home#list-1");

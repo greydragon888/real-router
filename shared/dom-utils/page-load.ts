@@ -24,6 +24,20 @@ const completesPageLoad = (state: State): boolean =>
   markOf(state)?.keepsPage === true;
 
 /**
+ * The path of a page. `trailingSlash: "preserve"` keeps the slash of the address
+ * that was opened, and the next navigation prints none.
+ */
+export const pathnameOf = (path: string): string =>
+  path.split("?", 1)[0].replace(/\/$/, "");
+
+/**
+ * Whether both stand at one path: a new query, a new hash or a reload keeps it. To the
+ * scroll helpers that is one page: a visit goes on after a 404 at its path.
+ */
+export const hasSamePath = (route: State, previousRoute: State): boolean =>
+  pathnameOf(route.path) === pathnameOf(previousRoute.path);
+
+/**
  * The router as a helper that speaks for navigations sees it (#3234): its
  * `subscribe` and `subscribeLeave` skip the commit `completeHydration()` makes
  * on the page the server rendered — the page load, not a navigation. Every

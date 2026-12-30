@@ -3,6 +3,7 @@ import {
   inject,
   DestroyRef,
   input,
+  NgZone,
   type OnInit,
 } from "@angular/core";
 
@@ -29,6 +30,7 @@ export class NavigationAnnouncer implements OnInit {
   readonly getAnnouncementText = input<(route: State) => string>();
 
   private readonly router = injectRouter();
+  private readonly zone = inject(NgZone);
   private announcer: { destroy: () => void } | undefined;
 
   constructor() {
@@ -38,9 +40,12 @@ export class NavigationAnnouncer implements OnInit {
   }
 
   ngOnInit(): void {
-    this.announcer = createRouteAnnouncer(
-      skipPageLoadCommits(this.router),
-      () => this.readOptions(),
+    // The announcer hears each key and each press on the page, and in Angular's
+    // zone each of them would ask for a render.
+    this.announcer = this.zone.runOutsideAngular(() =>
+      createRouteAnnouncer(skipPageLoadCommits(this.router), () =>
+        this.readOptions(),
+      ),
     );
   }
 
