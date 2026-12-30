@@ -23,7 +23,7 @@ import {
 } from "@real-router/vue/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `vue` >= 3.3.0
+**Peer dependencies:** `@real-router/core`, `vue` >= 3.5.44. The suites run on the devDependency alone, so run them by hand on a release before you lower the floor to it: IMPLEMENTATION_NOTES "The Vue adapter starts at Vue 3.5.44".
 
 **Architecture:** Flat structure. All code lives in `src/`. Two entry points — main (`.`) and `/ssr`; no legacy/modern split. RouteView included with native `keepAlive` support via Vue's `<KeepAlive>`.
 
@@ -771,7 +771,7 @@ ancestor`:
 <a v-link="{ name: 'home' }">Home</a>
 ```
 
-An app without a `RouterProvider` installs `createRouterPlugin(router)` with `app.use()`. When the app unmounts, the plugin takes its router off the stack and ends its subscription: from `app.onUnmount`, or, on Vue 3.3 and 3.4, which have none, from `app.unmount`, which it wraps.
+An app without a `RouterProvider` installs `createRouterPlugin(router)` with `app.use()`. When the app unmounts, the plugin takes its router off the stack and ends its subscription, from `app.onUnmount`.
 
 ## SSR
 

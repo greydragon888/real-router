@@ -79,46 +79,6 @@ describe("a finished app leaves no router for a later v-link to find", () => {
     expect(mountBareVLink).toThrow(NO_ROUTER);
   });
 
-  // Vue has `app.onUnmount` since 3.5; the package supports 3.3 and 3.4 too.
-  it("an unmounted app with createRouterPlugin, on a Vue without app.onUnmount (#3166)", () => {
-    const router = createRequestRouter();
-    const app = createApp({ render: () => h("div") });
-    const host = document.createElement("div");
-
-    delete (app as Partial<App>).onUnmount;
-
-    expect(app).not.toHaveProperty("onUnmount");
-
-    app.use(createRouterPlugin(router));
-    app.mount(host);
-
-    expect(host.childElementCount).toBe(1);
-
-    app.unmount();
-    router.dispose();
-
-    expect(host.childElementCount).toBe(0);
-    expect(mountBareVLink).toThrow(NO_ROUTER);
-  });
-
-  // Vue warns about an `unmount()` before the mount and ignores it.
-  it("an app unmounted before it mounts, on a Vue without app.onUnmount, keeps its router", () => {
-    const router = createRequestRouter();
-    const app = createApp(BareVLink);
-    const host = document.createElement("div");
-
-    vi.spyOn(router, "navigate");
-    delete (app as Partial<App>).onUnmount;
-    app.use(createRouterPlugin(router));
-    app.unmount();
-    app.mount(host);
-    host.querySelector("div")!.click();
-
-    expect(router.navigate).toHaveBeenCalledTimes(1);
-
-    app.unmount();
-  });
-
   // Vue runs what `app.onUnmount` took on every `unmount()`, the second one too.
   it("an app unmounted twice takes its own router alone: the one of an app that stays is still found", () => {
     const stays = createRequestRouter();

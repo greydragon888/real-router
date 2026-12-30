@@ -65,9 +65,7 @@ const isBefore = (node: Node, other: Node): boolean =>
 
 /**
  * The index of the node right in which a fragment or a `<Teleport>` shows the
- * part of the path below, or -1. Vue marks both ends of what they show; the
- * first releases of Vue 3.4 and those before mark only the far end of a
- * `<Teleport>`.
+ * part of the path below, or -1. Vue marks both ends of what they show.
  */
 function holderOf(vnode: VNode, path: readonly (Node | null)[]): number {
   const isFragment = vnode.type === Fragment;
@@ -77,10 +75,11 @@ function holderOf(vnode: VNode, path: readonly (Node | null)[]): number {
   const node = path[index - 1];
 
   // The node below the host of a shadow root is the root, and no child of it.
-  return end &&
+  return start &&
+    end &&
     node?.parentNode === end.parentNode &&
-    isBefore(node, end) &&
-    (!start || isBefore(start, node))
+    isBefore(start, node) &&
+    isBefore(node, end)
     ? index
     : -1;
 }

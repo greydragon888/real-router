@@ -72,9 +72,8 @@ export function getDirectiveRouter(): Router {
 
 /**
  * The component whose render made the element's vnode. Vue's types leave `ctx` out.
- * A vnode made outside a render has none, and Vue before 3.5 makes the static
- * elements of a template so: there it is the component whose render put the
- * directive on the element, `null` for a functional one.
+ * A vnode made outside a render has none: there it is the component whose render
+ * put the directive on the element, `null` for a functional one.
  */
 const writerOf = (
   { instance }: Partial<Pick<DirectiveBinding, "instance">>,

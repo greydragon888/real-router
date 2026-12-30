@@ -34,10 +34,10 @@ type OnClickHandler = (evt: MouseEvent) => unknown;
 
 /**
  * The code Vue reports a listener of an element under ("native event
- * handler"). A literal, because `ErrorCodes` is a runtime export from Vue 3.4
- * and the peer range starts at 3.3.
+ * handler"). A literal: `ErrorCodes` as a value would bring the whole table of
+ * codes into the bundle of the app.
  */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- the enum is only a type here: Vue 3.3 has no runtime ErrorCodes
+// eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- the enum is only a type here, so that its table stays out of the bundle
 const NATIVE_EVENT_HANDLER = 5 as ErrorCodes.NATIVE_EVENT_HANDLER;
 
 /**

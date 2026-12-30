@@ -21681,3 +21681,23 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six ada
 **Not done.** Nothing asks for the entry at the commit that adds the line: what a server prints shows in its e2e, and only the weekly run has every e2e.
 
 **First real run.** The dispatch after the push, then the scheduled run of 2027-01-05 (22:00 UTC).
+
+## The Vue adapter starts at Vue 3.5.44 (#3433, 2026-12-30)
+
+### Problem
+
+The peer range took Vue from 3.3.0 on, and the suites run on the release of the lockfile alone, 3.5.48. On 3.3.0 four tests of `useRouteEnter`, `useRouteExit` and `v-link` fail. The package also kept code for releases that no test ran: `createRouterPlugin` wrapped `app.unmount` on a Vue without `app.onUnmount`, and the router lookup of `v-link` allowed for a `<Teleport>` that marks only its far end.
+
+### Solution
+
+- **The peer is `vue` `>=3.5.44`.** The two workarounds are gone, and so are the tests that imitated a Vue without `app.onUnmount` or without the near mark.
+- **Four unit tests hold the start,** red on 3.5.43 and green on 3.5.44: the two of "Right in a `<Transition mode="out-in">`" in `RouteView.test.ts`, and the two of "a provider inside the page" in `vLink.test.ts`.
+- **Everything was run on 3.5.44 by hand:** the 788 unit, the 113 property and the 106 stress tests, and the 321 browser tests of the Vue examples, with the adapter of this checkout.
+- **`NATIVE_EVENT_HANDLER` in `Link.ts` stays a literal.** #3433 asked for `ErrorCodes`, which Vue exports as a value from 3.4.0. That brings the whole table of codes into the bundle of an application, 0.3 kB after gzip.
+
+### Why
+
+- **Not 3.5.34, for which #3433 asked,** and where the range of `vue-router` 5.7.7 starts. Up to 3.5.43 Vue plays out no page whose root is a fragment. With `mode="out-in"` the next page waits for the end of that leave, which has not begun, and the screen stays empty for good. It is so in plain Vue, whose guide asks for one root element. The root of `<RouteView>` is a fragment whatever the page has, so a `<RouteView>` with a `key` right in such a `<Transition>` shows it each time, in Chromium 160 as in jsdom. One element around it, with the `key` on that element, is right there too.
+- **One empty screen is left on 3.5.44, and the adapter has no part in it.** With `mode="out-in"` a leave that ends at once, from a hook that calls `done()` right away, loses the next page in plain Vue, with one root element as well. 3.5.45 puts that right.
+- **What an application meets.** On an earlier Vue npm refuses the install and names the range, pnpm and Bun warn. With `^3.4.0` npm takes 3.5.48 by itself. An application that stays on an earlier one keeps `@real-router/vue` 0.31, for on a Vue without `app.onUnmount` a later adapter throws in `createRouterPlugin`.
+- **No test runs the start of the range,** as with Preact, Svelte and Angular. To try a release, make it the devDependency, run the three suites and put the manifest back.

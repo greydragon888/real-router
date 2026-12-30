@@ -10,7 +10,7 @@
 npm install @real-router/vue @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `vue` >= 3.3.0
+**Peer dependencies:** `@real-router/core`, `vue` >= 3.5.44
 
 ## Quick Start
 
