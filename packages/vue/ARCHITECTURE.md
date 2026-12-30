@@ -89,7 +89,7 @@ src/
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — opt-in, the hash follows the section on screen
 │   ├── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the end of hydration is no navigation; hasSamePath, one path without its query and the slash at its end
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the page load and the end of hydration are no navigations; hasSamePath, one path without its query and the slash at its end
 │   └── direction-tracker.ts    # createDirectionTracker — back/forward annotation, exported from src/index.ts and not used by RouterProvider
 └── utils/
     └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request

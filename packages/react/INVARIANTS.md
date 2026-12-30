@@ -101,6 +101,12 @@ File: `tests/property/dom-utils/navigateWithHash-same-page.properties.ts`. A rea
 | 5   | The options of the moment | In any order of navigations, frames, waits and new options, the region says of a new page what the options given at its announcement say, or nothing when they are off (#3335). A new query says nothing, and neither does a page that the reader has left before its turn (#3349). |
 | 6   | The control in use        | In any order of what the reader does and what the page does, a new page that is announced takes the focus to its `<h1>`, except from the control that the reader is changing. A new query moves no focus (#3349).                                                                   |
 
+## Page Load (skipPageLoadCommits)
+
+| #   | Invariant               | Description |
+| --- | ----------------------- | ----------- |
+| 1   | Every page but the load | A helper that is made before `start()`, while it runs or after it hears every page but the load, the page that `start()` itself answers with (#3364). The start and the navigations beside it are random: a guard that opens, refuses, throws or cancels, at once or later; an interceptor that holds the start and calls `next()` once; an address and a name that no route has. A page that an interceptor opens by a second `next()` after a refusal is heard, though `start()` answers with it. The runs in which the helper comes too late to tell are left out, and the test says which they are. |
+
 ## Scroll Spy (createScrollSpy)
 
 On a page of 1 to 12 sections of random heights, in a window of a random height. Each row is a step, and says what hash the URL has once the page has come to rest after it. On the way there the spy names no other section.
@@ -199,6 +205,7 @@ Issue [#3375](https://github.com/greydragon888/real-router/issues/3375). An appl
 | `tests/property/navigateWithHash.properties.ts`    | 8          | `navigateWithHash` (#532) — same-route same/different hash, cross-route, propagation, no-state, tandem, params by value, ask-and-navigate (#1925)                                                                                                                                                                                |
 | `tests/property/dom-utils/navigateWithHash-same-page.properties.ts` | 6 | `navigateWithHash` against core's `SAME_STATES` on a real router (#3040) — no dead link, value arm, page re-commit, as written, 404, #1925 on the state's own link |
 | `tests/property/dom-utils/routeAnnouncer.properties.ts` | 6 | `createRouteAnnouncer` — one region, prefix, create and destroy, one of many (#783), the options of the moment against a model of the region (#3335), the focus against a model of the reader (#3349) |
+| `tests/property/dom-utils/pageLoad.properties.ts` | 1 | `skipPageLoadCommits` on a real router against what `start()` answers with (#3364) |
 | `tests/property/dom-utils/scrollSpy.properties.ts` | 7 | `createScrollSpy` against a model of the page (#3369, #3370, #3428) — a named section, no named section, a link to the address itself, a new query, a link to another page, a page that grows, the reader's scroll; each beside a page that never stops changing, too |
 | `tests/property/dom-utils/scrollSpyContainer.properties.ts` | 5 | `createScrollSpy` among pages with scroll boxes of their own (#3346) — a page opened by a walk against the same page opened directly, no hash of another box, a page that is back from under one dialog, and from under two, a page that the visitor goes back to, a page beside a panel against the same page without one |
 | `tests/property/dom-utils/lifecycle.properties.ts` | — | `destroy()` of the five lifecycle helpers — idempotence, and a clean page after create → destroy cycles; their singleton on a server |

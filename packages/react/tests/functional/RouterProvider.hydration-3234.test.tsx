@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider, useRoute } from "@real-router/react";
 
-import type { Router } from "@real-router/core";
+import type { Options, Router } from "@real-router/core";
 
 /**
  * #3234 — after its first render the provider takes the step that ends
@@ -18,7 +18,7 @@ import type { Router } from "@real-router/core";
 const routes = [
   { name: "home", path: "/" },
   { name: "products", path: "/products?page" },
-  { name: "product", path: "/products/:id" },
+  { name: "product", path: "/products/:id?tab" },
 ];
 
 async function payloadFor(path: string): Promise<string> {
@@ -32,9 +32,13 @@ async function payloadFor(path: string): Promise<string> {
 
 let router: Router | undefined;
 
-async function hydratedAt(opened: string, served: string): Promise<Router> {
+async function hydratedAt(
+  opened: string,
+  served: string,
+  options?: Partial<Options>,
+): Promise<Router> {
   history.replaceState(null, "", opened);
-  router = createRouter(routes);
+  router = createRouter(routes, options);
   router.usePlugin(browserPluginFactory());
   await hydrateRouter(router, await payloadFor(served));
 
@@ -139,6 +143,31 @@ describe("RouterProvider completes hydration (#3234)", () => {
       }).toStrictEqual({ path: "/products?page=2", text: "" });
     },
   );
+
+  // The announcer takes another path for another page (#3349).
+  it("announces no commit that keeps the server's page at an address that spells its path another way", async () => {
+    const client = await hydratedAt("/products/a%2Cb?tab=2", "/products/a,b", {
+      rewritePathOnMatch: false,
+    });
+    const before = client.getState()?.path;
+
+    render(
+      <RouterProvider router={client} announceNavigation>
+        <div />
+      </RouterProvider>,
+    );
+    await settle();
+
+    expect({
+      before,
+      after: client.getState()?.path,
+      text: announced(),
+    }).toStrictEqual({
+      before: "/products/a,b",
+      after: "/products/a%2Cb?tab=2",
+      text: "",
+    });
+  });
 
   it.each([true, false])(
     "announces a commit that changes the page, reactStrictMode %s",

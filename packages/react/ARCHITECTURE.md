@@ -83,7 +83,7 @@ src/
 │   ├── scroll-spy.ts              # createScrollSpy (IntersectionObserver → URL hash)
 │   ├── view-transitions.ts        # createViewTransitions (subscribeLeave-based VT integration)
 │   ├── direction-tracker.ts       # createDirectionTracker (back/forward annotation)
-│   ├── page-load.ts               # skipPageLoadCommits, completeHydration (the end of hydration is no navigation), hasSamePath, one path without its query and the slash at its end
+│   ├── page-load.ts               # skipPageLoadCommits, completeHydration (the page load and the end of hydration are no navigations), hasSamePath, one path without its query and the slash at its end
 │   └── index.ts
 ├── hooks/
 │   ├── useRouter.tsx              # Router instance from context (never re-renders)

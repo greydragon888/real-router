@@ -62,6 +62,7 @@ const isSamePage = (route: State, previousRoute: State): boolean =>
  * Announces a new page and gives the focus to its `<h1>`. A navigation that leaves
  * the reader on the page says nothing and moves no focus, and a control that the
  * reader is changing keeps the focus on the new page, too (#3349).
+ * The page load is no navigation: `skipPageLoadCommits(router)` leaves it out.
  *
  * `getOptions` answers with the app's `announceNavigation` as it is now. Each
  * announcement asks for it anew, so its text follows a language switch (#3335).
@@ -145,20 +146,7 @@ export function createRouteAnnouncer(
     }
   }, SAFARI_READY_DELAY);
 
-  // The initial page load is the commit with no previous route — `start()`'s,
-  // or, when its page did not open, that of the navigation that opens one — of a
-  // router that shows no state when the announcer is created. The
-  // canonical mount order creates it after that commit; a `start()` after
-  // `stop()` changes the page with no load, and is announced.
-  let initialLoadPending = router.getState() === undefined;
-
   const unsubscribe = router.subscribe(({ route, previousRoute }) => {
-    if (previousRoute === undefined && initialLoadPending) {
-      initialLoadPending = false;
-
-      return;
-    }
-
     latestRoute = route;
 
     if (previousRoute && isSamePage(route, previousRoute)) {

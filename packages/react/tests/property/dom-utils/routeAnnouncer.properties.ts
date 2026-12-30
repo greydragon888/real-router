@@ -68,7 +68,6 @@ describe("RouteAnnouncer — Property Tests", () => {
         const { router, trigger } = createMockRouter();
         const ann = createRouteAnnouncer(router, () => ({ prefix }));
 
-        trigger("skip");
         vi.advanceTimersByTime(100);
         trigger(routeName);
 

@@ -52,7 +52,7 @@ src/
 │   ├── scroll-spy.ts           # createScrollSpy (opt-in: the hash follows the section on screen)
 │   ├── view-transitions.ts     # createViewTransitions (opt-in View Transitions API integration)
 │   ├── direction-tracker.ts    # createDirectionTracker (back/forward annotation)
-│   ├── page-load.ts            # skipPageLoadCommits, completeHydration (the end of hydration is no navigation), hasSamePath, one path without its query and the slash at its end
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration (the page load and the end of hydration are no navigations), hasSamePath, one path without its query and the slash at its end
 │   └── index.ts                # barrel
 ├── utils/
 │   ├── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request

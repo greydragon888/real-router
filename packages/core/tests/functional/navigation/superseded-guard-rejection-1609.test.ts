@@ -289,9 +289,8 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
       { name: "a", path: "/a" },
     ]);
 
-    router.subscribeLeave(
-      () => new Promise<void>((resolve) => setTimeout(resolve, 50)),
-    );
+    // No timer ends the leave: a host that stalls could fire it ahead of the abort.
+    router.subscribeLeave(() => new Promise<void>(() => undefined));
 
     await router.start("/");
 

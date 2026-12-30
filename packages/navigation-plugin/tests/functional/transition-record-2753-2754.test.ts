@@ -1,5 +1,9 @@
 import { UNKNOWN_ROUTE, createRouter, errorCodes } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { describe, expect, it, vi } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
@@ -36,6 +40,8 @@ import type {
  *   that try one pin the refusal and that each call keeps its record.
  * - The activation's record goes to the router's first transition or commit,
  *   on a router whose `getState()` and `getPreviousState()` are `undefined`.
+ *   Once a start has failed before one, it goes to a page that stays at the
+ *   address alone, or to another start (#3364).
  *
  * History is `/home`, `/about`, `/home`, `/users/list` (current) in every cell
  * that `createEnv` seeds.
@@ -1452,6 +1458,187 @@ describe("the activation's record reaches the router's first transition or commi
     env.router.stop();
   });
 
+  describe("after a start refused before a transition begins (#3364)", () => {
+    interface Opened {
+      readonly name: string | undefined;
+      readonly type: NavigationType | undefined;
+    }
+
+    /** The first page, after a reload of an address no route matches. */
+    async function openedAfter(
+      open: (router: Router, mock: MockNavigation) => unknown,
+      before?: (router: Router) => void,
+      address = "/nope",
+    ): Promise<Opened> {
+      const { router, mock } = createUnstartedEnv(`${ORIGIN}${address}`, {
+        allowNotFound: false,
+        activation: "reload",
+        ...(before && { before }),
+      });
+
+      await router.start().catch(noop);
+      await open(router, mock);
+
+      const state = router.getState();
+
+      router.stop();
+
+      return {
+        name: state?.name,
+        type: state?.context.navigation?.navigationType,
+      };
+    }
+
+    const addNope = (router: Router): void => {
+      getRoutesApi(router).add({ name: "nope", path: "/nope" });
+    };
+
+    it("the page a link opens publishes its own type", async () => {
+      await expect(
+        openedAfter((router) => router.navigate("home")),
+      ).resolves.toStrictEqual({ name: "home", type: "replace" });
+    });
+
+    it("the page of a link the browser follows publishes its own type", async () => {
+      await expect(
+        openedAfter((_, mock) => mock.navigate(`${ORIGIN}/about`).finished),
+      ).resolves.toStrictEqual({ name: "about", type: "push" });
+    });
+
+    it("a refused navigation uses the record up: the page of the address, opened next, publishes its own type", async () => {
+      await expect(
+        openedAfter(async (router) => {
+          addNope(router);
+          getLifecycleApi(router).addActivateGuard("home", () => () => false);
+          await router.navigate("home").catch(noop);
+          await router.navigate("nope");
+        }),
+      ).resolves.toStrictEqual({ name: "nope", type: "replace" });
+    });
+
+    it("the default page a plugin of the app opens as the start fails publishes its own type", async () => {
+      await expect(
+        openedAfter(settle, (router) => {
+          router.usePlugin(() => ({
+            onTransitionError: () => {
+              queueMicrotask(() => {
+                void router.navigateToDefault({ replace: true });
+              });
+            },
+          }));
+        }),
+      ).resolves.toStrictEqual({ name: "home", type: "replace" });
+    });
+
+    it("the page a start interceptor opens elsewhere publishes its own type", async () => {
+      await expect(
+        openedAfter(noop, (router) => {
+          getPluginApi(router).addInterceptor("start", (next, path) =>
+            next(path).catch(() => next("/home")),
+          );
+        }),
+      ).resolves.toStrictEqual({ name: "home", type: "replace" });
+    });
+
+    it("CONTROL — the page a start interceptor opens at the address, its route loaded, takes the record", async () => {
+      await expect(
+        openedAfter(noop, (router) => {
+          getPluginApi(router).addInterceptor("start", (next, path) =>
+            next(path).catch(() => {
+              addNope(router);
+
+              return next(path);
+            }),
+          );
+        }),
+      ).resolves.toStrictEqual({ name: "nope", type: "reload" });
+    });
+
+    it("CONTROL — the not-found page the app opens at an address no route can read takes the record", async () => {
+      await expect(
+        openedAfter(
+          (router) => router.navigateToNotFound("/coded/7"),
+          (router) => {
+            getRoutesApi(router).add({
+              name: "coded",
+              path: "/coded/:id",
+              decodeParams: () => {
+                throw new Error("decodeParams refused");
+              },
+            });
+          },
+          "/coded/7",
+        ),
+      ).resolves.toStrictEqual({ name: UNKNOWN_ROUTE, type: "reload" });
+    });
+
+    it.each<[string, string, string, (router: Router) => unknown]>([
+      [
+        "a page",
+        "/nope",
+        "nope",
+        (router) => {
+          addNope(router);
+
+          return router.navigate("nope");
+        },
+      ],
+      [
+        "its not-found page",
+        "/nope",
+        UNKNOWN_ROUTE,
+        (router) => router.navigateToNotFound("/nope"),
+      ],
+      [
+        "its not-found page, named without the query,",
+        "/nope?from=mail",
+        UNKNOWN_ROUTE,
+        (router) => router.navigateToNotFound("/nope"),
+      ],
+    ])(
+      "CONTROL — %s the app opens at the address takes the record",
+      async (_, address, name, open) => {
+        await expect(
+          openedAfter(open, undefined, address),
+        ).resolves.toStrictEqual({ name, type: "reload" });
+      },
+    );
+  });
+
+  it("a refused navigation leaves the later ones no address to read", async () => {
+    let decoded = 0;
+    const { router } = createUnstartedEnv(`${ORIGIN}/coded/7`, {
+      allowNotFound: false,
+      activation: "reload",
+      before: (unstarted) => {
+        getRoutesApi(unstarted).add({
+          name: "coded",
+          path: "/coded/:id",
+          decodeParams: (channels) => {
+            decoded += 1;
+
+            return channels;
+          },
+        });
+      },
+    });
+
+    await router.start();
+
+    const decodedAtStart = decoded;
+
+    await expect(router.navigate("missing")).rejects.toMatchObject({
+      code: errorCodes.ROUTE_NOT_FOUND,
+    });
+
+    await router.navigate("home");
+
+    expect(decodedAtStart).toBeGreaterThan(0);
+    expect(decoded).toBe(decodedAtStart);
+
+    router.stop();
+  });
+
   it("a traverseToLast() refused before the router starts leaves it", async () => {
     const env = createUnstartedEnv(`${ORIGIN}/home`, {
       allowNotFound: true,
@@ -1549,6 +1736,35 @@ describe("the activation's record reaches the router's first transition or commi
       navigationPluginFactory({}, createMockNavigationBrowser(mock)),
     );
     await router.start("/home");
+
+    expect(router.getState()?.context.navigation?.navigationType).toBe(
+      "replace",
+    );
+
+    router.stop();
+  });
+
+  it("a plugin installed after a first start that showed no page leaves the page of a link its own type (#3364)", async () => {
+    const mock = new MockNavigation(`${ORIGIN}/nope`);
+
+    mock.activation = {
+      entry: mock.currentEntry!,
+      from: null,
+      navigationType: "reload",
+    };
+
+    const router = createRouter([{ name: "home", path: "/home" }], {
+      allowNotFound: false,
+    });
+
+    await expect(codeOf(router.start("/nope"))).resolves.toBe(
+      errorCodes.ROUTE_NOT_FOUND,
+    );
+
+    router.usePlugin(
+      navigationPluginFactory({}, createMockNavigationBrowser(mock)),
+    );
+    await router.navigate("home");
 
     expect(router.getState()?.context.navigation?.navigationType).toBe(
       "replace",

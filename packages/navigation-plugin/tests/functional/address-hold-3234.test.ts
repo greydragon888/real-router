@@ -100,6 +100,14 @@ describe("navigation-plugin: getLocation and holdAddress (#3234)", () => {
     });
   });
 
+  it("a held start at the address itself leaves the load's record too", async () => {
+    const { router: held } = routerAt("/products?page=2");
+
+    held.holdAddress();
+
+    expect(typeOf(await held.start("/products?page=2"))).toBe("replace");
+  });
+
   it("a release drops the load's record", async () => {
     const { router: held } = routerAt("/products?page=2");
     const release = held.holdAddress();

@@ -15,10 +15,10 @@
  *     mid-stream
  *   - `lastAnnouncedText` dedupe — a page that resolves to the text
  *     announced last does not re-write
- *   - the initial page load — the `start()` commit, the one with no previous
- *     route — is not announced. The router starts before the provider
- *     mounts, so every page a test goes to is announced; each test lands
- *     a first one before measuring announcer behaviour.
+ *   - the page load, the page `start()` opens, is not announced. The router
+ *     starts before the provider mounts, so every page a test goes to is
+ *     announced; each test lands a first one before measuring announcer
+ *     behaviour.
  *
  * Test design — no `<h1>` element is rendered: `resolveText` falls through
  * to `route.name`, so each distinct route name produces distinct announcer
