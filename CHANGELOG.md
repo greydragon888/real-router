@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-30]
 
+### @real-router/preact@0.27.2
+
+### Patch Changes
+
+- [#3467](https://github.com/greydragon888/real-router/pull/3467) [`e1e14b7`](https://github.com/greydragon888/real-router/commit/e1e14b7f561c8abf04a8ebe5c780d972c399ec03) Thanks [@greydragon888](https://github.com/greydragon888)! - No frame is painted on a route that the router has already left ([#3270](https://github.com/greydragon888/real-router/issues/3270))
+
+  The hooks and components that show the route subscribed to the router after the browser had painted, and until then they showed what they had read before. One frame could be wrong:
+
+  - A `<Link>` whose params change with the route, such as "Next" in a paged list, was painted active for its new target.
+  - A `<RouteView>` whose `nodeName` follows the route, `nodeName={route.name.split(".")[0]}`, was painted empty. `useRouteNode(name)` answered for the previous `name`.
+  - `<RouterProvider>` with another `router` handed down the new `navigator` with the route of the old router. On Preact 11 a `useRouteNode()` that had waited in `<Suspense>` came back with the route from before.
+  - When the first of two navigations in a row opened a section, `await router.navigate("users.list"); await router.navigate("users.profile")`, the section was painted with the list.
+  - A page that redirects from its `useLayoutEffect` was painted when the application started on it. When it opened together with a menu, the menu was painted with the link to that page active.
+
+  A page that redirects from its `useEffect` is still painted for a frame: Preact runs `useEffect` after the paint.
+
+  `useRouterTransition()` now renders its component once for a navigation that starts and ends before Preact renders, as in `@real-router/react`. It did not render it at all.
+
+
 ### @real-router/angular@0.29.1
 
 ### Patch Changes
