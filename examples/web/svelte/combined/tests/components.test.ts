@@ -46,6 +46,12 @@ describe("svelte/combined — components", () => {
       // Navigate to login page via sidebar link
       await user.click(screen.getByRole("link", { name: "Login" }));
 
+      // The announcer moves the focus to the new page's heading. A letter typed
+      // before that can miss its field.
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { name: "Login" })).toHaveFocus();
+      });
+
       // Fill login form
       await user.type(
         screen.getByPlaceholderText("alice@example.com"),
