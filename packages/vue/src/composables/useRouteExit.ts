@@ -1,6 +1,7 @@
 import { guardLeaveListener } from "@real-router/sources";
 import { onScopeDispose } from "vue";
 
+import { untracked } from "../untracked";
 import { useIsAwake } from "../useIsAwake";
 import { useRouter } from "./useRouter";
 
@@ -144,7 +145,8 @@ export function useRouteExit(
       return;
     }
 
-    return guardedLeave(leaveState);
+    // An effect of the app may navigate. What the handler reads is not its dependency.
+    return untracked(() => guardedLeave(leaveState));
   });
 
   onScopeDispose(off);

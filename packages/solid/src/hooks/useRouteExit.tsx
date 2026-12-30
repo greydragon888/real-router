@@ -1,6 +1,7 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { onSettled } from "solid-js";
+import { onSettled, runWithOwner, untrack } from "solid-js";
 
+import { usePage } from "../page";
 import { useRouter } from "./useRouter";
 
 import type { State } from "@real-router/core";
@@ -46,6 +47,13 @@ export type RouteExitHandler = (
  *   - **Same-route skip**: by default, `route.name === nextRoute.name`
  *     short-circuits the handler — query-only navigations (sort, filter,
  *     pagination) skip the work. Opt out with `skipSameRoute: false`.
+ *   - **Its own page alone**: the handler runs on the exit from the page that
+ *     the component is on, and not on that of a page which takes its place and
+ *     sends the visitor on from its body (#3463). Around the pages, and on a
+ *     page that the application switches itself, the handler may then run in the
+ *     next microtask: Solid has not said before whether the component stays.
+ *     Until Solid shows a route, the page on the screen hears the exit from it as
+ *     well: of two navigations in one task, both.
  *
  * Returns nothing. The subscription lives from `onSettled` to the cleanup of
  * the component, so a page left before Solid has shown it runs no handler
@@ -121,10 +129,17 @@ export function useRouteExit(
   const router = useRouter();
   const skipSameRoute = options?.skipSameRoute ?? true;
 
+  // The handler is captured at init (Solid composables run once).
+  const onExit = usePage(router).ownExit(handler);
+
+  // A page may navigate from its body, and the handler is no part of that page: it
+  // may write a signal, and a read in it is not one of the page's.
+  const onLeave: RouteExitHandler = (context) =>
+    runWithOwner(null, () => untrack(() => onExit(context)));
+
   // The same-route + reentrant-abort guards and the Promise passthrough live
-  // in the shared listener (@real-router/sources, #1435); the handler is
-  // captured at init (Solid composables run once).
+  // in the shared listener (@real-router/sources, #1435).
   onSettled(() =>
-    router.subscribeLeave(guardLeaveListener(handler, { skipSameRoute })),
+    router.subscribeLeave(guardLeaveListener(onLeave, { skipSameRoute })),
   );
 }

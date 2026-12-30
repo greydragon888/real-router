@@ -912,6 +912,7 @@ const LAYOUT: Layout = {
   emitter: "utils/event-emitter/EventEmitter.ts › EventEmitter",
   adopter: "utils/thenable.ts › adoptThenable()",
   holders: new Map(),
+  runners: new Set(),
 };
 
 // ---------------------------------------------------------------------------
@@ -1375,6 +1376,7 @@ describe("the census reads every spelling (#2786)", () => {
     emitter: "emitter.ts › Emitter",
     adopter: "adopt.ts › adoptThenable()",
     holders: new Map(),
+    runners: new Set(),
   };
   const found = census(
     layout,
@@ -1634,6 +1636,7 @@ describe("the result walk reads every spelling and every shape (#3112)", () => {
     emitter: "emitter.ts › Emitter",
     adopter: "adopt.ts › adoptThenable()",
     holders: new Map(),
+    runners: new Set(),
   };
   const found = census(
     layout,

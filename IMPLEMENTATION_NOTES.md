@@ -21088,6 +21088,8 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2). "Before" is th
 
 > **Updated (2026-12-29, #3376).** `useRouteExit` of Svelte subscribes in an `$effect` now, so a page that has not mounted has no exit. Its clean-up is still the effect's own. See "The exit hooks of Svelte and Angular wait for the page to be shown".
 
+> **Updated (2026-12-30, #3463).** `RouterProvider` of Svelte subscribes to its route source no more. The block that renders the application reads the route for as long as the provider is mounted, and the source stays connected by that. See "An exit handler of Svelte and Solid hears the exit from its own page alone".
+
 **Problem.** A page finds nothing and calls `router.navigateToNotFound()`. The router commits the not-found page, and the user goes on looking at the page that made the call. `useRoute()`, `useRouteNode()` and `RouteView` of all six adapters read a source of `@real-router/sources`. A source with listeners kept the state it held when the new one had the same `path` and `context.url.hash` and was no `reload` (`stabilizeState`).
 
 A path and a hash do not name a state. Fourteen ways to a new state at the path already shown were measured, and the source showed the old page after each:
@@ -21681,3 +21683,41 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six ada
 **Not done.** Nothing asks for the entry at the commit that adds the line: what a server prints shows in its e2e, and only the weekly run has every e2e.
 
 **First real run.** The dispatch after the push, then the scheduled run of 2027-01-05 (22:00 UTC).
+
+## An exit handler of Svelte and Solid hears the exit from its own page alone (#3463, 2026-12-30)
+
+**Problem.** Svelte 5 and Solid 2 create the next page before they remove the one that the router has left, and `useRouteExit` listens for as long as its component lives. A page that sent the visitor on as it was created was heard by the handler of the page before it, which had already had its exit. A handler that waits for an animation of its page got no second end: the application stayed on the page in between, and the console said nothing.
+
+| Page B sends the visitor on to C from | the release | now |
+| --- | --- | --- |
+| Svelte: its `<script>`; while page A plays its `out:`, its `onMount` or a click on it as well | page A hears it; on B when the handler waits for an animation of its page, else on C | page A does not hear it; on C |
+| Svelte: an `$effect.pre` | the same. When an exit handler reads state that it writes, as a counter in the header does, the effect runs again, and `navigate()` is called twice; on C | page A does not hear it, one call; on C |
+| Solid: its body or a render effect, or a click on page A while B waits for its data | page A hears it; on B when the handler waits for an animation of the markup, else on C | page A does not hear it; on C |
+| Svelte: `onMount`, once page A is gone; Solid: `onSettled` | page A does not hear it; on C | the same |
+
+Chromium 160, applications built with `vite build`, under a `<RouteView>` and under an `{#if}` or a `<Switch>` of the application's own alike.
+
+**Solution.** A context says which page a component is on (`src/page.svelte.ts`, `src/page.ts`), and the hook runs the handler on the exit from that page alone. A `<RouteView>` gives the page that it shows, and `RouterProvider` the root around all the views. The local guides describe both: "A `useRouteExit` Handler Hears the Exit From Its Own Page" in `CLAUDE.md`, "The Page a Component Is On" in `ARCHITECTURE.md`.
+
+**Why.**
+
+- **The page and not the time.** Vue Router binds `onBeforeRouteLeave` to the route record of the nearest `<RouterView>`. Here the view around the component answers in the same way: whether the page that the component is in is the one that it has opened last.
+- **Two questions, for an application may switch its pages itself.** Under an `{#if}` or a `<Switch>` of the application nobody knows which page belongs to a route. What can be asked is whether the component stays. Solid says that once its update is over, and Svelte once it has come to the component. So until then the handler waits for the next microtask. The issue names that case, so the check of the views alone was not enough.
+- **The second question alone was not enough either.** While page B waits for its data page A is on the screen, and a click on it leaves B. And every handler around a view would have waited, which mounts a page that had gone unmounted before: in Solid one that sends the visitor on from its body, in Svelte one that does so from an `$effect.pre` which reads the route. A view that opens a page therefore says so (`turn`), and the handlers around it run at once.
+- **A view does not ask which page the route that is left opens.** The drafts did. In Svelte a page is an expression of the application: after a sign-out in the same task it may give another page, and the exit is lost, or throw, and `navigate()` rejects with the application's `TypeError`. The names of the routes do not do in its place: two routes may share a form, and a role may give the view its whole set of pages. And a log-out that takes the routes away, as in the `auth-guards` examples, puts a 404 in the place of the page's own route and asks no handler as it does. The exit that the page hears is the one from the 404, and none of the view's pages belongs to it. So nobody heard the exit, in Solid either, where the view compared what it had chosen for each route. The price of the rule is the first point of "What stays". A draft for Svelte closed it, and lost the exit at such a log-out. It was left out by the rule agreed with the owner on 2026-12-30: after one more find in this place the view keeps nothing of the application's.
+- **Solid: what the view has chosen last is a variable.** The memo gives the page before until Solid has shown the new one, which may wait for its data.
+- **Solid: the page goes into the context as a field of an object.** A context makes one value of its children. With the page itself in it, a menu that a component of page A opened while page B waited for its data did not appear, and its `onSettled` ran before its elements were in the document.
+- **Solid: a component has left when the name of the route differs, not its state object.** A keyed form of another param waits for its data, and the form on the screen is the one the visitor leaves.
+- **A wrapper component around each page of Svelte** was shorter. After Svelte had broken off an endless loop of pages it did not come back to the screen.
+
+**What a handler reads is no dependency of the application's effect that calls `navigate()`,** in the four adapters with tracked reads: Svelte, Solid, Angular and Vue. A handler that read a counter of running saves to raise it, and lowered it later, made such an effect run again, without end. In Solid the handler has no owner, so it may write a signal when a page navigates from its body, which threw `[REACTIVE_WRITE_IN_OWNED_SCOPE]` in a development build. Vue exports no function for this: `src/untracked.ts` takes the reads into an effect of its own and stops it.
+
+**What stays.**
+
+- A navigation made before the framework has shown the route that it leaves (#3484): the page on the screen hears it. Such are the second of two navigations in one task, and a redirect from `router.subscribe()` a microtask later. A handler that waits for an animation of its page has seen it play by then, and the application stays on the page in between. The same in React, Preact and Vue.
+- A page on its way out, whose `out:` plays or whose place the next one takes once its data is there, is not asked when the visitor goes back to its route and off again in one task.
+- In Svelte a page of a second `<RouteView>` that stands behind the one that opens page B hears it send the visitor on, without holding the router.
+- In Solid a visitor leaves a section, goes back to another tab of it and leaves again, all before the data of these pages is there. The tab on the screen hears the last exit too, which is the other tab's, without holding the router. Solid makes the section anew for the other tab and does not run what is inside the one on the screen, so the view in it knows of no other tab.
+- Under a `<Switch>` or an `{#if}` of the application's own `navigate()` waits for a microtask when a handler does: the router is still on page B as the call in it returns. In Solid page B is mounted for that moment. Svelte mounts it in any case.
+- Svelte with `experimental.async`, and a page under an `{#if}` of the application's own that waits for its data: page A, still on the screen, hears the exit from B.
+- In Svelte a view that opens its first page long after it was created, as a panel for one route does, does not say that it opens one. A handler behind it waits for a microtask then, and a page that leaves from an `$effect.pre` which reads the route is mounted for that moment.

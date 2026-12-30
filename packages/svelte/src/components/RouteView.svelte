@@ -3,6 +3,7 @@
 
   import { useRouteNode } from "../composables/useRouteNode.svelte.js";
   import { useRouter } from "../composables/useRouter.svelte.js";
+  import { getPage, setPage } from "../page.svelte.js";
   import {
     beginRun,
     getActiveSegment,
@@ -58,20 +59,50 @@
   let ranFor: State | undefined;
   let drawn: Snippet | undefined;
 
+  const around = getPage(router);
+
   const page = $derived.by((): Snippet | undefined => {
     void again;
 
     const route = routeContext.route.current;
+    const isOpen = ranFor !== undefined;
 
     beginRun(router);
     ranFor = route;
 
     const next = route && pageOf(route);
 
-    drawn =
-      route && next !== drawn && isOneTooMany(router, route) ? undefined : next;
+    if (next === drawn) {
+      return drawn;
+    }
+
+    drawn = route && isOneTooMany(router, route) ? undefined : next;
+
+    // Not as the view is created: what is around it may be on its way out with the
+    // page before.
+    if (drawn && isOpen) {
+      around.turn();
+    }
 
     return drawn;
+  });
+
+  setPage(router, {
+    ownExit: (handler) => {
+      const onExit = around.ownExit(handler);
+      let own: Snippet | undefined;
+
+      // Not as the component is created: the `out:` of its page may be playing then,
+      // and the view be on another page. No effect runs until the visitor is back.
+      $effect(() => {
+        own = drawn;
+      });
+
+      // Not by the route that is left. A log-out may have put a 404 in the place of the
+      // page's own, and the router asks no handler as it does.
+      return (context) => (drawn === own ? onExit(context) : undefined);
+    },
+    turn: around.turn,
   });
 
   // An effect inside an `$effect.pre` has its turn behind the blocks and ahead of

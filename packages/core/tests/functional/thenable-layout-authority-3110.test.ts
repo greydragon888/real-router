@@ -83,6 +83,14 @@ const OWN: readonly (readonly [site: string, why: string])[] = [
     "the guard walk's completion against the navigation's own abort",
   ],
   [
+    "packages/solid/src/page.ts › ownExit › Promise.race",
+    "what an exit handler returned, already adopted, against the page's own promise that the component has gone",
+  ],
+  [
+    "packages/svelte/src/page.svelte.ts › ownExit › Promise.race",
+    "the same, for the exit handlers of Svelte",
+  ],
+  [
     "packages/ssr-data-plugin/src/server.ts › start › Promise.allSettled",
     "the promises `buildSettlePromises` derived",
   ],

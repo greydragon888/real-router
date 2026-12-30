@@ -3,7 +3,7 @@ import { createRouter, getNavigator, RouterError } from "@real-router/core";
 import { createRouteSource } from "@real-router/sources";
 import { render } from "@testing-library/svelte";
 
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 /** What a fallback shows for an error: a `RouterError`'s code, another error's name. */
 export const labelOf = (error: RouterError | Error): string =>
@@ -136,3 +136,26 @@ export type CheckPlace = "script" | "$effect.pre" | "$effect" | "onMount";
 
 /** What shows `MissingItemPage.svelte` in `MissingItemApp.svelte`. */
 export type ItemHost = "view" | "view of the item's node" | "own switch";
+
+/** What `LeftPages` is given. */
+export interface LeftPagesProps {
+  /** What opens the pages. */
+  view:
+    | "a <RouteView>"
+    | "a <RouteView> in a page of a <RouteView>"
+    | "a <RouteView> in a provider of its own"
+    | "an {#if} of the app"
+    | "an {#if} of the app in a page of a <RouteView>"
+    | "an {#if} of the app for each page";
+  /** How long the page `home` plays its `out:`. */
+  duration: number;
+  /** Hears each moment of the page `account`, and of the 404, as it opens. */
+  at: (moment: string) => void;
+}
+
+/** Hears whose exit handler runs, and for which navigation. */
+export type Hears = (
+  whose: string,
+  route: State,
+  nextRoute: State,
+) => void | Promise<void>;

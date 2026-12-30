@@ -14,14 +14,17 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  KeepAlive,
-  Suspense,
-  Transition,
+  computed,
   defineAsyncComponent,
   defineComponent,
   h,
+  KeepAlive,
   onMounted,
+  ref,
+  Suspense,
+  Transition,
   watch,
+  watchEffect,
 } from "vue";
 
 import {
@@ -205,6 +208,56 @@ describe("useRouteExit", () => {
     expect(receivedSignal).toBeDefined();
     expect(receivedSignal).toBeInstanceOf(AbortSignal);
     expect(receivedSignal?.aborted).toBe(false);
+  });
+
+  it("what the handler reads is no dependency of an effect that navigates", async () => {
+    const savesRunning = ref(0);
+    const handler = vi.fn(async () => {
+      savesRunning.value++;
+      await new Promise((resolve) => setTimeout(resolve));
+
+      // The bound ends the loop of an effect that depends on the ref.
+      if (handler.mock.calls.length < 5) {
+        savesRunning.value--;
+      }
+    });
+
+    mountProbe(router, handler);
+    mount(
+      defineComponent({
+        setup() {
+          watchEffect(() => {
+            void router.navigate("about");
+          });
+
+          return () => null;
+        },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(router.getState()?.name).toBe("about");
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("a handler that has thrown is done with what it has read", async () => {
+    const items = ref(["draft"]);
+    const count = vi.fn(() => items.value.length);
+    const unsaved = computed(count);
+
+    mountProbe(router, () => {
+      if (unsaved.value > 0) {
+        throw new Error("unsaved");
+      }
+    });
+
+    await expect(router.navigate("about")).rejects.toThrow("unsaved");
+
+    items.value = [];
+
+    // Vue computes it anew at once for as long as an effect depends on it.
+    expect(count).toHaveBeenCalledTimes(1);
   });
 
   // CLAUDE.md gotcha #1 — Handler captured at init (Vue-specific contract)

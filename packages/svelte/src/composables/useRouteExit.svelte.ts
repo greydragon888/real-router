@@ -1,5 +1,7 @@
 import { guardLeaveListener } from "@real-router/sources";
+import { untrack } from "svelte";
 
+import { getPage } from "../page.svelte.js";
 import { useRouter } from "./useRouter.svelte.js";
 
 import type { State } from "@real-router/core";
@@ -43,6 +45,13 @@ export type RouteExitHandler = (
  *   - **Same-route skip**: by default, `route.name === nextRoute.name`
  *     short-circuits the handler — query-only navigations skip the work.
  *     Opt out with `skipSameRoute: false`.
+ *   - **Its own page alone**: the handler runs on the exit from the page that
+ *     the component is on, and not on that of a page which takes its place and
+ *     sends the visitor on from its `<script>` (#3463). Around the pages, and on
+ *     a page that the application switches itself, the handler may then run in
+ *     the next microtask: Svelte has not said before whether the component
+ *     stays. Until Svelte shows a route, the page on the screen hears the exit
+ *     from it as well: of two navigations in one task, both.
  *
  * The handler goes with the component. Must be called during component
  * initialization (synchronous in `<script>`).
@@ -109,10 +118,9 @@ export type RouteExitHandler = (
  *
  * ⚠ Do NOT read `nextRoute.transition` here. `nextRoute` is the PENDING target,
  * and the pipeline gives it the neutral default — empty `segments`, optional
- * flags `undefined` — so the example this replaced read `[]` and `undefined`
- * whatever the navigation was. (It threw outright until real-router#1976
- * attached the field.) The real metadata is written at the COMMIT: read it in
- * `router.subscribe`, `onTransitionSuccess`, or `getState()`.
+ * flags `undefined` — whatever the navigation is. The real metadata is written
+ * at the COMMIT: read it in `router.subscribe`, `onTransitionSuccess`, or
+ * `getState()`.
  */
 export function useRouteExit(
   handler: RouteExitHandler,
@@ -121,10 +129,15 @@ export function useRouteExit(
   const router = useRouter();
   const skipSameRoute = options?.skipSameRoute ?? true;
 
+  // The handler is captured at init (Svelte composables run once).
+  const onExit = getPage(router).ownExit(handler);
+
+  // An effect of the app may navigate. What the handler reads is not its dependency.
+  const onLeave: RouteExitHandler = (context) => untrack(() => onExit(context));
+
   // The same-route + reentrant-abort guards and the Promise passthrough live
-  // in the shared listener (@real-router/sources, #1435); the handler is
-  // captured at init (Svelte composables run once).
+  // in the shared listener (@real-router/sources, #1435).
   $effect(() =>
-    router.subscribeLeave(guardLeaveListener(handler, { skipSameRoute })),
+    router.subscribeLeave(guardLeaveListener(onLeave, { skipSameRoute })),
   );
 }
