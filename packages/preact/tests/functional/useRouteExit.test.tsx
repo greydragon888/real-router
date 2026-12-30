@@ -1,6 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { act, render } from "@testing-library/preact";
-import { useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider, RouteView, useRouteExit } from "@real-router/preact";
@@ -160,6 +160,61 @@ describe("useRouteExit", () => {
     expect(handlerB).toHaveBeenCalledTimes(1);
   });
 
+  it("follows a new skipSameRoute", async () => {
+    const handler = vi.fn();
+    const app = (skipSameRoute: boolean): JSX.Element => (
+      <RouterProvider router={router}>
+        <Probe handler={handler} options={{ skipSameRoute }} />
+      </RouterProvider>
+    );
+
+    await router.navigate("users.view", { id: "1" });
+
+    const { rerender } = render(app(true));
+
+    await act(async () => {
+      await router.navigate("users.view", { id: "2" });
+    });
+
+    expect(handler).not.toHaveBeenCalled();
+
+    rerender(app(false));
+
+    await act(async () => {
+      await router.navigate("users.view", { id: "3" });
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  // The commit that runs the effect of the page renders its hooks as well.
+  it("hears a page on screen that goes on from a layout effect above the call", async () => {
+    const handler = vi.fn();
+
+    function Login({ done }: Readonly<{ done: boolean }>): JSX.Element {
+      useLayoutEffect(() => {
+        if (done) {
+          void router.navigate("about");
+        }
+      }, [done]);
+      useRouteExit(handler);
+
+      return <p>login</p>;
+    }
+
+    const app = (done: boolean): JSX.Element => (
+      <RouterProvider router={router}>
+        <Login done={done} />
+      </RouterProvider>
+    );
+    const { rerender } = render(app(false));
+
+    rerender(app(true));
+
+    expect(router.getState()?.name).toBe("about");
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("unsubscribes on unmount", async () => {
     const handler = vi.fn();
 
@@ -241,9 +296,9 @@ describe("useRouteExit", () => {
   });
 });
 
-// A page unsubscribes as it unmounts, not after the next paint: a navigation
-// that starts in between must reach the page on screen and no other. The
-// navigations run outside `act`, which would run what is left for the paint.
+// A page falls silent as it unmounts, not after the next paint, and is heard once
+// it has been painted: a navigation that starts in between reaches neither page.
+// The navigations run outside `act`, which would run what is left for the paint.
 describe("useRouteExit — two navigations within one frame (#2659)", () => {
   function Layout({
     children,
@@ -312,9 +367,9 @@ describe("useRouteExit — two navigations within one frame (#2659)", () => {
     expect(heard).not.toContain("A: b to c");
   });
 
-  it("the page in between hears its own exit", async () => {
+  it("the page in between, which was not painted, has no exit", async () => {
     const { heard } = await navigateTwiceInOneFrame();
 
-    expect(heard).toContain("B: b to c");
+    expect(heard).not.toContain("B: b to c");
   });
 });

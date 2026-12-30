@@ -1,5 +1,5 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useRouter } from "./useRouter";
 
@@ -49,6 +49,9 @@ export type RouteExitHandler = (
  *   - **Stable handler reference**: the handler can change identity on
  *     every render without causing resubscription — internal ref keeps
  *     the latest handler accessible to the long-lived subscription.
+ *   - **Only once the page is shown**: the hook listens from a `useEffect`,
+ *     which Preact runs after the paint. A page left before that runs no
+ *     handler, since the elements that it reads may not exist yet.
  *
  * Returns nothing — the subscription's lifecycle is bound to the
  * component's mount.
@@ -140,6 +143,7 @@ export function useRouteExit(
 ): void {
   const router = useRouter();
   const handlerRef = useRef(handler);
+  const shownRef = useRef(false);
   const skipSameRoute = options?.skipSameRoute ?? true;
 
   // Keep the latest handler accessible to the subscription without
@@ -150,20 +154,34 @@ export function useRouteExit(
   // observe a stale closure.
   useLayoutEffect(() => {
     handlerRef.current = handler;
+    // Here, and not once beside the cleanup below: Preact 10 may drop a layout
+    // effect that runs once (the reason is in `useSyncExternalStore`).
+    shownRef.current = true;
   });
 
-  // A layout effect, whose cleanup runs during the unmount. Preact 11 leaves
-  // the cleanup of `useEffect` until after the next paint, and a navigation that
-  // starts before it would call the handler of a page that is gone (#2659).
-  useLayoutEffect(() => {
+  // A page falls silent as it unmounts. Preact 11 leaves the cleanup of the
+  // `useEffect` below until after the next paint, and a navigation that starts
+  // before it would call the handler of a page that is gone (#2659).
+  useLayoutEffect(
+    () => () => {
+      shownRef.current = false;
+    },
+    [],
+  );
+
+  // Not a layout effect: Preact runs those of a render that suspended with those
+  // of its retry and never cleans them up, while it drops the `useEffect` (#3470).
+  useEffect(() => {
     // The same-route + reentrant-abort guards and the Promise passthrough
     // live in the shared listener (@real-router/sources, #1435). The ref-thunk
     // keeps the latest handler reachable from the long-lived subscription
     // without resubscribing on every render.
     return router.subscribeLeave(
-      guardLeaveListener((context) => handlerRef.current(context), {
-        skipSameRoute,
-      }),
+      guardLeaveListener(
+        (context) =>
+          shownRef.current ? handlerRef.current(context) : undefined,
+        { skipSameRoute },
+      ),
     );
   }, [router, skipSameRoute]);
 }

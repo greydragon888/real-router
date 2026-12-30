@@ -53,7 +53,7 @@ src/
 ├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory
 ├── types.ts                    # RouteState, RouteContext, LinkProps
 ├── constants.ts                # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
-├── useSyncExternalStore.ts     # The adapter's own: subscribes before the paint
+├── useSyncExternalStore.ts     # The adapter's own: listens ahead of the paint, too
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (shared across all framework adapters)
 │   ├── index.ts                # Barrel re-exports
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
@@ -74,7 +74,7 @@ src/
 │   ├── useIsActiveRoute.tsx    # Active state subscription — delegates to shared createActiveSource; useMemo-wrapped
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route + latest-handler guards
+│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route + latest-handler + page-on-screen guards
 │   ├── useRouteEnter.tsx       # Fire at mount and on later navigations via useRoute() snapshot + route.transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 └── components/
@@ -109,17 +109,28 @@ src/
 
 ### The Adapter's Own `useSyncExternalStore`
 
-`src/useSyncExternalStore.ts` has the algorithm of the hook in `preact/compat`, but it subscribes in `useLayoutEffect`. It takes no server snapshot: on the server and in hydration it calls the same `getSnapshot`.
+`src/useSyncExternalStore.ts` has the algorithm of the hook in `preact/compat`, but it listens ahead of the paint as well. It takes no server snapshot: on the server and in hydration it calls the same `getSnapshot`.
 
 1. Every render reads the snapshot, so a component given another source (a `nodeName` that follows the route, a link whose params change) answers from the new one at once.
 2. A layout effect records what the commit shows and reads the snapshot again, since the router may have moved after the render.
-3. The listener draws the component again when the snapshot is not the one it shows, so a notification that brings nothing new costs no render.
+3. The same commit subscribes an early listener. The `useEffect` of the hook subscribes for good and takes it away.
+4. A listener draws the component again when the snapshot is not the one it shows, so a notification that brings nothing new costs no render.
 
-`preact/compat` subscribes in `useEffect`, which Preact runs after the paint. A component that has just mounted misses a navigation that lands in between: when the first of two navigations in a row opens a section, the browser paints that section on the page of the first. `tests/integration/no-wrong-frame-3270.test.tsx` holds both hooks to that, and its cell on `preact/compat` fails on a Preact that subscribes in time. Once every Preact of the peer range does, the adapter's hook can go.
+`preact/compat` subscribes in `useEffect` alone, which Preact runs after the paint. A component that has just mounted misses a navigation that lands in between: when the first of two navigations in a row opens a section, the browser paints that section on the page of the first. `tests/integration/no-wrong-frame-3270.test.tsx` holds both hooks to that, and its cell on `preact/compat` fails on a Preact that subscribes in time. Once every Preact of the peer range does, the adapter's hook can go.
+
+The early listener cannot stay. When a component suspends on its first render, Preact drops its hooks, yet it runs the layout effects of that render with those of the render that succeeds, and never cleans them up. A subscription in a layout effect would keep every visit of such a page in memory. The `useEffect` of that render is dropped, so nothing takes its early listener away but a timer of 100 ms. A `useEffect` that comes later than the timer compares the snapshot, and the component catches up.
+
+Before its first commit a component is not drawn again. When a page has suspended while it hydrates, Preact 10 runs its `useEffect` as it renders the page again, and a state set there makes it drop the layout effects whose dependencies have not changed, those of the app included. `tests/integration/suspended-render-3470.test.tsx` holds both rules.
 
 A page that redirects from its own `useEffect` is painted for a frame all the same: Preact runs that effect after the paint, too.
 
 Preact has no concurrent rendering, so there is no tearing to handle.
+
+### The Exit of a Page Begins With Its Paint
+
+`useRouteExit` subscribes in `useEffect`, which Preact runs after the paint. So a render that suspended leaves no handler behind, and none runs with the refs of a render that never got to the screen. The other adapters wait for the page in the same way.
+
+Preact 11 cleans up a `useEffect` after the next paint, so the hook also has a flag that a layout effect takes down during the unmount. The page that has left does not hear a navigation that starts at once. Every commit puts the flag up, not the first alone: on Preact 10 a layout effect that runs once may be dropped, as above.
 
 ## Context Architecture
 

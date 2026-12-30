@@ -20470,6 +20470,8 @@ A hook leaves the child behind, since even a healthy answer takes 0.9 s from the
 
 > **Updated (2026-12-27).** On Solid 2 a page that redirects as it mounts opens the page it asks for: Solid renders after the router's event, so nothing is reentrant there.
 
+> **Updated (2026-12-30).** The subscription is in `useEffect` again, with the flag that the first point of "Why" turned down, and B does not hear its exit in the three rows of the table. Preact never cleans up the layout effects of a render that suspended: "A page of the Preact adapter that suspends leaves no listener behind (#3470, 2026-12-30)".
+
 ### Problem
 
 `useRouteExit` subscribed in `useEffect`. Preact 11 runs the cleanup of a `useEffect` after the next paint, so the handler of a page that has left stayed subscribed for about a frame, and a navigation that started in that frame called it again. Its refs are `null` by then: a handler that animates its own element threw, and the router refused the navigation.
@@ -21275,6 +21277,8 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 
 ## The Preact adapter keeps a `useSyncExternalStore` of its own, which subscribes before the paint (#3270, 2026-12-30)
 
+> **Updated (2026-12-30).** The hook subscribes in `useEffect`, and what it has in `useLayoutEffect` is a listener for the time until then: "A page of the Preact adapter that suspends leaves no listener behind (#3470, 2026-12-30)". The size and the times below are those of 0.27.2.
+
 **Problem.** The hooks of the adapter read the router through a `useSyncExternalStore` of its own, and the docblock gave a false reason for it: "Preact does not provide a native useSyncExternalStore". `preact/compat` exports one on the whole peer range, checked at 10.28.0, 10.28.2, 10.29.8, 11.0.0-beta.0, 11.0.0-rc.2, 11.0.0 and 11.3.0. The census of #3241 found the sentence, and a comparison of the two hooks found a defect. The adapter's took the snapshot at mount and again in a `useEffect`, where it subscribed, and Preact runs `useEffect` after the paint. So a component given another source drew a frame from the old one, and a navigation that landed between a commit and its paint did not reach the components that had mounted in that commit.
 
 | Chromium 160, alike on Preact 10.29.8 and 11.3.0 | 0.27.1 | with the hook of `preact/compat` | now |
@@ -21411,3 +21415,44 @@ The script takes the numbers of the first line of each description, where a chan
 - **The way out is the whole text, not its first number.** `check-changeset.mjs` accepts a number anywhere in the description, so a first line may have none. In 11 of the 53 the first number of the text belongs to another issue, and the one in the name of the file comes later.
 - **The reference stays in the changeset.** A reader of the CHANGELOG needs the link to the limitation, so the title is not repaired by a poorer text.
 - **Checked on every release.** Over the changesets of the 625 releases that had any, the new script gives the title of the old one in 417 and a shorter one in 208. It adds no number and leaves no title empty.
+
+## A page of the Preact adapter that suspends leaves no listener behind (#3470, 2026-12-30)
+
+### Problem
+
+A page that waits for its data throws a promise from its render, as `use()` and the `useSuspenseQuery()` of TanStack Query do. If that is the first render, Preact drops the hooks of the component. The layout effects that this render has queued stay, though. Preact runs them with those of the render that succeeds and never calls their cleanups. The `useEffect`s of the render are dropped. Two hooks of the adapter subscribed in `useLayoutEffect`.
+
+- **`useRouteExit`, from 0.26.2 on (#2659).** The handler of the dropped render stayed subscribed for good. If it read its own element, it threw on a `null` ref, and the router refused every navigation. The user could not leave the page, neither by a link nor by the Back button. Any other handler ran twice as the page left, and again at each later navigation.
+- **`useRouteNode` and `useRouterTransition`, from 0.27.2 on (#3270).** Every visit of such a page left a listener that held the page: ten visits, ten pages in memory.
+- **Both of them on Preact 10, for a page that hydrates.** There Preact keeps the hooks of the page, and may run its `useEffect` only as it renders the page again. When the page sets a state in it, a `mounted` flag say, Preact drops the layout effects whose dependencies have not changed. The page stayed on the route that it was hydrated with, "page 1" at `/page/2`, and did not hear its exit.
+
+A page whose child suspends is not affected, nor is one behind `lazy()`: the hooks that Preact drops are those of the component that throws.
+
+### Solution
+
+- **The store hook** subscribes in `useEffect`, as the one of `preact/compat` does, and has an early listener from `useLayoutEffect` until then. One timer of 100 ms takes away the early listeners that a dropped render has left. Before the first commit of a component the hook does not draw it, and it records what is on the screen at every commit.
+- **`useRouteExit`** subscribes in `useEffect`. A flag, which a layout effect takes down as the page unmounts, holds the rule of #2659: on Preact 11 a page that has left does not hear the navigation that starts at once.
+
+`tests/integration/suspended-render-3470.test.tsx` holds both hooks on the two majors.
+
+### Why
+
+- **A page that is left before its `useEffect`, that is before the paint, has no exit.** In 0.26.2 to 0.27.3 it had one from its layout effects on, and before that none. In the other adapters such a page has none either (#3376, #3447): it has nothing on the screen to animate, and its handler must not hold back a redirect. A layout that opens together with its page does not hear a redirect from the `useEffect` of the page, since the effects of a child run first. It is so in React as well.
+- **`useRouteExit` has no early listener.** For its 100 ms the handler of a dropped render would run with a `null` ref, and a page that sends the user on from its `useEffect` navigates within them.
+- **Why a timer.** Nothing tells the adapter that Preact has dropped a render. 100 ms are enough for `useEffect`, which Preact runs after the next frame, or after 35 ms when none comes. A `useEffect` that is later still compares the snapshot.
+- **One timer for all.** A list of 1000 links that mounts would start 1000. It is cleared with the last early listener, or the timer of one mount would take away the listener of the next. The price: a component that mounts while the listener of a dropped render waits for its timer loses its early listener with it. A second navigation before its first paint may then cost it a frame on the page before.
+- **Two subscriptions, not one handed over.** The `useEffect` could take the early one over. That saves 0.03 ms of the 0.1 on 200 links and nothing on a mount, and the hook would need a second way for a timer that came first.
+- **The flag goes up at every commit**, for the third point of the problem: a layout effect that runs once may be dropped on Preact 10.
+
+### Measured (2026-12-30)
+
+- **The application of a user.** A page with `useSuspenseQuery()` or `use()` and an exit handler that reads its element, under `RouteView.Match` with a `fallback`. With 0.27.3 the router refuses each navigation away from it, with the new code none. In Chromium 160, on Preact 10.29.8 and 11.3.0, a page that waits for its data and fades out for 120 ms can be left by a link and by Back. In the release it could be left by neither.
+- **The table of #2659**, in Chromium 160 on 10.28.0, 10.29.8, 11.0.0 and 11.3.0: the user lands on C or goes back twice, and B does not hear its exit. With the hook of 0.26.1 the router refuses the second navigation on both releases of 11.
+- **Random walks** with pages that suspend once or twice, hydrate, redirect, and are left at any moment. Each leave has to call the handler of the page on the screen and no other, once. At the end the DOM is that of a fresh mount, and there are as many listeners as pages. Of 1000 walks on the same seeds 0.27.3 fails 639 on 10.28.3 and 10.29.8, and 612 on 11.3.0. The new code fails none.
+- **Preact 10.28.0 to 10.28.2 fails such walks by itself**, and so does plain Preact without the router. A page that suspends again and is left meanwhile stays in the DOM. If it reads a context, as `useRoute()` does, the render queue can throw, and nothing is drawn from then on. 10.28.3 is right. Of 600 walks Preact got through 449, and in each of them the handlers and the listeners belong to the pages that it holds mounted.
+- **The walks of #3270**: on either major no difference from a fresh mount in 10 260 comparisons, nor in 10 309 where time passes in steps shorter than a frame. With a timer that is not cleared 11 of the latter are wrong. With the hook of `preact/compat` 410 of the former are, all of them before the paint.
+- **The price**, against 0.27.3, medians of 9 rounds in Chromium, taken twice on 10.29.8 and 11.3.0. A mount of 1000 links takes 11 to 17% longer, about 0.5 ms. A navigation that changes the params of 200 links takes 12 to 20% longer, about 0.1 ms. One that changes no link costs the same. The package is about 140 bytes larger (gzip).
+
+### What stays
+
+An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of its own has the same leftover in a component that suspends. `useRouteExit` is the way there.
