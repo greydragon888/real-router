@@ -35,7 +35,7 @@
 
 ## Выпуск
 
-Правка уходит наружу после релиза, который несёт её код. Признак — неопубликованный changeset пакета страницы (у концепта — любого пакета темы) на `origin/master`: `git grep -l '"@real-router/<pkg>"' origin/master -- '.changeset/*.md' ':!.changeset/README.md'`. Есть — пуш после мержа релизного PR; нет — когда скажет владелец. Пуш — всегда по слову владельца:
+Правка уходит наружу, когда версия с её кодом стоит на npm. Решает тарбол: `curl -sI https://registry.npmjs.org/@real-router/<pkg>/-/<pkg>-<версия>.tgz` отвечает 200, а `npm view` до пяти минут отдаёт прежнюю из кеша. Changeset пакета страницы (у концепта — любого пакета темы) ещё на `origin/master` — релиз впереди. Пуш — всегда по слову владельца:
 
 1. Копия: `git -C <wiki> fetch`, `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`. Свои страницы — коммитом в ней (`git commit -- <pages>`); свой готовый коммит — копией `--detach <коммит>`, если его родитель `origin/master`, иначе `cherry-pick` в копию. Копия разбора (`/wiki-sync`, ветка `wiki-sync/<страница>`) — она же, после `git -C <копия> rebase origin/master`.
 2. Три чекера на дереве копии.
