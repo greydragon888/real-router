@@ -95,12 +95,10 @@ describe("R8 — combined SPA simulation", () => {
     const router = createRouter(routes, { defaultRoute: "item0" });
 
     // Manually-resolved activate guards split each navigation into two
-    // observable phases. Without this split, Preact 10.28+ batches the
-    // TRANSITION_START and TRANSITION_SUCCESS setState calls into a single
-    // commit; since IDLE_SNAPSHOT is a frozen singleton, Preact's state
-    // setter skips it and the round trip collapses to zero renders. Real
-    // apps always interleave a microtask (guards, lazy loads, data
-    // fetching) between start and success — we model that
+    // observable phases. Without this split, TRANSITION_START and
+    // TRANSITION_SUCCESS both come before Preact renders, and it renders the
+    // idle snapshot alone. Real apps always interleave a microtask (guards,
+    // lazy loads, data fetching) between start and success — we model that
     // explicitly so the stress test continues to exercise both edges of
     // the transition.
     const lifecycle = getLifecycleApi(router);

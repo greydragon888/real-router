@@ -104,6 +104,27 @@ describe("useRouterTransition", () => {
     expect(result.current.isTransitioning).toBe(false);
   });
 
+  // Core reports the refusal as an error, for which the source tells its
+  // listeners of the idle snapshot it already has.
+  it("does not render for a refusal that starts no transition", async () => {
+    let renders = 0;
+
+    renderHook(
+      () => {
+        renders++;
+
+        return useRouterTransition();
+      },
+      { wrapper: (props) => wrapper({ ...props, router }) },
+    );
+
+    await act(async () => {
+      await router.navigate("missing").catch(() => {});
+    });
+
+    expect(renders).toBe(1);
+  });
+
   it("isTransitioning === false upon TRANSITION_CANCEL", async () => {
     const lifecycle = getLifecycleApi(router);
     let resolveGuard!: (value: boolean) => void;

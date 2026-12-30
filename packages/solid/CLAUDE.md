@@ -169,7 +169,7 @@ dist/
 | Aspect                    | React/Preact                            | Solid                            |
 | ------------------------- | --------------------------------------- | -------------------------------- |
 | Hook return types         | Values                                  | Accessors (`Accessor<T>`)        |
-| `useSyncExternalStore`    | Native or polyfill                      | `createSignalFromSource`         |
+| `useSyncExternalStore`    | Native, or the adapter's own            | `createSignalFromSource`         |
 | `memo()`                  | Required                                | Not needed — components run once |
 | `useCallback`             | Required for stable refs                | Not needed                       |
 | Params stabilization      | `canonicalJson` in sources              | `canonicalJson` in sources       |

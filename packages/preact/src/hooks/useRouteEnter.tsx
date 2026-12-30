@@ -52,8 +52,7 @@ export interface UseRouteEnterOptions {
  *     again before the effect drained).
  *
  * Race-safety: `useRoute()` is wired through `useSyncExternalStore` from
- * `@real-router/sources` (Preact polyfill: useState + useEffect, same
- * post-commit semantics), so by the time the new component's effect
+ * `@real-router/sources`, so by the time the new component's effect
  * runs, the snapshot is the post-commit one. This is the reason we can
  * read mount-time context from `useRoute()` instead of subscribing to
  * `router.subscribe` directly (which fires before Preact schedules a

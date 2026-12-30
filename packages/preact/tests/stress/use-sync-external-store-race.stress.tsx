@@ -1,23 +1,10 @@
 // packages/preact/tests/stress/use-sync-external-store-race.stress.tsx
 
 /**
- * Stress regression for the Preact `useSyncExternalStore` polyfill race.
- *
- * Preact has no native `useSyncExternalStore`. The polyfill in
- * `src/useSyncExternalStore.ts` reads `getSnapshot()` at render, then
- * defensively re-reads inside `useEffect` (`sync()` before
- * `subscribe(sync)`). The race: the store can mutate between the render
- * read and the effect read; without the in-effect `sync()`, the very first
- * commit would be stale for that one render only — silently desyncing
- * `useRouteNode` / `useRoute` / `useRouterTransition` consumers from the
- * router state.
- *
- * Closes §7.3 review item: "race-fix `sync()` (line 34) zero direct
- * regression — Удаление silently сломает but no test catches it."
- *
- * The test forces the race by mounting many subscribers in rapid succession
- * while a sequence of navigations rolls through. If the polyfill skips the
- * post-mount `sync()`, the assertions below catch a stale-snapshot commit.
+ * `useSyncExternalStore` of the adapter (`src/useSyncExternalStore.ts`) reads
+ * the snapshot at render and once more in a layout effect, before it
+ * subscribes. The router can move in between, and without the second read the
+ * component would go on showing the route of its render.
  */
 
 import { act, render, cleanup } from "@testing-library/preact";
@@ -31,7 +18,7 @@ import { createStressRouter } from "./helpers";
 import type { Router } from "@real-router/core";
 import type { FunctionComponent } from "preact";
 
-describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
+describe("R — useSyncExternalStore race (§7.3)", () => {
   let router: Router;
 
   beforeEach(async () => {
@@ -45,11 +32,11 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
   });
 
   it("late-mounted consumer commits with the post-navigation snapshot, not the pre-mount one", async () => {
-    // The race window is: store mutates between `useState(getSnapshot)`
-    // (render) and `useEffect` (commit). A sibling's layout effect runs in
-    // that window and navigates. The node source is already live through
-    // the early consumer, so the late consumer's subscribe does not catch it
-    // up: only the polyfill's `sync()` before `subscribe()` does.
+    // The sibling mounts ahead of the late consumer, so its layout effect
+    // navigates between the render of the consumer and the consumer's own
+    // layout effect. The node source is already live through the early
+    // consumer, and the late consumer's subscribe does not catch it up: only
+    // the second read of the snapshot does.
     let lastObservedName: string | null = null;
 
     const EarlyConsumer: FunctionComponent = () => {
@@ -85,8 +72,8 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
 
       return mounted ? (
         <>
-          <LateConsumer />
           <NavigateInLayoutEffect />
+          <LateConsumer />
         </>
       ) : null;
     };
@@ -118,7 +105,7 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
 
     const NodeConsumer: FunctionComponent = () => {
       // useRouteNode goes through `createRouteNodeSource` →
-      // `useSyncExternalStore`. Same polyfill path.
+      // `useSyncExternalStore`.
       const result = useRouteNode("");
 
       observedNames.push(result.route?.name ?? "<none>");
@@ -161,10 +148,9 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
     view?.unmount();
   });
 
-  it("the mount-time sync of an unchanged snapshot does NOT re-render", async () => {
-    // The polyfill's effect re-reads the snapshot before subscribing; at
-    // mount that is the snapshot the render read, and Preact's state setter
-    // skips a value it already holds.
+  it("the second read of an unchanged snapshot does NOT re-render", async () => {
+    // At mount the layout effect reads the snapshot the render has read, and
+    // there is nothing new to draw.
     let renderCount = 0;
 
     const Consumer: FunctionComponent = () => {

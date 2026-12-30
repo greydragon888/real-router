@@ -70,7 +70,7 @@ describe("reactive lifecycle (#778)", () => {
   // P1 — a nested node consumer that unmounts, misses a navigation while
   // disconnected, then remounts must reconcile to the current node state. This
   // is `createRouteNodeSource`'s catch-up for a read made with no listener
-  // (#2909) + the uSES polyfill working end to end.
+  // (#2909) and `useSyncExternalStore` working end to end.
   it("P1: a useRouteNode consumer that remounts after a missed navigation is fresh", async () => {
     await router.start("/users/list");
 
@@ -101,7 +101,7 @@ describe("reactive lifecycle (#778)", () => {
       await router.navigate("users.view", { id: "42" });
     });
 
-    // Remount the consumer — the polyfill's first read, made before it
+    // Remount the consumer — its first read, made before it
     // subscribes, answers from the router: the snapshot is fresh.
     rerender(<Tree show />);
 

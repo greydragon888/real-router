@@ -7857,6 +7857,8 @@ Bumping the dev floor surfaced a latent stress-test issue: Preact 10.28 backport
 
 Fix: split each navigation into two `act` blocks using manually-resolved `addActivateGuard` promises so `TRANSITION_START` commits before `TRANSITION_SUCCESS` is fired. This mirrors how real apps interleave a microtask (guards, lazy loads, fetches) between start and end, which is what makes the transitioning state observable. The 100-render lower bound stays — the test is back to exercising both edges of the transition lifecycle, not whatever Preact's batcher chose to drop on that particular release.
 
+> **Updated (2026-12-30).** The round trip is one render, of the idle snapshot: the hook no longer keeps the snapshot in Preact's state. "The Preact adapter keeps a `useSyncExternalStore` of its own, which subscribes before the paint".
+
 ### Forward direction
 
 - `@testing-library/preact@3.2.4` (current pin) does not yet ship a Preact 11 compatible release. Matrix-testing the adapter against Preact 11 is blocked on the testing library — the issue carries the `upstream` label for this reason.
@@ -21261,3 +21263,28 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 **What is heard later than in the release.** A component that Angular has not rendered since the call: one that an error or a `detach()` above it keeps from that, one that the application renders with a `detectChanges()` of its own, and one that calls the hook when it is already on the page. Each is heard from Angular's next pass or the next task on. The release heard it at once.
 
 **Measured (2026-12-29)** on Angular 22.3.3 and Svelte 5.63.0, the unit suite of Angular on 22.1.3 as well. For Angular, 1234 combinations of a way to show the page, a place of the redirect and what went wrong: the release refuses 362 of them and the fix 44, all of which the release refuses too. In 14 the handler means to, in 28 it reads an element that an error or a `detach()` keeps from being rendered, and in 2 jsdom has no `getAnimations()`. In Chromium 160, on applications built with `vite build`, all 14 redirects open the page they ask for. The release left the visitor on the page in 4 of the 6 of Svelte, and in 6 of the 8 of Angular, where the element of the page stands in an `@if` and the handler reads it with `viewChild.required()`.
+
+## The Preact adapter keeps a `useSyncExternalStore` of its own, which subscribes before the paint (#3270, 2026-12-30)
+
+**Problem.** The hooks of the adapter read the router through a `useSyncExternalStore` of its own, and the docblock gave a false reason for it: "Preact does not provide a native useSyncExternalStore". `preact/compat` exports one on the whole peer range, checked at 10.28.0, 10.28.2, 10.29.8, 11.0.0-beta.0, 11.0.0-rc.2, 11.0.0 and 11.3.0. The census of #3241 found the sentence, and a comparison of the two hooks found a defect. The adapter's took the snapshot at mount and again in a `useEffect`, where it subscribed, and Preact runs `useEffect` after the paint. So a component given another source drew a frame from the old one, and a navigation that landed between a commit and its paint did not reach the components that had mounted in that commit.
+
+| Chromium 160, alike on Preact 10.29.8 and 11.3.0 | 0.27.1 | with the hook of `preact/compat` | now |
+| --- | --- | --- | --- |
+| the "Next" link of a paged list | active for a frame, 20 clicks of 20 | right | right |
+| a `RouteView` whose `nodeName` follows the route | empty for a frame, 20 of 20 | right | right |
+| two awaited navigations in a row, the first of which opens a section | paints the first page, 15 of 15 | paints the first page, 15 of 15 | paints the second alone |
+| a redirect from the layout effect of a page that mounts with its menu | the old highlight, 15 of 15 | the old highlight, 15 of 15 | right |
+
+**Solution.** The hook is the algorithm of the one in `preact/compat`, subscribed in `useLayoutEffect`. `tests/integration/no-wrong-frame-3270.test.tsx` holds the cases on both majors.
+
+**Why.**
+
+- **Not the hook of `preact/compat`.** React Router 8.5.5, TanStack Router 1.171.0, Vue Router 5.7.6 and `@real-router/react` 0.37.0 are right in the last two rows. Behind Preact's hook the adapter could not be: the moment of the subscription is Preact's, and its `main` subscribes in `useEffect` as well.
+- **When it can go.** Once every Preact of the peer range subscribes before the paint. The last cell of the test file runs the hook of `preact/compat` itself and fails on a Preact that does, so each bump checks the reason. It carries no `workaround:` marker, since the support range retires it: "A workaround carries its removal condition, and a report reads it".
+- **It compares before it draws.** A shorter form that draws on every call of the listener passed the whole suite. `getTransitionSource` calls it with the idle snapshot it already has, for a route that does not exist and for `navigateToNotFound()`, and `useRouterTransition` rendered for nothing. A cell of `useRouterTransition.test.tsx` holds that now.
+- **The layout effect compares after it has recorded what is shown.** A draft that left that to the listener kept a link active for good. A click closed a menu and opened a page, the page sent the user back from its layout effect, ahead of the effect of the link, and the last answer of the link was again the one before the click.
+- **`useRouterTransition` renders once for a navigation that starts and ends before Preact renders**, as in the React adapter. It had not rendered at all: the state setter skipped the idle snapshot it held.
+
+**What stays.** A page that redirects from its own `useEffect` is painted for a frame, since Preact runs that effect after the paint, too. The four routers above do not show it.
+
+**Measured (2026-12-30).** Bursts of random navigations, with refusals and redirecting pages among them, over an application of nested views and links. The DOM was compared with a fresh mount on the same router, before a paint and after it: no difference in 20 569 comparisons on 10.28.2, nor in as many on 11.3.0. The controls differ: 0.27.1 in 336 and 359 of 698, the hook of `preact/compat` in 87 of 2054 on either. The package is 45 bytes larger (gzip), and an application 35 to 50; with the hook of `preact/compat` it would be 84 to 190 larger. In Chromium, medians of 14 rounds, a mount of 1000 links takes as long as before, but 0.4 to 0.5 ms of it has moved ahead of the paint. A navigation past 1000 links that do not change takes as long, and one that changes the params of 200 links 2 to 4 % longer. A synchronous navigation with 100 components on `useRouterTransition` takes 0.13 ms instead of 0.08 on 10.29.8, and 0.08 instead of 0.07 on 11.3.0.

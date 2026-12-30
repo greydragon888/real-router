@@ -210,8 +210,6 @@ describe("useRouteNode - Integration Tests", () => {
         { wrapper },
       );
 
-      const initialRenderCount = renderCount;
-
       expect(result.current.route).toBeUndefined();
 
       await act(async () => {
@@ -219,7 +217,7 @@ describe("useRouteNode - Integration Tests", () => {
       });
 
       expect(result.current.route).toBeUndefined();
-      expect(renderCount).toBe(initialRenderCount);
+      expect(renderCount).toBe(1);
     });
   });
 
