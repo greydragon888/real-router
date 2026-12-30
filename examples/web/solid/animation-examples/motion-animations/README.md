@@ -77,7 +77,7 @@ What moves is one `<div>` around the `RouteView`. It stays on the page, and its 
 - `<div ref={page}>` around the outer `<RouteView>`
 - One call of `usePageTransition(() => page)`
 
-`src/use-page-transition.ts` (~50 LOC):
+`src/use-page-transition.ts` (~60 LOC):
 - `useRouteExit` starts the exit and returns the promise that the router waits for
 - `useRouteEnter` starts the entry, unless the page is leaving already: one that sends the visitor on as it opens
 
