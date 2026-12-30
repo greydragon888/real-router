@@ -12,11 +12,11 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 | Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (router awaits leave Promise) |
 | Per-route customisation               | Free via `view-transition-name` per scope      | Free via `data-route-anim` attribute             | Per-page class names                | Single page-level animation        |
 | Hero morph (FLIP between routes)      | Free via matching `view-transition-name` pairs | Manual via `getBoundingClientRect` + WAAPI       | Out of scope (cross-page state)     | **Not built in** — page wrapper is per-element |
-| List FLIP with ghost exits            | Free                                           | Implemented (≈80 LOC)                            | Local FLIP via `installListFlip` view-local | Out of scope (use `route-animations/` or `page-animations/`) |
+| List FLIP with ghost exits            | Free                                           | Implemented (~230 LOC `installListFlip`)         | Local FLIP via `installListFlip` view-local | Out of scope (use `route-animations/` or `page-animations/`) |
 | Persistent shell crossfade            | Free (pixel-level snapshot diff)               | Granular `[data-route-root]` placement           | Out of scope (no shell)             | Out of scope (no shell)            |
 | Rendering suppression during playback | Yes — clicks land on overlay                   | None — DOM stays interactive                     | None                                | None                               |
 | External dependency                   | None                                           | None                                             | None                                | None — pure Angular signals + CSS  |
-| Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~380 LOC across three factories | ~120 LOC factory + per-page binding | ~110 LOC TransitionHost + ~50 LOC CSS |
+| Code size                             | `viewTransitions` option + ~150 LOC policy     | ~380 LOC across three factories                  | ~130 LOC factory + per-page binding | ~110 LOC TransitionHost + ~50 LOC CSS |
 
 Pick `route-animations/` if you need Firefox 143- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.
 
@@ -28,7 +28,7 @@ Pick `route-animations/` if you need Firefox 143- support, custom timing per rou
 - **Skip-initial / skip-same-route** — `router.start()` does not fire `subscribeLeave`; `SAME_STATES` for clicks on the active link short-circuits before listeners run
 - **Query-only suppression** — sort/filter changes (`route.name === nextRoute.name`) skip the leave marker so the page does not fade for an in-place re-sort
 - **List reorder FLIP** — sort / filter on the same route runs three coordinated WAAPI animations: survivors translate from old to new position, newly-visible items fade in, and items removed by a narrowing filter fade out via `cloneNode` ghosts pinned at their old rect (Angular unmounts the originals before subscribe fires, so the recipe keeps offscreen copies)
-- **Manual hero-FLIP** — thumb rect captured before leave + inverse-FLIP transform via Web Animations API after destination commits. The recipe pays ~30 LOC of policy code for what View Transitions does in two CSS rules
+- **Manual hero-FLIP** — thumb rect captured before leave + inverse-FLIP transform via Web Animations API after destination commits. The recipe pays ~110 LOC (`installHeroMorph`) for what View Transitions does in two CSS rules
 - **Abort safety** — rapid clicks fire `signal.abort` from `LeaveState`; cleanup removes the `.leaving` class from cancelled exits
 - **Reduced motion** — `@media (prefers-reduced-motion: reduce)` collapses keyframes to `animation: none`; `getAnimations()` returns `[]`, `Promise.allSettled([])` resolves synchronously, the router unblocks immediately
 
