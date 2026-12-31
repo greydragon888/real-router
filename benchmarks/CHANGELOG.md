@@ -1,5 +1,12 @@
 # router-benchmarks
 
+## 0.3.243
+
+### Patch Changes
+
+- Updated dependencies [[`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17), [`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17), [`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17)]:
+  - @real-router/react@0.47.0
+
 ## 0.3.242
 
 ### Patch Changes
