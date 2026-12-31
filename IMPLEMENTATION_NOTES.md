@@ -16404,6 +16404,8 @@ The strict date parse is a commit of its own after this one, and a revert of thi
 
 > **Updated (2026-12-05).** `eslint-plugin-import-x` 4.19.0 declares minimatch 11 and no longer reads `makeRe` (un-ts/eslint-plugin-import-x#570), so the root `eslint.config.mjs` imports it plainly and `scripts-lib-reach.test.mjs` drops its exemption. The configs of `examples/` and `cross-router-bench/` keep `createRequire` while their lockfiles hold 4.17.1.
 
+> **Updated (2026-12-31).** The `glob@13` override goes to `~15.0.14`: two more advisories are fixed in glob 15 alone. See "`lint:audit` goes red on glob 14.0.6 and 15.0.9".
+
 **Problem.** GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 stood in the allowlist because each fix sits in a major no parent declares, and the owner asked for them fixed. Such an override can break a parent without any gate saying so: `lint:audit` and `lint:overrides` read versions and ranges, not imports. Both were green on a tree where `eslint-plugin-import-x` could not load.
 
 **Solution.**
@@ -18098,6 +18100,9 @@ A promise a package hands the application kept core's unhandled-rejection policy
 - **Bundle size, by size-limit 14 on the branch's build against master's post-merge report:** `/utils` 1578 → 2091 B, over its 1.6 kB limit; the root entry +106 B; `/api` +56 B; `/validation` −10 B. Of `/utils`' growth, 151 B is `RouterLogger.ts`, which the sink brought into the chunk `/utils` shares with the root entry: a net that read the console itself measured 1940 B. In an application `/utils` shares its chunks with the root entry, so the root entry's growth is what an application pays.
 
 ## Overrides stay only where the resolution needs them (2026-12-10)
+
+> **Updated (2026-12-31).** `glob@13` is held by GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 as well, and
+> resolves to 15.0.14. See "`lint:audit` goes red on glob 14.0.6 and 15.0.9".
 
 > **Updated (2026-12-17).** The examples' `@angular/build>vite` is gone:
 > `@angular/build` 22.3 pins a vite with no advisory. See "The examples'
@@ -21813,3 +21818,39 @@ React from the sources on Chromium 159, Firefox 159 and WebKit 27.2, under `brow
 - `RouterProvider.a11y-initial-load.test.tsx` in React has each of the cases above that is announced or silent by the rule, for an announcer that is made before `start()`, right after the call and later. The other adapters have a file of the same name, `NavigationAnnouncer.initial-load.test.ts` in Angular, with a refusal of a guard and of an address.
 - `tests/property/dom-utils/pageLoad.properties.ts` in React holds `skipPageLoadCommits` against what `start()` answers with, over random starts and random navigations beside them. With the rule before, one run in seven is a counterexample.
 - `transition-record-2753-2754.test.ts` and `address-hold-3234.test.ts` in `navigation-plugin` hold the record.
+
+## `lint:audit` goes red on glob 14.0.6 and 15.0.9 (2026-12-31)
+
+**Problem.** Pre-push `lint:audit` refuses every push since four advisories on `glob` came out between 2026-12-30 21:04 and 2026-12-31 00:31 UTC: GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v and GHSA-ph72-6qx5-m2gq (medium, 6.3) on 14.0.6 in the root and the examples, and GHSA-w4g8-mp59-hhc3 (low, 3.7) on 14.0.6 there and on 15.0.9 in the root. In each, a path that the caller excluded comes back in the result.
+
+**Solution.**
+
+- The `glob@13` override goes from `~14.0.6` to `~15.0.14` in the root and the examples. `rimraf` 6.1.6 declares `^15.0.9` and moves within its range, so both lockfiles hold `glob` 15.0.14 alone.
+- glob 15.0.14 declares `minimatch` `^11.0.26` and `path-scurry` `^4.1.5`, so `minimatch` moves from 11.0.25 to 11.0.26 and `path-scurry` from 3.0.0 and 4.1.4 to 4.1.5, and `minipass` leaves. The bench keeps minimatch 11.0.25: no glob is in its tree.
+- No other entry of the lockfiles moves.
+
+```yaml
+# Before
+glob@13: ~14.0.6
+# After
+glob@13: ~15.0.14
+```
+
+**Why glob 15, two majors above what the parents declare.** The last 14, 14.0.9, carries GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 still, fixed in 15.0.5 and 15.0.14 alone. glob 15 removes `globStream`, `globStreamSync`, the `stream` methods of `Glob` and the `debug` option. The parents on `^13` call none of them: the CLI of `js-beautify` calls `globSync` and `hasMagic`, `@electron/asar` calls `glob`, and `rimraf` 6.1.3 calls `glob` and `globSync`. The allowlist is for an advisory without a fix.
+
+**Why 15.0.14 and not 15.0.20.** It is the first release with the four fixes, and five days old; 15.0.20 was out for a day and a half, and no release past the seven-day `cooldown` of `.github/dependabot.yml` has them all. The gate of the run stood between 15.0.14 and 15.0.15:
+
+```bash
+pnpm --dir <workspace> update -r --no-save --lockfile-only glob minimatch \
+  --config.minimum-release-age=7200 --config.minimum-release-age-strict=false
+```
+
+With `glob` alone in that command, minimatch 11.0.25 stays beside 11.0.26.
+
+**Measured.**
+
+- `lint:audit` finds no issue; `lint:dedupe`, `lint:deps`, `lint:config-sync`, `lint:overrides` and `lint:lockfile-downgrades` pass, and so does the trust policy on both lockfiles.
+- On the old glob and on the new one, over one tree with a dotfile, a symbolic link and directories named `[id]` and `{x,y}`: the `js-beautify` CLI formats the same files through a recursive pattern and an `.editorconfig`, `rimraf` 6.1.3 and 6.1.6 leave the same files by a path, by `--glob` and by the API, and `@electron/asar` packs and extracts the same archive.
+- 185 globs from 32 configs (ESLint, Stryker, knip, jscpd, `.editorconfig`) over 10766 paths, with `dot: true` and with no options: minimatch 11.0.25 and 11.0.26 agree on all 3983420 comparisons, and 93 of the globs match something. The control, a brace after a backslash under `windowsPathsNoEscape`, is where the two differ.
+
+**Not covered.** Nothing ran on Windows, and the Electron examples were not packaged.
