@@ -73,6 +73,8 @@ describe("RouterProvider announceNavigation — the page load is the page start(
       vi.advanceTimersByTime(100);
       await router.start(address).catch(() => undefined);
       await router.navigate("about");
+      // The heading was there before the page: it is taken for its own half a second later.
+      vi.advanceTimersByTime(500);
 
       expect([
         announcer()?.textContent,

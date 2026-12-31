@@ -497,7 +497,7 @@ const viewOf = (box: Element): Box =>
     ? { top: 0, right: innerWidth, bottom: innerHeight, left: 0 }
     : box.getBoundingClientRect();
 
-const isRendered = (element: Element): boolean =>
+export const isRendered = (element: Element): boolean =>
   // Safari before 17.4 has no `checkVisibility`.
   (element as Partial<Element>).checkVisibility?.() !== false;
 

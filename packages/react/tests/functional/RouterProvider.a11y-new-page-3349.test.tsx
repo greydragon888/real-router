@@ -55,6 +55,10 @@ const HEADINGS: Record<string, string> = {
 
 /** The box of the header navigates once the typing has paused for this long. */
 const PAUSE_MS = 200;
+/** Between two keys of a reader who types on. */
+const KEY_MS = 60;
+/** The announcer looks for a heading of the new page's own for a second. */
+const LOOKING_MS = 1100;
 
 function announced(): string | null | undefined {
   return document.querySelector("[data-real-router-announcer]")?.textContent;
@@ -69,10 +73,10 @@ function heading(): HTMLElement {
 }
 
 /**
- * Lets the page draw, the announcer wait for its two frames, and it speak. React
- * shows a change of its state at the end.
+ * Lets the page draw, the announcer look for its heading, and it speak. React shows
+ * a change of its state at the end.
  */
-async function advance(ms = 60): Promise<void> {
+async function advance(ms = LOOKING_MS): Promise<void> {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
@@ -96,7 +100,7 @@ async function type(text: string): Promise<void> {
       fireEvent.input(target, { target: { value: target.value + letter } });
     }
 
-    await advance();
+    await advance(KEY_MS);
   }
 }
 
@@ -324,6 +328,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
 
       field.focus();
       await type("cart");
+      await advance();
 
       expect({
         value: field.value,
@@ -351,6 +356,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
       // The region forgets in seven seconds what it has said.
       await advance(8000);
       await type("rt");
+      await advance();
 
       expect({
         value: field.value,
@@ -385,6 +391,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
       screen.getByRole("main").append(section);
       layOut(section, { y: 0, height: 300, end: 300 });
       await advance(1000);
+      await advance();
 
       expect({
         url: location.hash,
@@ -409,6 +416,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
       layOut(section, { y: 0, height: 300, end: 300 });
       await advance(1000);
       await type("cd");
+      await advance();
 
       expect({
         url: location.hash,
@@ -484,6 +492,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
 
       field.focus();
       await type("c");
+      await advance();
 
       expect({
         url: location.pathname + location.search,
@@ -640,6 +649,7 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
 
       field.focus();
       await type("cart");
+      await advance();
 
       expect({
         value: field.value,
@@ -757,6 +767,14 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
         expect(search.focused).toBe(field);
       });
 
+      // The event of its field stays inside then.
+      it("keeps the focus if the component tells of the change itself", async () => {
+        fireEvent.input(search);
+        await go(() => router.navigate("guide"));
+
+        expect(search.focused).toBe(search.field);
+      });
+
       it("gives it to the heading after a click on the button beside it", async () => {
         fireEvent.click(search.button, { composed: true });
         await go(() => router.navigate("guide"));
@@ -866,7 +884,8 @@ describe("RouterProvider announceNavigation — a new page (#3349)", () => {
         field.focus();
         await type("ca");
         press(screen.getByRole("button", { name }));
-        await advance();
+        // Ahead of the page that the field opens after its pause.
+        await advance(KEY_MS);
 
         expect({ focus: focused(), said: announced() }).toStrictEqual({
           focus: heading(),

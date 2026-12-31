@@ -259,7 +259,7 @@ Template renders `<ng-content>` (always) plus the error template alongside it wh
 
 ### NavigationAnnouncer
 
-Minimal component. `ngOnInit` creates the announcer with `createRouteAnnouncer` from `dom-utils`, outside of Angular's zone: the announcer hears each key and each press on the page, and none of them is a reason to render. It reads the `prefix` and `getAnnouncementText` inputs at each announcement; `DestroyRef` destroys it. No template content — the announcer creates its own `aria-live` DOM node.
+Minimal component. `ngOnInit` creates the announcer with `createRouteAnnouncer` from `dom-utils`, outside of Angular's zone: the announcer hears each key and each press on the page and looks for the heading of a new page every 50 ms, and none of them is a reason to render. A commit comes in the zone of the code that navigates, so the announcer gets a view of the router whose `subscribe` leaves the zone. It reads the `prefix` and `getAnnouncementText` inputs at each announcement; `DestroyRef` destroys it. No template content — the announcer creates its own `aria-live` DOM node.
 
 ### Scroll Restoration
 

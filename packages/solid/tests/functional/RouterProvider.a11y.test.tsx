@@ -10,11 +10,12 @@ import {
 } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { RouterProvider } from "@real-router/solid";
+import { RouterProvider, useRoute } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router, State } from "@real-router/core";
+import type { JSX } from "@solidjs/web";
 import type { Accessor, ComponentProps, ParentProps } from "solid-js";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
@@ -42,6 +43,13 @@ class Lead {
   constructor(lang: Lang) {
     this.lang = lang;
   }
+}
+
+/** The page of each route, under its own heading. */
+function Page(): JSX.Element {
+  const state = useRoute();
+
+  return <h1>{state().route.name}</h1>;
 }
 
 describe("RouterProvider — announceNavigation", () => {
@@ -136,7 +144,7 @@ describe("RouterProvider — announceNavigation", () => {
   it("rapid navigation before Safari-ready delay is announced via pending queue", async () => {
     render(() => (
       <RouterProvider router={router} announceNavigation>
-        <h1>Home</h1>
+        <Page />
       </RouterProvider>
     ));
 
@@ -158,7 +166,7 @@ describe("RouterProvider — announceNavigation", () => {
     // Advance past SAFARI_READY_DELAY (100ms). The pending queue fires once.
     vi.advanceTimersByTime(100);
 
-    expect(announcer?.textContent).toContain("Navigated to");
+    expect(announcer?.textContent).toBe("Navigated to home");
   });
 
   // §5.7 audit edge cases — route-announcer behavior locked via functional
@@ -257,7 +265,7 @@ describe("RouterProvider — announceNavigation", () => {
   it("§5.7 — clearTimeoutId fires 7000ms after announcement (announcer text cleared)", async () => {
     render(() => (
       <RouterProvider router={router} announceNavigation>
-        <h1>Home</h1>
+        <Page />
       </RouterProvider>
     ));
 
@@ -280,11 +288,19 @@ describe("RouterProvider — announceNavigation", () => {
   it("§5.7 — h1 already has tabindex — manageFocus does NOT overwrite", async () => {
     let h1Ref!: HTMLHeadingElement;
 
+    function PageOutOfOrder(): JSX.Element {
+      const state = useRoute();
+
+      return (
+        <h1 ref={h1Ref} tabindex={-3}>
+          {state().route.name}
+        </h1>
+      );
+    }
+
     render(() => (
       <RouterProvider router={router} announceNavigation>
-        <h1 ref={h1Ref} tabindex={-3}>
-          Home
-        </h1>
+        <PageOutOfOrder />
       </RouterProvider>
     ));
 
@@ -294,6 +310,7 @@ describe("RouterProvider — announceNavigation", () => {
 
     // The announcer's manageFocus only sets tabindex if absent; pre-existing
     // -3 must survive untouched.
+    expect(document.activeElement).toBe(h1Ref);
     expect(h1Ref.getAttribute("tabindex")).toBe("-3");
   });
 
@@ -309,9 +326,10 @@ describe("RouterProvider — announceNavigation", () => {
       return queued.length;
     });
 
+    // With no heading the announcer waits for none, and nothing but the guard holds it.
     const { unmount } = render(() => (
       <RouterProvider router={router} announceNavigation>
-        <h1>Home</h1>
+        <div />
       </RouterProvider>
     ));
 

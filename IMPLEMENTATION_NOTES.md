@@ -20077,6 +20077,9 @@ A reader gives the answer the failed operation would end in, and one line carrie
 **Solution.** A helper asks when it needs the answer.
 
 - `createRouteAnnouncer(router, getOptions)` calls `getOptions` once at each announcement. A page that opens in the first 100 ms waits as a route and not as a text, so its text is of the moment it is spoken too.
+
+  > **Updated (2026-12-31, #3351).** It calls `getOptions` as it first looks at the page, and again each time that it speaks, which can be a second later. See "An announcement is for the page that has opened, and waits for its heading".
+
 - `createScrollRestoration` reads `scrollContainer` from its options at each use. React, Preact and Svelte give it a getter. Solid and Angular give it a copy of the options of the mount.
 
 **Where the getter takes its answer.** A plain read of the prop is not enough in four frameworks.
@@ -20197,6 +20200,8 @@ The utility lives longer, so it has to see another function of the app. The anno
 
   > **Superseded in part (2026-12-30, #3349).** A search box that the user types into keeps the focus. See "An announcement is for a new page, and the control that the reader changes keeps the focus".
 
+  > **Superseded in part (2026-12-31, #3351).** The focus goes to the `<h1>` of the page that has opened, which need not be the first. See "An announcement is for the page that has opened, and waits for its heading".
+
 - A push moves the page to its top, also one that only opens a panel beside a list.
 - `mode: "top"` moves the page at every navigation, to the section that it names if it names one. With a spy the page moves to the start of a section as the user scrolls into it.
 - A page that scrolls itself in `onMounted`, as a chat does to its last message, is moved to its top a frame later. One that does so in a `requestAnimationFrame` stays.
@@ -20206,6 +20211,9 @@ The utility lives longer, so it has to see another function of the app. The anno
 
 - A `mode`, `behavior`, `anchorScrolling` or `storageKey` that changes with the page makes the restoration again, and that page does not go to its top.
 - Under `<Transition mode="out-in">` the frame comes while the old page is still on the screen. Its `<h1>` is announced, and the scroll does not reach the page that comes, so Back loses the position. So it was for one object; with inline options nothing was announced there and nothing scrolled.
+
+  > **Superseded in part (2026-12-31, #3351).** The announcer waits for the page that comes. The scroll does not (#3352). See "An announcement is for the page that has opened, and waits for its heading".
+
 - An app that names the next container and then navigates past an async guard: the commit comes after the flush, and the position saved for the page that leaves is that of the next container. React, Preact and Svelte do the same. In Vue it was so for a new options object, and it is new for a `reactive` one, whose function was never taken over.
 - An effect of the app that navigates tracks what the app's own function reads. `() => main.value` runs the effect again when another `<main>` comes.
 - A function that the app swaps in a plain options object, which Vue does not track, stays unseen until the restoration is switched off and on. The release read it also when another router made the utility again.
@@ -21620,6 +21628,9 @@ The scroll helpers had asked what "the same page" is before. `isSamePage` of `sc
 - **A control that the reader is changing keeps the focus on a new page.** The last `input` event came from the control that has the focus, and since then there has been no Enter and no press outside of it. The page is announced, and the focus stays. After Enter or a press the heading takes it, as before. An Enter of the code 229 belongs to an input method and ends nothing.
 - **A press is `pointerdown`, `mousedown` or `click`, whichever comes.** A list of suggestions may open its page on the first of them and be gone before the next, and for a press of a screen reader Firefox sends no `pointerdown`.
 - **The focus moves with an announcement, as before, and in no other way.** The text said last is not said again within seven seconds, and the focus stays where it is.
+
+  > **Updated (2026-12-31, #3351).** The focus waits for the heading of the page, so it can move after the text. A page that the reader comes back to past silent ones is said again. See "An announcement is for the page that has opened, and waits for its heading".
+
 - **The text is of the state of the moment.** A page that writes its query as it opens is announced once, with the query. A page that the reader has left before its two frames are over says nothing.
 - **In Angular the announcer is made outside of the zone.** It hears each key and each press on the page, and in the zone each of them would ask for a pass of change detection.
 
@@ -21657,6 +21668,9 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six ada
 - **A reload that brings other content is the same page, too:** "Retry" after a failure, an account in place of the sign-in form at its address. In the release it was announced, and its heading took the focus. So was a "Refresh" that stays, and a reload that the app makes by itself while the reader types.
 - **A button that goes away with its query or its content takes the focus along:** "Next" on the last page, the × of a filter, "Retry". The page has to move the focus, or to keep the button and set `aria-disabled`.
 - An `<h1>` that comes with its data, later than the two frames, gets no focus, as before. When such a page wrote its query after that, the commit of the query used to announce the page once more, with its heading.
+
+  > **Superseded (2026-12-31, #3351).** The announcer waits for the heading up to a second. See "An announcement is for the page that has opened, and waits for its heading".
+
 - **A panel that closes after the page has come takes the focus along with its field.** It is on `<body>` then, and in the release it was on the heading. The page is announced.
 - **In Chromium a control that gets hidden in the same moment may still have the focus when the page is announced,** and nothing has it after: a menu that closes as its `<select>` opens the page, the page of the field that `keepAlive` keeps hidden. When it leaves the document, or in the other two engines, the heading takes the focus.
 - After letters in a field a page under the same heading, within seven seconds, does not get the focus: its text is not said again. If the field has gone, nothing has it. In the release the heading had taken the focus at the first letter.
@@ -21946,3 +21960,93 @@ A context says which page a component is on: `PageContext` in React, in the plac
 - The property of React draws applications and visitors who are sent through up to three routes in one task, 200 of them on each of 48 seeds.
 
 **The censuses of core** that read the other packages had to follow a function through an object. `handed-promise-census-3200` has the premise that every read of the listener is an argument of `subscribeLeave`. `outcome-census-outside-core-2796` looks for a member of an interface in the function that made the object, and in no other of the file. `app-code-call-census` follows the object itself where the package reads none of its fields.
+
+## An announcement is for the page that has opened, and waits for its heading (#3351, 2026-12-31)
+
+### Problem
+
+The announcer took the first `<h1>` of the document, two frames after the commit. The document may hold another page then.
+
+- **A page that is hidden.** `<RouteView.Match keepAlive>` in React hides the page that it keeps, and that one stays first in the document. The region said "Navigated to Home" on About. On the page after it there was the same text to say, so it said nothing. A hidden heading takes no focus.
+- **A page on its way out.** Under an animation keyed by the page the router commits before the last page has left: `<AnimatePresence>`, `<Transition>` in Vue, `{#key}` with a `transition:` in Svelte, `animate.leave` in Angular. The region said "Navigated to Home" on About, and the focus stayed on the link or went with the page that left.
+- **A page that is not there yet.** Its code is loading, or its name comes with the data. The region said the title of the document, and no heading got the focus.
+
+An `<h1>` in the header was taken in place of the page's own, too.
+
+### Solution
+
+- **The heading of a page is an `<h1>` on the screen that was not there, with that text, when the router left the last page.** The announcer notes the headings in `subscribeLeave`, under the `context` that a leave shares with its commit. A commit without a leave is compared with the headings seen last: `navigateToNotFound()`, a `start()` after a `stop()`, the first page after a failed start.
+- **The announcer looks for it for a second,** after the two frames and then every 50 ms. A heading of the last page that is still there after half a second is one that the two pages share, and it is said. If the page's own comes in the rest of the second, it is said, too, unless the reader has gone on by then. After the second it is the turn of the title, as before.
+- **A page on its way out is told by its mark:** `inert`, which `motion` and Svelte put on it, or the `*-leave-active` class of Vue.
+- **An app that has shown no `<h1>` is not waited for. A text of `getAnnouncementText` is said at once,** and the focus alone waits.
+- **A heading that is there at the first look takes the focus from anything but a control in use,** as before. **A late one takes it only from where it was at the first look, or from nothing,** and not from a reader who has pressed something since, a modifier aside.
+- **What has got the focus between the leave and the first look keeps it from a late heading in two cases.** A field, an editor or a frame does on any page. Anything else does on a page that comes with no `<h1>` on the screen. What had the focus at the leave is noted with the headings, inside web components, too. Without a leave the last look answers for this as well.
+- **The page that the reader heard of last is said again** when they come back to it from one that has said nothing.
+- **`prefix`, and whether to speak at all, are asked for as the announcer speaks.** `getAnnouncementText` is asked once, at the first look.
+- **In Angular the announcer hears the router outside of the zone, too,** through a view whose `subscribe` leaves it. A commit comes in the zone of the code that navigates, and each look would ask for a pass of change detection there.
+
+### Why
+
+- **The element and its text.** A page that stays mounted from `/items/1` to `/items/2` keeps its `<h1>` and gets another text in it.
+- **At the leave and not at the commit.** In Solid and Angular the next page is on the screen by the time that the announcer hears of the commit, and its heading would pass for one that was there.
+- **The mark, besides the comparison.** A page on its way out that reads the route shows the name of the next one as it leaves.
+- **The two cases follow what the focus did before.** With an `<h1>` on the screen it went there at the first look, though the `<h1>` had no text yet or was one that the pages share. So the heading of the page takes it now, as soon as it is known: from the button that a closing menu gives it back to, too. Behind a page on its way out it is the same, for without the animation that heading would be there at the first look. With no `<h1>` on the screen the focus stayed where it was.
+- **A field is the exception, for the reader may be typing in it by the time that the heading comes.** So may they in a frame, and the document does not hear that.
+- **Rejected: a field alone keeps the focus, on every page.** On a page with no `<h1>` yet the button of a question, a dialog without a focus trap or a grid lost the focus to a late heading, and Enter went nowhere. Before, they kept it.
+- **Rejected: whatever has got the focus since the leave keeps it, on every page.** The button of a menu kept it from an `<h1>` that had taken it before, and under an animation from any. SvelteKit has a rule that looks like it. Its 2.70.4 leaves the focus alone when another element has it after the update of the page than right before (`changed_focus`), and a menu has closed by then, for the page is loaded first. 3.7.0 takes the focus off before the update, and moves it only from the `<body>` then. Here the router commits before the menu closes, and nothing tells an announcer of the moment before the update.
+- **Rejected: the focus is taken from where the reader has pressed last.** A screen reader presses a link and leaves the focus elsewhere, and a Back by the mouse is no press in the document. The heading got no focus after either.
+- **Rejected: `<RouteView>` or an adapter says which page is open.** An app may switch its pages itself, and the animation of the issue stands around the view.
+- **Rejected: hidden and inert headings are passed over, and nothing is waited for.** Under `mode="wait"` there is no page to find while the last one leaves.
+- **Rejected: the title at once, and the heading as it comes.** Each page that loads would be said twice.
+- **Rejected: a wait in every app.** One without headings would hear of each page a second late.
+
+### Measured
+
+The six adapters in a browser, Playwright 1.65.2, by the stand of #3351. The pages have headings of their own and are shown in the ways that the framework has: plain, in a `<RouteView>` (not in the `<route-view>` of Angular), with `keepAlive`, under each mode of an animation, by the recipe of the wiki, below an `<h1>` of the header, all in the document with one of them visible. The reader goes to a second and a third page, to a 404, and to a page whose code or data takes 200 ms. A run is right when each page is said by its own heading and by nothing else, and that heading has the focus.
+
+| Right runs of 266 | Before | Now |
+| --- | --- | --- |
+| Chromium 159 | 91 | 266 |
+| Firefox 159 | 90 | 266 |
+| WebKit 27.2 | 90 | 266 |
+
+What is said on the way from Home, and what has the focus. In WebKit, where a click gives a link no focus, "the link" is nothing.
+
+| The page | Before | Now |
+| --- | --- | --- |
+| React: About, with `keepAlive` on Home | "Navigated to Home", the link. The page after it: silence, the link | "Navigated to About", its `<h1>`. The page after it by its own name, too |
+| React: About under `<AnimatePresence mode="wait">` | "Navigated to Home", the link | "Navigated to About" once Home has left, its `<h1>` |
+| Vue: About under `<Transition mode="out-in">` | "Navigated to Home", nothing | "Navigated to About" once Home has left, its `<h1>` |
+| Svelte: About in a `{#key}` with a `transition:` | "Navigated to Home", the link | "Navigated to About" at once, its `<h1>` |
+| A page whose code takes 200 ms, with a placeholder till then | the title, the link | its own name as it comes, its `<h1>` |
+| The `combined` example of React after a login | the lazy dashboard by the title, Products as "Navigated to Dashboard", the pages after it silent | each by the heading that it opens with |
+
+The focus was compared with the announcer before over 71 040 orders of one navigation, on a virtual clock: which `<h1>` comes and when, what has the focus and when, a page on its way out or none, a leave or none, a key that the reader presses, a text of the app. An element that is focused twice was left out: it counts as focused once. A late heading takes the focus from what has got it since the leave, where the announcer before had left it, only beside a page that leaves `inert`.
+
+### What an app sees change
+
+- A page without an `<h1>`, in an app that has shown one, is said after a second and not at once. A reader who walks on faster hears of the last page alone.
+- A page that shares its heading with the last one is said after half a second. One whose own heading comes between half a second and a second is said twice, by the shared heading and by its own.
+- Each navigation reads the headings of the page as it leaves. When the app has just changed the page, that brings the recalculation of its styles forward from the next frame: `navigate()` took 2.3 ms in place of 0.3 on 3 000 elements, and 37 ms in place of 0.7 on 60 000 (Chromium).
+
+### What it leaves
+
+- **A late heading takes the focus from what had it before the navigation and is still there.** It is meant for Enter in a search box. A box that opens its page when it gets the focus by Tab or a touch, a button that focuses the box and then navigates, a list that focuses its filter and then opens its first record, a chat left by a shortcut, a frame in which the reader types lose the focus as well, and the letters go nowhere. Before, an `<h1>` that itself came late took no focus at all. A box that opens its page at the first letter keeps it, and so does a field that is focused after `navigate()`.
+- **On a page that comes with no `<h1>` on the screen a late one gets no focus once something else has it,** though nobody has meant that: the button that a menu gives it back to. The page is said. The focus stayed there before, too.
+- A link or a tab that opens its page on `mousedown`, or as the space bar goes down, keeps the focus from every late heading: the `click` that ends the press counts as one more. Before, an `<h1>` on the screen took it at the first look.
+- A button or a dialog that the page focuses itself loses the focus to an `<h1>` that waits for its text or is shared, and beside a page on its way out to any. Before, it lost it at the first look, but not beside a page that is `inert`.
+- What opens a 404 keeps the focus as if it had just got it, for no leave has told that it had: a search box from any late `<h1>`, a button from one that comes to a page with none on the screen. Before, an `<h1>` that was shared or waited for its text took it from the box.
+- A page that comes later than half a second under an `<h1>` that the pages share, and focuses its field, is said by that `<h1>` alone. So was it before.
+- A page that a dialog makes `inert` as it opens is said by the title, a second later. Before, its heading was said.
+- A page that takes longer than a second is said by the title, or by a heading that the pages share, and its own gets no focus.
+- A page with no mark that keeps the next one waiting for longer than half a second is said, and then the next one, if that comes within the second. An animation of the app's own puts no mark, nor does a `<Transition>` of Vue with a `leave-active-class` or `:css="false"`.
+- A page left before its data has come, which the app goes on showing with no mark (`useDeferredValue`), is said in place of the one that has opened, if its heading comes first.
+- A provider that is made anew during the wait says nothing of the page.
+- A text from CSS or from a shadow root is none to the announcer: the title is said after a second, and that `<h1>` gets the focus. An `<h1>` with an image, a label or a button with a label in it is not waited for, though its text may be on the way: the title is said at once, as before. So is it with `aria-label=""`.
+- An empty `<h1 contenteditable>` is said by the first letter that the reader types within the second.
+- A header that draws its `<h1>` anew inside every page is said for the page, as before. So is "Loading…" in an `<h1>`.
+
+### The guard
+
+- `RouterProvider.a11y-heading-3351.test.tsx` in React has the rules of the heading, of the wait and of the focus. A file of the same name in each of the other adapters, `navigation-announcer-heading-3351.test.ts` in Angular, has ways in which that framework shows a page, a shared heading, a page without one and a text of the app. The class of Vue is in the file of Vue, announcements that are switched off during the wait in that of Solid, the zone in that of Angular.
+- `tests/property/dom-utils/routeAnnouncer.properties.ts` in React runs an app under one heading and an app without any against the model of the region.

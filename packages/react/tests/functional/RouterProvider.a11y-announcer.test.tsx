@@ -15,8 +15,21 @@ const ROUTES = [
   { name: "contact", path: "/contact" },
 ];
 
+const TITLES: Record<string, string> = {
+  home: "Home",
+  about: "About",
+  contact: "Contact",
+};
+
 const SAFARI_READY_DELAY = 100;
 const CLEAR_DELAY = 7000;
+
+/** The page of each route, under its own heading. */
+function Page(): ReactNode {
+  const { route } = useRoute();
+
+  return <h1>{TITLES[route.name]}</h1>;
+}
 
 function announcer(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-real-router-announcer]");
@@ -142,17 +155,22 @@ describe("RouterProvider announceNavigation", () => {
 
   describe("the announced text", () => {
     it("reads the heading without the whitespace around its text", async () => {
-      mount(
-        router,
-        <h1>
-          <svg aria-hidden="true" /> Docs
-        </h1>,
-      );
+      function PageWithIcon(): ReactNode {
+        const { route } = useRoute();
+
+        return (
+          <h1>
+            <svg aria-hidden="true" /> {TITLES[route.name]}
+          </h1>
+        );
+      }
+
+      mount(router, <PageWithIcon />);
       ready();
 
       await navigate(router, "about");
 
-      expect(announced()).toBe("Navigated to Docs");
+      expect(announced()).toBe("Navigated to About");
     });
 
     it("names the address of a page the router does not know", async () => {
@@ -178,16 +196,14 @@ describe("RouterProvider announceNavigation", () => {
     });
 
     it("reads the heading the page shows two frames after the commit", async () => {
-      const titles: Record<string, string> = { home: "Home", about: "About" };
-
       // A page that fills its heading in the frame after it renders.
-      function Page(): ReactNode {
+      function LatePage(): ReactNode {
         const { route } = useRoute();
         const [heading, setHeading] = useState("");
 
         useEffect(() => {
           const id = requestAnimationFrame(() => {
-            setHeading(titles[route.name] ?? "");
+            setHeading(TITLES[route.name] ?? "");
           });
 
           return () => {
@@ -198,7 +214,7 @@ describe("RouterProvider announceNavigation", () => {
         return <h1>{heading}</h1>;
       }
 
-      mount(router, <Page />);
+      mount(router, <LatePage />);
       nextFrame();
       ready();
 
@@ -212,7 +228,7 @@ describe("RouterProvider announceNavigation", () => {
     it("moves focus to the incoming heading without scrolling the page", async () => {
       const focus = vi.spyOn(HTMLElement.prototype, "focus");
 
-      mount(router, <h1>Docs</h1>);
+      mount(router, <Page />);
       ready();
 
       await navigate(router, "about");
@@ -222,7 +238,7 @@ describe("RouterProvider announceNavigation", () => {
     });
 
     it("moves focus to the heading of a navigation announced once the Safari-ready window ends", async () => {
-      mount(router, <h1>Docs</h1>);
+      mount(router, <Page />);
 
       await navigate(router, "about");
 
@@ -232,7 +248,7 @@ describe("RouterProvider announceNavigation", () => {
 
       expect({ inWindow, after: announced() }).toStrictEqual({
         inWindow: "",
-        after: "Navigated to Docs",
+        after: "Navigated to About",
       });
       expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     });
@@ -262,7 +278,13 @@ describe("RouterProvider announceNavigation", () => {
     });
 
     it("announces a page with the same heading again once the previous announcement has cleared", async () => {
-      mount(router, <h1>Docs</h1>);
+      function SameHeading(): ReactNode {
+        const { route } = useRoute();
+
+        return <h1 key={route.name}>Docs</h1>;
+      }
+
+      mount(router, <SameHeading />);
       ready();
 
       await navigate(router, "about");

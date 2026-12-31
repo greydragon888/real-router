@@ -64,6 +64,8 @@ describe("NavigationAnnouncer — the page load is the page start() opens (#3364
     const atStart = announcer()?.textContent;
 
     await router.navigate("about");
+    // The heading was there before the page: it is taken for its own half a second later.
+    vi.advanceTimersByTime(500);
 
     expect([atStart, announcer()?.textContent]).toStrictEqual([
       "",
@@ -82,6 +84,8 @@ describe("NavigationAnnouncer — the page load is the page start() opens (#3364
       vi.advanceTimersByTime(100);
       await router.start(address).catch(() => undefined);
       await router.navigate("about");
+      // The heading was there before the page: it is taken for its own half a second later.
+      vi.advanceTimersByTime(500);
 
       expect([
         announcer()?.textContent,
