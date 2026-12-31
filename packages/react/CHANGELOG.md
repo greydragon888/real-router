@@ -1,5 +1,25 @@
 # @real-router/react
 
+## 0.47.0
+
+### Minor Changes
+
+- [#3496](https://github.com/greydragon888/real-router/pull/3496) [`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17) Thanks [@greydragon888](https://github.com/greydragon888)! - The adapter needs React 19.3.1 or later ([#3494](https://github.com/greydragon888/real-router/issues/3494))
+
+  **Breaking Change:** the peer dependencies are `react` and `react-dom` `>=19.3.1`, `@types/react` and `@types/react-dom` `>=19.3.0`, where all four were `>=18.0.0`. The entries for React before 19.2, `@real-router/react/legacy` and `@real-router/react/legacy/ssr`, are gone.
+
+  **Migration:** follow the [upgrade guide of React](https://react.dev/blog/2024/04/25/react-19-upgrade-guide). What came from `@real-router/react/legacy` comes from `@real-router/react`, and what came from `@real-router/react/legacy/ssr` from `@real-router/react/ssr`, each under the name it had. With an earlier React npm refuses the install, pnpm and Bun warn. An application that stays on one keeps `@real-router/react` 0.46.
+
+### Patch Changes
+
+- [#3496](https://github.com/greydragon888/real-router/pull/3496) [`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17) Thanks [@greydragon888](https://github.com/greydragon888)! - `useRouteExit` does not run on a hidden page for a route that another page shows ([#3494](https://github.com/greydragon888/real-router/issues/3494))
+
+  While the next page of a section loads under the `fallback` of the section, React keeps the page before it, hidden. An application may open a deeper route outside the section, `users.list.edit` beside `users`, and the `<RouteView>` inside the section took that route for one of its list. When the application sent the visitor from the editor back to the list at once, the handler of the hidden list ran, its refs `null`. A handler that reads its element threw, the router refused the navigation, and the visitor stayed at the editor. The handler does not run for that route now, nor for a 404 in the place of it.
+
+- [#3496](https://github.com/greydragon888/real-router/pull/3496) [`e4a0356`](https://github.com/greydragon888/real-router/commit/e4a03560f91ac8f3286ea900171a0443df1f6c17) Thanks [@greydragon888](https://github.com/greydragon888)! - Scroll restoration saves the position of a list when the card that opens over it navigates from its `useLayoutEffect` ([#3494](https://github.com/greydragon888/real-router/issues/3494))
+
+  An application opens a card over a list by a state of its own, and the card puts itself into the address as it opens. With a `scrollContainer` written in the render, which names the box of what is open, the position of the list was read from the box of the card. When the application closed the card from a `router.subscribe()` listener, Back took the list to its top. The position is read from the box of the list now.
+
 ## 0.46.0
 
 ### Minor Changes
