@@ -746,6 +746,34 @@ test("every package of the real workspace declares lint:example", () => {
   assert.deepEqual(missingLintScript(realPackages), []);
 });
 
+test("examples.yml runs the test scripts the examples declare, and no other", () => {
+  // `--if-present` passes a name no example has, so a rename on either side
+  // would stop the tests without a word.
+  const declared = new Set(
+    realPackages.flatMap(({ dir }) =>
+      Object.keys(
+        JSON.parse(
+          readFileSync(path.join(repoRoot, dir, "package.json"), "utf8"),
+        ).scripts ?? {},
+      ).filter((script) => /^test(?::|$)/.test(script)),
+    ),
+  );
+  const workflow = readFileSync(
+    path.join(repoRoot, ".github/workflows/examples.yml"),
+    "utf8",
+  ).replaceAll(/^\s*#.*$/gm, "");
+
+  // It records a video of an example and asserts nothing.
+  declared.delete("test:record");
+
+  assert.deepEqual(
+    [...workflow.matchAll(/run --if-present (test\S*)/g)]
+      .map((match) => match[1])
+      .toSorted(),
+    [...declared].toSorted(),
+  );
+});
+
 test("no example depends on @real-router/sources — the adapter authors' package (#2590)", () => {
   // An example is application code, and pnpm resolves only what a package
   // declares, so a manifest without the dependency cannot import it either.

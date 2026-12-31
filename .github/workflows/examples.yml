@@ -2,7 +2,7 @@ name: Examples
 
 on:
   schedule:
-    - cron: "0 22 * * 2" # Wed at 05:00 ICT (UTC+7)
+    - cron: "0 22 * * 0,2,4" # Mon, Wed & Fri at 05:00 ICT (UTC+7)
   workflow_dispatch: {}
 
 concurrency:
@@ -102,6 +102,11 @@ jobs:
       # examples build in their e2e.
       - name: Build
         run: pnpm --dir examples -r --no-bail run --if-present build
+
+      # ⚠ `--loglevel=info`: under the workspace's `error` a green suite prints
+      # nothing, and the log would not show that it ran.
+      - name: Run unit tests
+        run: pnpm --dir examples -r --no-bail --loglevel=info --stream run --if-present test:unit
 
       # ⚠ `xvfb-run`: Electron needs a display and dies without one.
       # ⚠ `shell: bash` adds pipefail: without it `tee` would pass a failed e2e.

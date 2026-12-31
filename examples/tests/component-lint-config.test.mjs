@@ -6,7 +6,7 @@
 //
 // The config imports what only this workspace installs, so the cells run here
 // rather than in `scripts/tests/`, which asks the same of the root config:
-// `pnpm test:lint-config` in `examples/`, and the weekly `examples.yml` lint
+// `pnpm test:lint-config` in `examples/`, and the scheduled `examples.yml` lint
 // job.
 
 import assert from "node:assert/strict";

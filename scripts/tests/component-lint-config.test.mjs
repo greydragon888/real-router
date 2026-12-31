@@ -5,7 +5,7 @@
 // ESLint which rules reach a file of each kind, in each tree that lints one.
 // The examples lint under a config of their own, which loads only where their
 // workspace is installed: `examples/tests/component-lint-config.test.mjs` asks
-// the same of it, in the weekly `examples.yml` lint job.
+// the same of it, in the scheduled `examples.yml` lint job.
 //
 // `scripts/scripts-tests.mjs` runs it in pre-push and Repo Lints.
 

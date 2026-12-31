@@ -6,7 +6,7 @@
 // Independent of the repository root on purpose: a change to the root config or
 // to a plugin the root installs must not change what this workspace reports.
 // The rule set is the root's as it stood when the examples moved out, and the
-// two are not kept in sync. Only the weekly `examples.yml` lints here.
+// two are not kept in sync. Only the scheduled `examples.yml` lints here.
 
 import { globalIgnores } from "eslint/config";
 import eslint from "@eslint/js";

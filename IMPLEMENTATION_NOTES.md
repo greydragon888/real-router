@@ -21854,3 +21854,33 @@ With `glob` alone in that command, minimatch 11.0.25 stays beside 11.0.26.
 - 185 globs from 32 configs (ESLint, Stryker, knip, jscpd, `.editorconfig`) over 10766 paths, with `dot: true` and with no options: minimatch 11.0.25 and 11.0.26 agree on all 3983420 comparisons, and 93 of the globs match something. The control, a brace after a backslash under `windowsPathsNoEscape`, is where the two differ.
 
 **Not covered.** Nothing ran on Windows, and the Electron examples were not packaged.
+
+## `examples.yml` runs the examples' unit tests, three times a week (#3378, 2026-12-31)
+
+**Problem.** 40 examples declare `test:unit`, 599 tests, and no workflow, hook or script ran it: #395 had renamed the script from `test`, the name turbo ran. So the race in `web/svelte/combined`, whose test typed before the focus moved to the new page's heading, went unseen. The workflow that builds the examples on this checkout's packages and runs their e2e, `examples.yml`, ran once a week, and it was the only check of what a library change does to them.
+
+**Solution.**
+
+- `examples.yml` has a "Run unit tests" step between the build and the e2e. A red one opens the tracker issue, as every step of that job does.
+- It runs on Monday, Wednesday and Friday at 05:00 ICT, so a break on `master` is known within three days. It was seven.
+- A cell of `examples-plan.test.mjs` compares the test scripts the examples declare with those the workflow runs. `--if-present` passes a name no example has, so a rename on either side would stop the tests without a word, as #395 did.
+- `web/svelte/combined` types once the focus is on the heading.
+- 19 Svelte examples, which built with `vite build` alone, run `svelte-check` before it, as the four SSR ones did. A type that a library change breaks is red there too.
+
+```yaml
+# Before: Build, then Run E2E tests
+# After
+- name: Run unit tests
+  run: pnpm --dir examples -r --no-bail --loglevel=info --stream run --if-present test:unit
+```
+
+**Why not on a pull request.** Owner decision, 2026-12-31. A gate has to tell which of the 145 examples a package change reaches and to part their 22 minutes of e2e among runners: built and measured, that was about 2300 lines with its tests, and a wait of 41 s on average in a model of 12 runs. What it stops is rare. From March to December a library change broke the examples on `master` four times: #1540 and #1676, defects of the library, and #2227 and #3341, breaking on purpose. The scheduled run sees all four. A fix that changes a public type runs the examples by hand before its pull request: `/bugfix`, Phase 4.
+
+**Measured.**
+
+- On this checkout's packages the step runs 40 suites, 599 tests, in 29 s. With a failing test planted in `web/svelte/combined` it exits 1, and the log names the example, the file and the assertion.
+- The cell is red on the workflow as it was, and on six edits: the step removed or commented out, either name changed in the workflow, a script renamed in an example or added to one.
+- `web/svelte/combined`: 36 runs of 36 pass with the first key 0 to 10 ms after the mount. Before, 3 of 6 failed at 4 ms.
+- A type error planted in each of the 19 Svelte examples fails its build. On the text before `79975a3e9`, which #3341 had broken, two of them built green and are red now.
+
+**What it leaves.** A break is known after the merge, and perhaps after a release. A red unit test stops the e2e of that run.

@@ -4,7 +4,7 @@
 // Run:  node --test scripts/tests/examples-versions.test.mjs
 //
 // An example that pins another version than its siblings passes its build and
-// its unit tests. The e2e of the weekly `examples.yml` is where it fails: the
+// its unit tests. The e2e of the scheduled `examples.yml` is where it fails: the
 // job installs the browser of one example's Playwright, and an example on
 // another release looks for a browser nobody installed. A Dependabot branch cut
 // before an example was added leaves that example behind when it merges.

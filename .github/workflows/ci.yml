@@ -674,7 +674,7 @@ jobs:
   # Builds the examples the diff reaches against THIS PR's packages, which
   # `checkout-tarballs.mjs` installs in place of the npm releases.
   # `examples-plan.mjs` picks them. A library change that breaks an example is
-  # for the weekly `examples.yml` to find.
+  # for the scheduled `examples.yml` to find.
   examples-build:
     name: Examples (affected)
     runs-on: ubuntu-latest

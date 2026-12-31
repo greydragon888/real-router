@@ -80,7 +80,7 @@ $ARGUMENTS
 - **Side-effect** (sonar, публикаторы) — без боевого запуска: `bin`, `--version`, `--help`, dry-run.
 - **Загрузчики** (tsx, `--import`-хуки) влияют резолюцией. Тот же набор задач плюс проба `import.meta.resolve` в форме запуска из CI и без ключевого флага: пути обязаны разойтись.
 - **Пакетный менеджер** (pnpm) объявлен полем `packageManager` трёх манифестов, и бамп — процедура пина из `CLAUDE.md` § Toolchain Versions, а не `pnpm up`. Влияет lockfile'ами и всем, что их читает: обе версии на lockfile'е каждого воркспейса (`dedupe --check` в обе стороны), пересборка `dist` и `pnpm pack` публичных пакетов, ответы, которые парсят скрипты, `scripts/checkout-tarballs.mjs`. Модель override — `node --test scripts/tests/overrides-against-pnpm.test.mjs` с целевым pnpm первым в `PATH`; клетки поведения, сменившегося в цели, переводятся в том же коммите.
-- **Вне гейтов** (`examples/`, `cross-router-bench/`, `benchmarks/`). Из гейтов сюда доходят `lint:bench` и `lint:cross-router` в pre-push, примеры линтует еженедельный `examples.yml`. Собери артефакт до и после, сравни хеш и размер.
+- **Вне гейтов** (`examples/`, `cross-router-bench/`, `benchmarks/`). Из гейтов сюда доходят `lint:bench` и `lint:cross-router` в pre-push, примеры линтует плановый `examples.yml`. Собери артефакт до и после, сравни хеш и размер.
 
 Два шага, которых не назовёт ни PR, ни CI:
 

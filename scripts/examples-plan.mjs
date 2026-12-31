@@ -19,7 +19,7 @@
 //
 // `--missing-lint` names every package without a `lint:example` script and
 // exits 1 when there is one: `pnpm -r run lint:example` skips such a package
-// without a word, so the weekly lint would pass it unread.
+// without a word, so the scheduled lint would pass it unread.
 //
 // `--unlinted` names every tracked file under `examples/` that the workspace's
 // ESLint config lints and that no package's `lint:example` names, and exits 1
@@ -29,7 +29,7 @@
 // ⚠ Dependents are not followed. Every example depends on core, so following
 // them would build all of them on any library change — measured on PR #1642,
 // 156 tasks and 5m23s on the gate's critical path for a core-only diff. A
-// library change that breaks an example is the weekly `examples.yml`'s to find,
+// library change that breaks an example is the scheduled `examples.yml`'s to find,
 // against this checkout's tarballs.
 
 import { execFileSync } from "node:child_process";
