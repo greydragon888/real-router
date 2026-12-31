@@ -1,6 +1,6 @@
 {
   "name": "@real-router/svelte",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "type": "module",
   "description": "Svelte 5 integration for Real-Router",
   "svelte": "./dist/src/index.js",
