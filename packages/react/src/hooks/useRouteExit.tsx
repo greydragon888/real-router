@@ -1,7 +1,7 @@
-import { guardLeaveListener } from "@real-router/sources";
+import { createRouteExitGate } from "@real-router/sources";
 import { useContext, useEffect, useInsertionEffect, useRef } from "react";
 
-import { SlotContext } from "../context";
+import { PageContext } from "../context";
 import { useRouter } from "./useRouter";
 
 import type { State } from "@real-router/core";
@@ -52,14 +52,22 @@ export type RouteExitHandler = (
  *     the latest handler accessible to the long-lived subscription.
  *
  * Returns nothing. The handler runs until React removes the component. In a
- * `<RouteView>` the screen counts too. While the page is on it, the handler runs
- * whatever route is being left. While it is not, the handler runs only as its
- * own route is left: the page may wait under a fallback, where its refs are
- * `null`. The router puts a 404 in the place of a route without asking, so until
- * the 404 shows, such a page runs the handler as the 404 is left. When the view
- * goes from one `<RouteView.Match>` to another, the page of the first, hidden
- * with `keepAlive` or under a `<Suspense>` around the view, does not run it as
- * the next page is left.
+ * `<RouteView>` the screen counts too. While the page is not on it, the handler
+ * runs only as its own route is left: the page may wait under a fallback, where
+ * its refs are `null`. The router puts a 404 in the place of a route without
+ * asking, so until the 404 shows, such a page runs the handler as the 404 is
+ * left. When the view goes from one `<RouteView.Match>` to another, the page of
+ * the first, hidden with `keepAlive` or under a `<Suspense>` around the view,
+ * does not run it as the next page is left.
+ *
+ * **A route that is left before React shows it (#3484):** a redirect from
+ * `router.subscribe()` leaves it so, or a visitor who goes on while the page
+ * loads, with no `<Suspense>` around. The page before is still on the screen. In
+ * a `<RouteView>` it has had its exit, and the handler runs again only as the
+ * router leaves a route of its own, or comes back to one. Around the view, and on
+ * a page that the application switches itself, the handler runs for each one. The
+ * router waits for it no longer than the component is there, and a later error
+ * refuses nothing.
  *
  * ⚠ Elsewhere the hook cannot tell that a hidden page has left, and the handler
  * can run again as the next page is left: in a hand-written `switch` under a
@@ -167,7 +175,7 @@ export function useRouteExit(
   options?: UseRouteExitOptions,
 ): void {
   const router = useRouter();
-  const hears = useContext(SlotContext);
+  const page = useContext(PageContext);
   const handlerRef = useRef<RouteExitHandler | undefined>(handler);
   const skipSameRoute = options?.skipSameRoute ?? true;
 
@@ -184,19 +192,25 @@ export function useRouteExit(
     };
   });
 
-  // The same-route + reentrant-abort guards and the Promise passthrough live in
-  // the shared listener (@real-router/sources, #1435).
-  useEffect(
-    () =>
-      router.subscribeLeave(
-        guardLeaveListener(
-          (context) =>
-            hears?.(router, context.route) === false
-              ? undefined
-              : handlerRef.current?.(context),
-          { skipSameRoute },
-        ),
-      ),
-    [router, skipSameRoute, hears],
-  );
+  // The guards and the Promise passthrough live in the shared gate
+  // (@real-router/sources, #1435, #3484).
+  useEffect(() => {
+    const gate = createRouteExitGate(
+      (context) =>
+        page.hears(router, context.route)
+          ? handlerRef.current?.(context)
+          : undefined,
+      {
+        shown: () => page.shownRef.current,
+        keeps: (route) => page.keeps(router, route),
+      },
+      { skipSameRoute },
+    );
+    const off = router.subscribeLeave(gate.onLeave);
+
+    return () => {
+      off();
+      gate.release();
+    };
+  }, [router, skipSameRoute, page]);
 }

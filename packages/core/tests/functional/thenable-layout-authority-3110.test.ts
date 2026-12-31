@@ -91,6 +91,10 @@ const OWN: readonly (readonly [site: string, why: string])[] = [
     "the same, for the exit handlers of Svelte",
   ],
   [
+    "packages/sources/src/createRouteExitGate.ts › createRouteExitGate › Promise.race",
+    "the same, against the gate's own promise that the component has gone",
+  ],
+  [
     "packages/ssr-data-plugin/src/server.ts › start › Promise.allSettled",
     "the promises `buildSettlePromises` derived",
   ],

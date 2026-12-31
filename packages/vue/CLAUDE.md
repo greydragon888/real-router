@@ -48,7 +48,7 @@ src/
 │   ├── useRouteNode.ts           # Uses cached createRouteNodeSource from @real-router/sources
 │   ├── useRouteUtils.ts
 │   ├── useRouterTransition.ts    # Uses cached getTransitionSource
-│   ├── useRouteExit.ts           # Wraps subscribeLeave with abort + same-route guards
+│   ├── useRouteExit.ts           # Wraps subscribeLeave with abort + same-route guards; asks the page around it whether it has had its exit (#3484)
 │   ├── useRouteEnter.ts          # Fires at mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts            # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                 # Components
@@ -82,11 +82,11 @@ src/
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.ts
-├── context.ts                  # Four InjectionKeys — three public (RouterKey, NavigatorKey, RouteKey) + one @internal (HTTP_STATUS_KEY for /ssr)
+├── context.ts                  # Five InjectionKeys — three public (RouterKey, NavigatorKey, RouteKey) + two @internal (HTTP_STATUS_KEY for /ssr, PageKey for useRouteExit)
 ├── useRefFromSource.ts         # Ref bridge (shallowRef + onScopeDispose)
 ├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
 ├── untracked.ts                # Internal — runs a function whose reads are no dependency of the effect around it, for useRouteExit
-├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
+├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin), and the root page
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # /ssr — SSR-feature subpath (8 exports)
 ├── types.ts
@@ -124,6 +124,8 @@ dist/
 
 A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<HttpStatusProvider>` / `<HttpStatusCode>`) — lives in the same module but is not exported from `index.ts`; it is consumed exclusively by the `/ssr` subpath.
 
+A fifth, `PageKey`, is `@internal` as well: the page that a component is on, for `useRouteExit` (#3484). `RouterProvider` and `createRouterPlugin` provide the root around all the views, and each `<RouteView>` provides the page that it shows (ARCHITECTURE.md § The Page a Component Is On).
+
 **Subscription Layer:** `@real-router/sources` — `createRouteSource` through `setupRouteProvision`; `createRouteNodeSource`, `getTransitionSource` and `createDismissableError` through `useRefFromSource` (shallowRef + onScopeDispose); `createActiveSource` in `<Link>`, which subscribes to it from its `watch`.
 
 ## Composables
@@ -136,7 +138,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteNode(name)`               | `{ navigator, route: Readonly<Ref<State \| undefined>>, previousRoute: Readonly<Ref<State \| undefined>> }` — backed by `computed` over a shared `shallowRef` snapshot | Only when node active/inactive          |
 | `useRouteUtils()`                  | `RouteUtils`                                                                                                                                                           | Never                                   |
 | `useRouterTransition()`            | `ShallowRef<RouterTransitionSnapshot>` — includes `isLeaveApproved` field                                                                                              | On transition start/end                 |
-| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured in `setup()`)                                                                  | Never (subscription is stable)          |
+| `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort, same-route and own-page guards (handler captured in `setup()`)                                                      | Never (subscription is stable)          |
 | `useRouteEnter(handler, options?)` | `void` — fires at mount (`onMounted` / `onActivated`), then on later navigations while it stays shown (a post-flush `watch` over `useRoute()`; handler captured in `setup()`) | Never (hooks and watchers are owned by the setup scope) |
 
 ## Exports
@@ -153,7 +155,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteNode(name)`                                                                       | Composable   | Subscribe to specific node changes                                       |
 | `useRouteUtils()`                                                                          | Composable   | Get route tree utilities                                                 |
 | `useRouterTransition()`                                                                    | Composable   | Subscribe to transition state                                            |
-| `useRouteExit(handler, options?)`                                                          | Composable   | Wraps `router.subscribeLeave` with abort + same-route guards             |
+| `useRouteExit(handler, options?)`                                                          | Composable   | Wraps `router.subscribeLeave` with abort, same-route and own-page guards |
 | `useRouteEnter(handler, options?)`                                                         | Composable   | Fires at mount and on later landings — `onMounted` / `onActivated` + a post-flush `watch` |
 | `vLink`                                                                                    | Directive    | Low-level navigation directive (`v-link`)                                |
 | `createRouterPlugin`                                                                       | Factory      | Vue Plugin for `app.use()` installation                                  |

@@ -329,14 +329,18 @@ as long as its `out:` plays. The rule is the docblock of
   before. There the handler waits for the next microtask, and `navigate()` with it: when the
   call in a page's `<script>` returns, the router is still on that page.
 
-Of two navigations in one task a handler hears both (#3484): Svelte has not shown the route
-between them. One that waits for an animation of its page has seen it play by then, and holds
-the second. A redirect by `forwardTo` is one navigation. By a guard, or from
+Svelte does not show the route between two navigations in one task (#3484). A page of a
+`<RouteView>` that the first one leaves has had its exit, and hears the second only if that
+one brings the visitor back to it. A header, and a page under an `{#if}`, hear both; the
+router waits for them no longer than they are there. A handler that returns a promise holds
+the first one. The second cancels it then and leaves the same page, so the handlers on that
+page hear both. A redirect by `forwardTo` is one navigation. By a guard, or from
 `router.subscribe()` a microtask later, it is two.
 
 What a handler reads is no dependency of an `$effect` that calls `navigate()`.
 
-The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.ts`.
+The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.ts` and
+`exit-before-the-next-page-is-shown-3484.test.ts`.
 
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 

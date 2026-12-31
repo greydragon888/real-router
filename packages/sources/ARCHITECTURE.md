@@ -16,6 +16,7 @@ src/
 ├── createActiveNameSelector.ts  — Shared active-name selector: one router subscription for any number of names
 ├── createRouteEnterGate.ts      — Route-enter guard gate: stateful decision closure (not a source)
 ├── guardLeaveListener.ts        — Route-exit guard HOF: subscribeLeave-listener wrapper (not a source)
+├── createRouteExitGate.ts       — Route-exit gate: guardLeaveListener for an adapter that shows a route after the router has announced it (not a source)
 ├── canonicalJson.ts             — Cache keys for active-route: the bag's keys sorted, each value spelled as core compares it
 ├── normalizeActiveOptions.ts    — DEFAULT_ACTIVE_OPTIONS + normalizeActiveOptions helper
 ├── routeSnapshot.ts             — What a node source shows, and the catch-up the route and node sources share (not exported)

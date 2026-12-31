@@ -1,6 +1,7 @@
-import { guardLeaveListener } from "@real-router/sources";
-import { onScopeDispose } from "vue";
+import { createRouteExitGate } from "@real-router/sources";
+import { inject, onDeactivated, onScopeDispose } from "vue";
 
+import { NO_PAGE, PageKey } from "../context";
 import { untracked } from "../untracked";
 import { useIsAwake } from "../useIsAwake";
 import { useRouter } from "./useRouter";
@@ -48,6 +49,14 @@ export type RouteExitHandler = (
  *     Opt out with `skipSameRoute: false`.
  *
  * Cleanup is bound to the component's effect scope via `onScopeDispose`.
+ *
+ * **A route that is left before Vue shows it (#3484):** a redirect from
+ * `router.subscribe()` leaves it so, or one from a `watch` of the route, with the
+ * page before still on the screen. In a `<RouteView>` that page has had its exit,
+ * and the handler runs again only as the router leaves a route of its own, or
+ * comes back to one. Around the view, and on a page that the application switches
+ * itself, the handler runs for each one. The router waits for it no longer than
+ * the component is there and awake, and a later error refuses nothing.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -135,10 +144,19 @@ export function useRouteExit(
   // navigation (#1221).
   const isAwake = useIsAwake();
 
-  // The same-route + reentrant-abort guards and the Promise passthrough live in
-  // the shared listener (@real-router/sources, #1435); the handler is captured
-  // at init (Vue's setup runs once).
-  const guardedLeave = guardLeaveListener(handler, { skipSameRoute });
+  const page = inject(PageKey, NO_PAGE);
+
+  // The guards and the Promise passthrough live in the shared gate
+  // (@real-router/sources, #1435, #3484); the handler is captured at init (Vue's
+  // setup runs once).
+  const gate = createRouteExitGate(
+    handler,
+    {
+      shown: () => page.shown(router),
+      keeps: (route) => page.keeps(router, route),
+    },
+    { skipSameRoute },
+  );
 
   const off = router.subscribeLeave((leaveState) => {
     if (!isAwake()) {
@@ -146,8 +164,12 @@ export function useRouteExit(
     }
 
     // An effect of the app may navigate. What the handler reads is not its dependency.
-    return untracked(() => guardedLeave(leaveState));
+    return untracked(() => gate.onLeave(leaveState));
   });
 
-  onScopeDispose(off);
+  onScopeDispose(() => {
+    off();
+    gate.release();
+  });
+  onDeactivated(gate.release);
 }

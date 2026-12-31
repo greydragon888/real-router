@@ -203,3 +203,15 @@ export function buildRenderList(
 
   return { rendered, activeMatchFound, fallback, hasPerMatchKA };
 }
+
+/** The slot that a view shows for a route. */
+export function getSlot(
+  elements: VNode[],
+  routeName: string,
+  nodeName: string,
+): VNode | undefined {
+  // Outside of its node a view shows nothing, and the walk can throw there.
+  return nodeName === "" || `${routeName}.`.startsWith(`${nodeName}.`)
+    ? buildRenderList(elements, routeName, nodeName).rendered.at(0)
+    : undefined;
+}

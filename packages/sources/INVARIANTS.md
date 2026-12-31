@@ -290,6 +290,17 @@
 
 ---
 
+## createRouteExitGate — Route-Exit Gate (#3484)
+
+The property has a small adapter of its own, which shows the route of the router when a step says so: the router may have gone through several by then. A page plays its exit once, and waits without end when it is asked about the exit from another page. A view shows the pages, or a condition of the application, of which the gate knows nothing.
+
+| #   | Invariant                                                                       | Description                                                                                                                              |
+| --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The visitor comes to the route asked for last                                   | Over random navigations, each after nothing, after the router's commit or after the page is shown, the router ends on the last route that it was sent to. No page that is about to go keeps it on one in between. |
+| 2   | A page in a view hears its own exits, and the way back to it                    | While the screen shows the same route, its handler runs for the first exit that takes the router off the page, for the ones from a route of its own, and for the ones that bring the router back to one, and for no other. An exit that the router has given up takes it nowhere. A component around the pages, and a page that a condition of the application shows, hear every exit. |
+
+---
+
 ## Lazy sources — a read with no listener (#2909)
 
 One row per lazy source of the package root — `createRouteNodeSource`, `createLiveRouteNodeSource`, `createRouteSource`, `createLiveRouteSource`, `createActiveRouteSource`, `createActiveSource`, `createDismissableError` — driven through navigations made while it has no listener (`presubscribeRead.properties.ts`).
@@ -310,6 +321,7 @@ One row per lazy source of the package root — `createRouteNodeSource`, `create
 | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
 | `tests/property/routeSource.properties.ts`                 | 34         | `createRouteSource` snapshot tracking, a connected source against every door to a new state (#2946), lazy-connection, subscribe-order (BaseSource pre-onFirstSubscribe), reconnect reconcile (#765), destroy |
 | `tests/property/routeEnterGate.properties.ts`              | 2          | `createRouteEnterGate` at-most-once dispatch per transition (StrictMode, `replace()`), dispatch-implies-guards-passed (#1218) |
+| `tests/property/routeExitGate.properties.ts`               | 2          | `createRouteExitGate` over random walks of a router that runs ahead of the screen (#3484): the last route is reached, a page in a view hears its own exits and the way back to it, a component around hears each |
 | `tests/property/routeNodeSource.properties.ts`             | 22         | `createRouteNodeSource` node scoping, lazy-connection + reconnection, cache identity (per-router × nodeName), destroy |
 | `tests/property/activeRouteSource.properties.ts`           | 20         | `createActiveRouteSource` boolean tracking (hash-aware via `arbActiveOptions`), router listener (named and forwarding tree), cache identity (canonicalJson + hash isolation), lazy-connection + reconnection (#766), destroy |
 | `tests/property/transitionSource.properties.ts`            | 21         | `createTransitionSource` state machine, isLeaveApproved monotonicity, concurrent navigation (async-guard cancellation), destroy, a refusal that starts no transition (#2779) |

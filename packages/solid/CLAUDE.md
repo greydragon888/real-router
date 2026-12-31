@@ -219,10 +219,10 @@ Solid batches writes: right after `router.navigate()` the components still show 
 route before. `await router.navigate(…)` is enough before a test reads the DOM, and
 `flush()` of `solid-js` shows the route at once.
 
-Two navigations in one task are shown in one go. The page in between is never mounted,
-`useRouteEnter` runs once, for the last one, and a `useRouteExit` handler of the first
-page hears both. `useRouterTransition()` does not report a navigation that waits for
-nothing: it has ended before its readers run.
+Two navigations in one task are shown in one go. The page in between is never mounted, and
+`useRouteEnter` runs once, for the last one. What a `useRouteExit` handler hears of them is
+in "A `useRouteExit` Handler Hears the Exit From Its Own Page" below. `useRouterTransition()`
+does not report a navigation that waits for nothing: it has ended before its readers run.
 
 ### A Page That Waits for Its Data Keeps the One Before It
 
@@ -286,15 +286,19 @@ as long as that one waits for its data. The rule is the docblock of
   not say that yet, so the handler waits for the next microtask, and `navigate()` with it:
   a page under a `<Switch>` of the application's own is mounted for that moment.
 
-Of two navigations in one task a handler hears both (#3484): Solid has not shown the route
-between them. One that waits for an animation of its page has seen it play by then, and holds
-the second. A redirect by `forwardTo` is one navigation. By a guard, or from
-`router.subscribe()` a microtask later, it is two.
+Of two navigations in one task Solid does not show the route between them (#3484). A page of
+a `<RouteView>` that the first one leaves has had its exit, and does not hear the second,
+unless that one brings the visitor back to it. A header and a page under a `<Switch>` hear
+both, and the router waits for them no longer than they are there. A handler that returns a
+promise holds the first one. The second cancels it then and leaves the same page, so the
+handlers on that page hear both. A redirect by `forwardTo` is one navigation. By a guard, or
+from `router.subscribe()` a microtask later, it is two.
 
 A handler runs outside the page that navigates. It may write a signal, and what it reads
 is no dependency of an effect that calls `navigate()`.
 
-The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.tsx`.
+The cells: `tests/functional/exit-of-a-page-that-has-left-3463.test.tsx` and
+`exit-before-the-next-page-is-shown-3484.test.tsx`.
 
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 

@@ -1507,6 +1507,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
  *   that promise settles as the thenable does;
  * - `handler's`: the listener it returns returns nothing or what the
  *   application's handler returned;
+ * - `router's`: every read of the listener is in an argument of core's
+ *   `subscribeLeave`. An adapter that hands the whole object to the application
+ *   reads nothing, and is not seen;
  * - `platform's`: every value it returns is an instance of a platform class;
  * - `library's`: a library's type is what types it;
  * - `core calls`: core dispatches the hook by name, or calls it by symbol;
@@ -1519,6 +1522,7 @@ type Premise =
   | { readonly read: "handed back"; readonly member: string }
   | { readonly read: "adopts" }
   | { readonly read: "handler's" }
+  | { readonly read: "router's" }
   | { readonly read: "platform's" }
   | { readonly read: "library's" }
   | { readonly read: "core calls" }
@@ -1581,9 +1585,14 @@ const NOT_HANDED_OUT: Readonly<Record<string, SetAside>> = {
       "the application's schema library's own method, on the schema its route definition holds",
     premise: ROUTE_MEMBER("searchSchema"),
   },
+  "packages/sources/src/createRouteExitGate.ts#RouteExitGate.onLeave": {
+    reason:
+      "the listener an adapter hands to core's subscribeLeave, which gets the promise (class D's direction)",
+    premise: { read: "router's" },
+  },
   "packages/sources/src/guardLeaveListener.ts#guardLeaveListener()": {
     reason:
-      "it passes the application handler's promise on to core's subscribeLeave (class D's direction)",
+      "it passes on to core's subscribeLeave what it is handed: the application handler's promise, or the race of the gate (class D's direction)",
     premise: { read: "handler's" },
   },
   "packages/ssr-data-plugin/src/server.ts#injectDeferredScripts → ReadableStream.cancel":
@@ -3196,6 +3205,13 @@ export function write(value: unknown, sink: (each: unknown) => void): void {
 }
 
 export const raised = new RouterError("PROBE", { pending: Promise.resolve(1) });
+
+export interface Gate {
+  readonly onProbe: () => unknown;
+  readonly onNobody: () => unknown;
+}
+
+export const heard = (gate: Gate): unknown => gate.onProbe();
 `;
 
 /** A declaration of the readers' probe, as a premise's read takes it. */
@@ -3448,6 +3464,56 @@ function handlersOnly(found: Found): string[] {
     );
 }
 
+/** What reads the listener `key` declares outside an argument of core's `subscribeLeave`, or that nothing reads it. */
+function outsideLeave(key: string, programs: readonly ts.Program[]): string[] {
+  const [file = "", symbol = ""] = key.split("#", 2);
+  const [owner = "", member = ""] = symbol.split(".", 2);
+  const reads = programs
+    .filter(
+      (program) =>
+        program.getSourceFile(path.join(REPO_ROOT, file)) !== undefined,
+    )
+    .flatMap((program) => {
+      const checker = program.getTypeChecker();
+      const anchor = memberOf(program, file, owner, member);
+
+      return program
+        .getSourceFiles()
+        .filter((source) => source.text.includes(member))
+        .flatMap((source) => nodesOf(source))
+        .filter(
+          (node): node is ts.Identifier =>
+            ts.isIdentifier(node) &&
+            node.text === member &&
+            node.parent !== anchor &&
+            readsMember(checker, node, anchor),
+        )
+        .map((node) => ({ node, checker }));
+    });
+
+  return reads.length === 0
+    ? ["nobody reads it"]
+    : reads
+        .filter(({ node, checker }) => !isLeaveArgument(checker, node))
+        .map(
+          ({ node }) => `${lineOf(node)} reads ${flat(node.parent.getText())}`,
+        );
+}
+
+/** Whether `node` is in an argument of a call of core's `subscribeLeave`. */
+function isLeaveArgument(checker: ts.TypeChecker, node: ts.Node): boolean {
+  const call = ts.findAncestor(
+    node,
+    (each): each is ts.CallExpression =>
+      ts.isCallExpression(each) &&
+      calleesOf(checker, each).some((callee) =>
+        keyOf(callee).endsWith("#Router.subscribeLeave"),
+      ),
+  );
+
+  return call?.arguments.some((each) => each.pos <= node.pos) ?? false;
+}
+
 /** What the function `found` returns besides an instance of a platform class. */
 function platformMade(found: Found): string[] {
   const { node } = found;
@@ -3623,6 +3689,9 @@ function premiseRead(
   switch (premise.read) {
     case "handler's": {
       return handlersOnly(found);
+    }
+    case "router's": {
+      return outsideLeave(key, programs);
     }
     case "platform's": {
       return platformMade(found);
@@ -4791,7 +4860,7 @@ describe("the promises the router hands to the application (#3200)", () => {
   });
 
   it("every declaration set aside is one it finds, and names why it hands out no promise of the router's", () => {
-    expect(SET_ASIDE).toHaveLength(28);
+    expect(SET_ASIDE).toHaveLength(29);
     expect(
       Object.keys(NOT_HANDED_OUT).filter((key) => !census.places.has(key)),
     ).toStrictEqual([]);
@@ -5106,6 +5175,12 @@ describe("the promises the router hands to the application (#3200)", () => {
     expect(handlersOnly(probeFound(ownProgram, "leave"))).toStrictEqual([
       probeAt(31, "returns Promise.resolve(handler())"),
     ]);
+    expect(
+      outsideLeave(`${repoPath(NET_PROBE)}#Gate.onProbe`, [ownProgram]),
+    ).toStrictEqual([probeAt(56, "reads gate.onProbe")]);
+    expect(
+      outsideLeave(`${repoPath(NET_PROBE)}#Gate.onNobody`, [ownProgram]),
+    ).toStrictEqual(["nobody reads it"]);
     expect(platformMade(probeFound(ownProgram, "stream"))).toStrictEqual([
       probeAt(37, "returns new OwnStream()"),
     ]);

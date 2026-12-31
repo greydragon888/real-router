@@ -72,7 +72,7 @@ describe("useRouteExit", () => {
   });
 
   // Solid shows the two in one go, so the page of the first was never there.
-  it("the page on screen hears both of two navigations in one task", async () => {
+  it("of two navigations in one task the page on screen hears the first, and what is around it both", async () => {
     const heard: string[] = [];
 
     const Page = (props: { name: string }): JSX.Element => {
@@ -85,6 +85,7 @@ describe("useRouteExit", () => {
 
     render(() => (
       <RouterProvider router={router}>
+        <Page name="header" />
         <RouteView nodeName="">
           <RouteView.Match segment="test">
             <Page name="test" />
@@ -101,7 +102,11 @@ describe("useRouteExit", () => {
 
     await Promise.all([router.navigate("about"), router.navigate("home")]);
 
-    expect(heard).toStrictEqual(["test before about", "test before home"]);
+    expect(heard).toStrictEqual([
+      "header before about",
+      "test before about",
+      "header before home",
+    ]);
   });
 
   it("skips the handler on same-route navigation by default", async () => {

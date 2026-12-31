@@ -103,6 +103,15 @@
       return (context) => (drawn === own ? onExit(context) : undefined);
     },
     turn: around.turn,
+    shown: around.shown,
+    keeps: (route) => {
+      try {
+        return around.keeps(route) && pageOf(route) === drawn;
+      } catch {
+        // The snippets are expressions of the application, and it may have moved on.
+        return true;
+      }
+    },
   });
 
   // An effect inside an `$effect.pre` has its turn behind the blocks and ahead of

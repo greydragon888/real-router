@@ -1,6 +1,7 @@
-import { guardLeaveListener } from "@real-router/sources";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { createRouteExitGate } from "@real-router/sources";
+import { useContext, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
+import { PageContext } from "../context";
 import { useRouter } from "./useRouter";
 
 import type { State } from "@real-router/core";
@@ -55,6 +56,14 @@ export type RouteExitHandler = (
  *
  * Returns nothing — the subscription's lifecycle is bound to the
  * component's mount.
+ *
+ * **A route that is left before Preact shows it (#3484):** a redirect from
+ * `router.subscribe()` leaves it so, with the page before still on the screen. In
+ * a `<RouteView>` that page has had its exit, and the handler runs again only as
+ * the router leaves a route of its own, or comes back to one. Around the view, and
+ * on a page that the application switches itself, the handler runs for each one.
+ * The router waits for it no longer than the component is there, and a later error
+ * refuses nothing.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -145,6 +154,7 @@ export function useRouteExit(
   const handlerRef = useRef(handler);
   const shownRef = useRef(false);
   const skipSameRoute = options?.skipSameRoute ?? true;
+  const page = useContext(PageContext);
 
   // Keep the latest handler accessible to the subscription without
   // resubscribing on every render — the subscription registers the
@@ -171,17 +181,23 @@ export function useRouteExit(
 
   // Not a layout effect: Preact runs those of a render that suspended with those
   // of its retry and never cleans them up, while it drops the `useEffect` (#3470).
+  // The guards and the Promise passthrough live in the shared gate
+  // (@real-router/sources, #1435, #3484). The ref-thunk keeps the latest handler
+  // reachable from the long-lived subscription without resubscribing on every render.
   useEffect(() => {
-    // The same-route + reentrant-abort guards and the Promise passthrough
-    // live in the shared listener (@real-router/sources, #1435). The ref-thunk
-    // keeps the latest handler reachable from the long-lived subscription
-    // without resubscribing on every render.
-    return router.subscribeLeave(
-      guardLeaveListener(
-        (context) =>
-          shownRef.current ? handlerRef.current(context) : undefined,
-        { skipSameRoute },
-      ),
+    const gate = createRouteExitGate(
+      (context) => (shownRef.current ? handlerRef.current(context) : undefined),
+      {
+        shown: () => page.shown(router),
+        keeps: (route) => page.keeps(router, route),
+      },
+      { skipSameRoute },
     );
-  }, [router, skipSameRoute]);
+    const off = router.subscribeLeave(gate.onLeave);
+
+    return () => {
+      off();
+      gate.release();
+    };
+  }, [router, skipSameRoute, page]);
 }

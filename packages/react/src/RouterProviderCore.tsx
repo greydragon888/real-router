@@ -1,9 +1,22 @@
 import { getNavigator } from "@real-router/core";
 import { createRouteSource, primeErrorSource } from "@real-router/sources";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
-import { NavigatorContext, RouteContext, RouterContext } from "./context";
+import {
+  NavigatorContext,
+  PageContext,
+  RouteContext,
+  RouterContext,
+} from "./context";
 
+import type { Page } from "./context";
 import type { Router } from "@real-router/core";
 import type { FC, ReactNode } from "react";
 
@@ -72,11 +85,21 @@ export const RouterProviderCore: FC<RouterProviderCoreProps> = ({
     [navigator, snapshot],
   );
 
+  const around = useContext(PageContext);
+  const shownRef = useRef(snapshot.route);
+  const root = useMemo<Page>(() => ({ ...around, shownRef }), [around]);
+
+  // Ahead of the layout effects of the page that opens in the same commit: one
+  // of them may navigate.
+  useInsertionEffect(() => {
+    shownRef.current = snapshot.route;
+  }, [snapshot]);
+
   return (
     <RouterContext.Provider value={router}>
       <NavigatorContext.Provider value={navigator}>
         <RouteContext.Provider value={routeContextValue}>
-          {children}
+          <PageContext.Provider value={root}>{children}</PageContext.Provider>
         </RouteContext.Provider>
       </NavigatorContext.Provider>
     </RouterContext.Provider>

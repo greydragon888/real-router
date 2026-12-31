@@ -2,6 +2,7 @@ import { primeErrorSource } from "@real-router/sources";
 import {
   defineComponent,
   getCurrentInstance,
+  inject,
   onBeforeMount,
   onMounted,
   onScopeDispose,
@@ -10,7 +11,7 @@ import {
   watch,
 } from "vue";
 
-import { NavigatorKey, RouteKey, RouterKey } from "./context";
+import { NavigatorKey, NO_PAGE, PageKey, RouteKey, RouterKey } from "./context";
 import { pushDirectiveRouter } from "./directives/vLink";
 import {
   completeHydration,
@@ -214,14 +215,15 @@ export const RouterProvider = defineComponent({
     // error — and never sees it.
     primeErrorSource(props.router);
 
-    const { navigator, route, previousRoute, unsubscribe } =
-      setupRouteProvision(props.router);
+    const { navigator, route, previousRoute, page, unsubscribe } =
+      setupRouteProvision(props.router, inject(PageKey, NO_PAGE));
 
     onScopeDispose(unsubscribe);
 
     provide(RouterKey, props.router);
     provide(NavigatorKey, navigator);
     provide(RouteKey, { navigator, route, previousRoute });
+    provide(PageKey, page);
 
     // After the first render; the features above, created in setup, hear the
     // commit it makes: the router moves from the server's state to the one the

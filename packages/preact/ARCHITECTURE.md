@@ -50,7 +50,7 @@ src/
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
 ├── RouterProvider.tsx           # Context provider — wires router to Preact tree
-├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory
+├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory, and the internal PageContext
 ├── types.ts                    # RouteState, RouteContext, LinkProps
 ├── constants.ts                # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
 ├── useSyncExternalStore.ts     # The adapter's own: listens ahead of the paint, too
@@ -74,7 +74,7 @@ src/
 │   ├── useIsActiveRoute.tsx    # Active state subscription — delegates to shared createActiveSource; useMemo-wrapped
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route + latest-handler + page-on-screen guards
+│   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route + latest-handler + page-on-screen + own-page guards
 │   ├── useRouteEnter.tsx       # Fire at mount and on later navigations via useRoute() snapshot + route.transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 └── components/
@@ -141,7 +141,8 @@ RouterProvider
 ├── RouterContext.Provider     value={router}             # Stable — never changes
 │   ├── NavigatorContext.Provider  value={navigator}      # Stable — derived from router via useMemo
 │   │   └── RouteContext.Provider  value={routeContextValue}  # Reactive — changes every navigation
-│   │       └── {children}
+│   │       └── PageContext.Provider  value={root}        # Internal, stable; each <RouteView> gives a page of its own
+│   │           └── {children}
 ```
 
 **Why three contexts, not one:**
@@ -151,6 +152,15 @@ RouterProvider
 | `RouterContext`    | `Router` instance                     | Never (same reference)       | `useRouter`, `useRouteUtils`, `useRouterTransition` |
 | `NavigatorContext` | `Navigator`                           | Never (memoized from router) | `useNavigator`                                      |
 | `RouteContext`     | `{ navigator, route, previousRoute }` | Every navigation             | `useRoute`                                          |
+
+### The Page a Component Is On
+
+The docblock of `useRouteExit` says which exits a page hears. The hook asks the page that its component is on, which the internal `PageContext` gives. A page may hold a provider with another router, so each of the two questions names one:
+
+- **`shown(router)`**: the route that Preact has shown last. `RouterProvider` marks it a microtask after its layout effect. Preact renders the provider ahead of the views, and a component beside them may navigate in between.
+- **`keeps(router, route)`**: whether the views would keep the page for a route. Each `<RouteView>` compares the slot that its last commit shows with the one that it would show, and every view around the component answers.
+
+`createRouteExitGate` of `@real-router/sources` decides by the two answers. The value stays the same through a navigation, and no consumer renders for it.
 
 ## Subscription Patterns
 

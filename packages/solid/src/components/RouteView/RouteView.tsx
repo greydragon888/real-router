@@ -35,6 +35,7 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
   // What the view has chosen last. `winner()` gives the one before it until Solid has
   // shown the page, which may wait for its data.
   let chosen: RouteViewWinner | null = null;
+  let drawn: RouteViewMarker[] = [];
 
   // Winner-keyed pipeline (#1094).
   // `winner` re-computes on every node-signal fire, but its custom equality
@@ -46,8 +47,9 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
     () => {
       const state = routeState();
 
+      drawn = elements();
       chosen = state.route
-        ? pickWinner(elements(), state.route.name, nodeName)
+        ? pickWinner(drawn, state.route.name, nodeName)
         : null;
 
       return chosen;
@@ -85,7 +87,17 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
     // in it, and while the next page waits for its data, what a component of this one
     // opens would settle ahead of its elements coming into the document.
     const provided = (
-      <PageContext value={{ router, ownExit, turn: around.turn }}>
+      <PageContext
+        value={{
+          router,
+          ownExit,
+          turn: around.turn,
+          shown: around.shown,
+          keeps: (route) =>
+            around.keeps(route) &&
+            winnersEqual(pickWinner(drawn, route.name, nodeName), current),
+        }}
+      >
         {{ content: materializeWinner(current) } as unknown as JSX.Element}
       </PageContext>
     ) as unknown as Accessor<{ content: JSX.Element }>;

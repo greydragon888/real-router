@@ -2,16 +2,21 @@ import {
   Fragment,
   defineComponent,
   h,
+  inject,
   KeepAlive,
   markRaw,
+  provide,
   Suspense,
 } from "vue";
 
 import { useRouteNode } from "../../composables/useRouteNode";
+import { useRouter } from "../../composables/useRouter";
+import { NO_PAGE, PageKey } from "../../context";
 import { Match, NotFound, Self } from "./components";
 import {
   buildRenderList,
   collectElements,
+  getSlot,
   isKeepAliveEnabled,
 } from "./helpers";
 
@@ -161,6 +166,21 @@ const RouteViewComponent = defineComponent({
   setup(props, { slots }) {
     const routeContext = useRouteNode(props.nodeName);
     const wrapperCache = new Map<string, Component>();
+    const router = useRouter();
+    const around = inject(PageKey, NO_PAGE);
+    // What the view has drawn last.
+    let drawn: VNode[] = [];
+    let slot: VNode | undefined;
+
+    // The page may be in a provider of its own, with another router: that one
+    // leaves no route of this view.
+    provide(PageKey, {
+      ...around,
+      keeps: (asking, route) =>
+        around.keeps(asking, route) &&
+        (asking !== router ||
+          getSlot(drawn, route.name, props.nodeName) === slot),
+    });
 
     return (): VNode | null => {
       const route = routeContext.route.value;
@@ -183,6 +203,9 @@ const RouteViewComponent = defineComponent({
         route.name,
         props.nodeName,
       );
+
+      drawn = elements;
+      [slot] = rendered;
 
       if (rendered.length === 0) {
         return null;

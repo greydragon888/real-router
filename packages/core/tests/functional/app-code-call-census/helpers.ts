@@ -2993,8 +2993,13 @@ class ResultWalker {
     ) {
       const reads = this.#storedReads(parent);
 
-      return reads === undefined
-        ? lost(`escaped:${at} (an object no type of core's describes)`)
+      if (reads === undefined) {
+        return lost(`escaped:${at} (an object no type of core's describes)`);
+      }
+
+      // No reader here: whoever is handed the object calls it.
+      return reads.length === 0
+        ? this.#functionFlow(parent.parent)
         : this.#readsFlow(reads);
     }
 
