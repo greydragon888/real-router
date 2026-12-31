@@ -1,5 +1,12 @@
 # @real-router/angular
 
+## 0.31.1
+
+### Patch Changes
+
+- Updated dependencies [[`eab54b4`](https://github.com/greydragon888/real-router/commit/eab54b43c8c4e58e80baf17f7e9a9675b7890f92)]:
+  - @real-router/sources@0.22.0
+
 ## 0.31.0
 
 ### Minor Changes
