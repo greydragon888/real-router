@@ -21,7 +21,7 @@ tokens:
   # on demand (`vale --minAlertLevel suggestion`) without burying the
   # historiography errors beside it.
   #
-  # ⚠ Vale's `existence` has no lookbehind, so `React 18 consumers` — a
+  # ⚠ Vale's `existence` has no lookbehind, so `React 19 consumers` — a
   # framework major, not a count — cannot be excluded by pattern the way the
   # source ratchet excludes it. That imprecision is the other half of why this
   # rule advises rather than fails.

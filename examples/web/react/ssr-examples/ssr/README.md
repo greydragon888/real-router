@@ -110,7 +110,7 @@ Complementary HTTP-status path for render-time decisions (where the status is de
 
 Replaces the prior `state.name === UNKNOWN_ROUTE ? 404 : 200` server-side check with a render-time signal: the NotFound component declares its own status, decoupling HTTP semantics from server-side state inspection. Loader-driven errors (`LoaderRedirect`/`LoaderNotFound`/`LoaderTimeout`) still use the existing typed-error catch path — `<HttpStatusCode>` covers only the render-time fork (glob `*` route → NotFound page).
 
-`<HttpStatusCode>` returns `null` (no DOM); `<HttpStatusProvider>` is a thin context wrapper that emits its children verbatim. On the client the same component tree hydrates — without a provider mounted, `useContext` returns null and the component is a silent no-op (no DOM, no hydration warnings). React 18 compatible — `<HttpStatusContext.Provider value>` (not the React 19 shorthand) is intentionally used so the same component file works under `/legacy/ssr` too.
+`<HttpStatusCode>` returns `null` (no DOM); `<HttpStatusProvider>` is a thin context wrapper that emits its children verbatim. On the client the same component tree hydrates — without a provider mounted, the component is a silent no-op (no DOM, no hydration warnings).
 
 3 dedicated e2e tests verify the dogfood:
 

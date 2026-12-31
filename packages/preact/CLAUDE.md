@@ -160,12 +160,12 @@ A subscription that is to stay goes into `useEffect`, not into `useLayoutEffect`
 
 | Aspect                  | React                                                 | Preact                                     |
 | ----------------------- | ----------------------------------------------------- | ------------------------------------------ |
-| `useSyncExternalStore`  | Native (React 18+)                                    | Its own, listens before the paint          |
+| `useSyncExternalStore`  | Native                                                | Its own, listens before the paint          |
 | `memo()`                | `react`                                               | `preact/compat`                            |
 | Child iteration         | `Children.forEach` from `react`                       | `toChildArray` from `preact`               |
-| `keepAlive` / Activity  | React 19.2+                                           | Not available                              |
+| `keepAlive` / Activity  | React `<Activity>`                                    | Not available                              |
 | `fallback` / `Suspense` | `react`                                               | `preact/compat`                            |
-| Entry points            | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC | Main + `/ssr`                              |
+| Entry points            | Main + `/ssr` + `/ink` + RSC                          | Main + `/ssr`                              |
 
 ## Promise-Based Navigation
 

@@ -20,7 +20,7 @@ Key technical choices:
 real-router/
 ├── packages/
 │   ├── core/                      # Router implementation (facade + namespaces); routing engine at src/engine; navigation delivery at src/pipeline; channel correctness at src/channels; public types in src/types, exposed at @real-router/core/types
-│   ├── react/                     # React integration (triple entry: main for 19.2+, /legacy for 18+, /ink for Ink 8+ terminal UIs)
+│   ├── react/                     # React 19.3+ integration (hooks, components, /ink for Ink 8+ terminal UIs)
 │   ├── preact/                     # Preact integration (hooks, components, Suspense)
 │   ├── solid/                     # Solid.js integration (hooks, components, directives)
 │   ├── vue/                       # Vue 3 integration (composables, components, directives)
@@ -51,7 +51,7 @@ real-router/
 ├── examples/                       # A pnpm workspace of its own; @real-router/* declared as *
 │   ├── shared/                            # Shared store, API, abilities, styles
 │   ├── web/
-│   │   ├── react/      (29 vite apps)     # React 19.2+ (incl. animation-examples × 4 + hash-examples × 3 + ssr-examples × 6 [ssr, ssr-streaming, ssr-mixed, ssg, ssr-rsc, ssr-store])
+│   │   ├── react/      (35 vite apps)     # React 19.3+ (incl. animation-examples × 4 + hash-examples × 3 + ssr-examples × 6 [ssr, ssr-streaming, ssr-mixed, ssg, ssr-rsc, ssr-store])
 │   │   ├── preact/     (20 vite apps)     # Preact 11 (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── solid/      (22 vite apps)     # Solid.js (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── vue/        (23 vite apps)     # Vue 3 SFC (incl. animation-examples × 4 + ssr-examples × 4)

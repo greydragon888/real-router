@@ -13,7 +13,7 @@
 
 ## Entry Points (Subpath Exports)
 
-Two entry points via `package.json` `exports`. No modern/legacy split (Preact has no equivalent of React's `<Activity>` API), but SSR-aware components/hooks live behind a `/ssr` subpath for type isolation and DX clarity — same split rationale as `@real-router/react/ssr`.
+Two entry points via `package.json` `exports`. SSR-aware components/hooks live behind a `/ssr` subpath for type isolation and DX clarity — same split rationale as `@real-router/react/ssr`.
 
 | Entry Point | Import Path | Description |
 |---|---|---|
@@ -103,9 +103,9 @@ src/
 | Context provider syntax     | `<Context value={...}>` (React 19) | `<Context.Provider value={...}>`                    |
 | `memo()`                    | `react`                            | `preact/compat`                                     |
 | `Children.toArray`          | `react`                            | `toChildArray` from `preact`                        |
-| `Activity` API / keepAlive  | React 19.2+                        | Not available — RouteView renders active match only |
+| `Activity` API / keepAlive  | React `<Activity>`                 | Not available — RouteView renders active match only |
 | `fallback` / `Suspense`     | `react`                            | `preact/compat`                                     |
-| Entry points                | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC | Main + `/ssr`                            |
+| Entry points                | Main + `/ssr` + `/ink` + RSC                          | Main + `/ssr`                            |
 
 ### The Adapter's Own `useSyncExternalStore`
 

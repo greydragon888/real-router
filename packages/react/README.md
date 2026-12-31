@@ -13,7 +13,7 @@
 npm install @real-router/react @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `react-dom` beside `react`, and `@types/react` and `@types/react-dom` >= 18.0.0; the main entry requires `react` >= 19.2.0 (uses `<Activity>`); `@real-router/react/legacy` works with `react` >= 18.0.0; `@real-router/react/ink` requires `ink` >= 8.0.0, which itself pins `react` >= 19.3.0.
+**Peer dependencies:** `@real-router/core`, `react` and `react-dom` >= 19.3.1, `@types/react` and `@types/react-dom` >= 19.3.0, and, optional, `ink` >= 8.0.0 for `@real-router/react/ink`; `@real-router/react@0.46` works with React 19.2, and with React 18.0 to 19.1 through its `/legacy` entry.
 
 ## Quick Start
 
@@ -63,8 +63,7 @@ The API reference lives on the wiki: [React-Integration](https://github.com/grey
 
 | Topic | Wiki section |
 | ----- | ------------ |
-| Entry points: main, `/ssr`, `/legacy`, `/legacy/ssr`, `/ink`, `react-server` | [Entry Points](https://github.com/greydragon888/real-router/wiki/React-Integration#entry-points) |
-| React 18: what `/legacy` leaves out | [Moving to React 18](https://github.com/greydragon888/real-router/wiki/React-Integration#moving-to-react-18-legacy) |
+| Entry points: main, `/ssr`, `/ink`, `react-server` | [Entry Points](https://github.com/greydragon888/real-router/wiki/React-Integration#entry-points) |
 | Hooks and what each returns | [Hooks](https://github.com/greydragon888/real-router/wiki/React-Integration#hooks) |
 | `RouterProvider` and its options | [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) |
 | `<Link>`: props, active state, `hash`, `to` | [Link](https://github.com/greydragon888/real-router/wiki/Link) |

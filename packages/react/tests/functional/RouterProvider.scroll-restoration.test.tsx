@@ -13,6 +13,7 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { memoryPluginFactory } from "@real-router/memory-plugin";
 import { render } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/react";
@@ -282,6 +283,37 @@ describe("RouterProvider scrollRestoration over a real router", () => {
         back: last.scrollTop,
         first: first.scrollTop,
       }).toStrictEqual({ opened: 0, back: 1200, first: 0 });
+    });
+
+    it("scrollContainer: a card that puts itself into the URL as it opens leaves the list's position to the list (#3494)", async () => {
+      const list = place();
+      const card = place();
+
+      function Card(): null {
+        useLayoutEffect(() => {
+          void router.navigate("car", { id: "x" });
+        }, []);
+
+        return null;
+      }
+
+      await memoryRouter("/cars");
+
+      const { rerender } = mount({ scrollContainer: () => list });
+
+      list.scrollTop = 1200;
+      // One commit opens the card and names its box.
+      rerender(
+        <RouterProvider
+          router={router}
+          scrollRestoration={{ scrollContainer: () => card }}
+        >
+          <Card />
+        </RouterProvider>,
+      );
+      await until(() => router.getState()?.name === "car");
+
+      expect(saved()).toStrictEqual({ "/cars": 1200 });
     });
   });
 

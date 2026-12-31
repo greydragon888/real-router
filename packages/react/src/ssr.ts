@@ -1,4 +1,4 @@
-// SSR-feature entry — React 19.2+
+// SSR-feature entry
 //
 // Server-side and SSR-aware client components/hooks. Importing from this
 // subpath instead of the main entry signals "this code path is part of

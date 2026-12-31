@@ -1,4 +1,4 @@
-import { useEffect, useInsertionEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
   completeHydration,
@@ -44,13 +44,14 @@ export const RouterProvider: FC<RouteProviderProps> = ({
   viewTransitions,
 }) => {
   // What the app gives now, for the helpers below, which ask for it in a later
-  // frame or event (#3335). The commit writes it, before any such frame. On a
-  // server React 18 warns about `useLayoutEffect`, and not about this effect.
+  // frame or event (#3335). A page that opens in the same commit may navigate from
+  // its layout effect, ahead of this one: the position saved then is read from the
+  // box of the page before it.
   const srContainer = scrollRestoration?.scrollContainer;
   const spyContainer = scrollSpy?.scrollContainer;
   const latestRef = useRef({ announceNavigation, srContainer, spyContainer });
 
-  useInsertionEffect(() => {
+  useLayoutEffect(() => {
     latestRef.current = { announceNavigation, srContainer, spyContainer };
   });
 

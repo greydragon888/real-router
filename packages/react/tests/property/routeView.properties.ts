@@ -4,7 +4,7 @@ import { startsWithSegment } from "@real-router/route-utils";
 import { arbSegmentName, arbDottedName, NUM_RUNS } from "./helpers";
 
 // =============================================================================
-// isSegmentMatch — inlined from src/components/modern/RouteView/helpers.tsx
+// isSegmentMatch — inlined from src/components/RouteView/helpers.tsx
 // =============================================================================
 
 function isSegmentMatch(

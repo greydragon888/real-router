@@ -169,6 +169,31 @@ describe("useRouteExit", () => {
         appWith({ users: { hasFallback: true } }),
         [{ go: ["users.view"] }, { wait: "view" }, { go: ["a", "users.list"] }],
       ],
+      // The view inside the section would show page edit's route on page list.
+      [
+        appWith({ users: { hasFallback: true }, view: { opens: "never" } }),
+        [
+          { go: ["users.list"] },
+          { go: ["users.view"] },
+          { go: ["users.list.edit", "users.list"] },
+        ],
+      ],
+      [
+        appWith({ users: { hasFallback: true } }),
+        [
+          { go: ["users.list"] },
+          { wait: "users" },
+          { go: ["users.list.edit", UNKNOWN_ROUTE, "users.list"] },
+        ],
+      ],
+      [
+        appWith({ users: { hasFallback: true }, list: { opens: "never" } }),
+        [
+          { go: ["users"] },
+          { go: ["users.list"] },
+          { go: ["a", "users", UNKNOWN_ROUTE, "b"] },
+        ],
+      ],
     ],
   })(
     "a page hears the navigations that leave its route, and no other but the way back to it",
@@ -199,10 +224,8 @@ describe("useRouteExit", () => {
       /** The pages that have had their exit since React has shown a route last. */
       const exited = new Set<string>();
       const waits = new Map<string, () => void>();
-      /** The pages that wait for something, or have waited. */
-      const waiting = new Set(
-        PAGES.filter((page) => pages[page].opens === "never" && page !== "c"),
-      );
+      /** The pages that wait for something. */
+      const waiting = new Set<string>();
       const refusals: unknown[] = [];
       /** For each navigation, the pages that it leaves and the ones that heard it. */
       const leaves: { left: Set<string>; heard: string[] }[] = [];
@@ -286,6 +309,13 @@ describe("useRouteExit", () => {
         // Page c is where the redirects end.
         const opens = id === "c" ? "at once" : pages[id].opens;
         const [isWaiting, setIsWaiting] = useState(opens === "never");
+
+        // No effect can say so: React runs none for a page that waits as it opens.
+        if (isWaiting) {
+          waiting.add(id);
+        } else {
+          waiting.delete(id);
+        }
 
         useRouteExit(() => {
           leaves.at(-1)!.heard.push(id);
@@ -410,7 +440,6 @@ describe("useRouteExit", () => {
 
         await act(async () => {
           if ("wait" in step) {
-            waiting.add(step.wait);
             waits.get(step.wait)?.();
           } else {
             isInOneTask = true;
@@ -428,10 +457,17 @@ describe("useRouteExit", () => {
         });
 
         const open = PAGES_OF[router.getState()!.name];
+        // The view inside the section is not told of a route below the page that it
+        // shows (#3434), so a section that React keeps comes back from page edit with the
+        // page that it had. One that waits, with no fallback of its own, holds it back.
+        const isHeldBack =
+          open[0] === "users" &&
+          pages.users.keepAlive &&
+          [...INNER_PAGES].some(
+            (page) => waiting.has(page) && !pages[page].hasFallback,
+          );
 
-        // React before 19.3 can keep the fallback here: a new value of a context
-        // does not reach a page that has waited since the application opened.
-        if (open.every((page) => !waiting.has(page))) {
+        if (!isHeldBack && open.every((page) => !waiting.has(page))) {
           expect(open.filter((page) => !mounted.has(page))).toStrictEqual([]);
         }
       }

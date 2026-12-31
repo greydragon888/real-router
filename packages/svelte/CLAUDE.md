@@ -212,8 +212,8 @@ under the same rule. That is the price of the two rows above, not a blanket pass
 | Params stabilization      | `canonicalJson` in sources              | Same                            | Same                        | Same                             |
 | Active class on Link      | `className` string concat               | `class` string concat           | `class` string concat       | `class` string concat            |
 | Context count             | 3                                       | 3                               | 2                           | 3                                |
-| `keepAlive` / Activity    | React 19.2+ only                        | Vue native `<KeepAlive>`        | Not available               | Not available                    |
-| Entry points              | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` | Main + `/ssr` | Main + `/ssr` |
+| `keepAlive` / Activity    | React `<Activity>`, React only          | Vue native `<KeepAlive>`        | Not available               | Not available                    |
+| Entry points              | Main + `/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` | Main + `/ssr` | Main + `/ssr` |
 | Build tool                | tsdown                                  | tsdown                          | rollup + `@solidjs/compiler` | svelte-package                   |
 | Components                | JSX (.tsx)                              | `defineComponent` + `h()` (.ts) | JSX (.tsx)                  | `.svelte` SFC                    |
 | Composable files          | .tsx                                    | .ts                             | .tsx                        | `.svelte.ts`                     |

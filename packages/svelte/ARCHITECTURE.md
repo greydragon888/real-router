@@ -13,7 +13,7 @@
 
 ## Two Entry Points
 
-Two entry points via `package.json` `exports` — main + `/ssr` subpath (mirrors `@real-router/react/ssr`). Svelte has no equivalent of React's `<Activity>` API, so no modern/legacy split is needed.
+Two entry points via `package.json` `exports` — main + `/ssr` subpath (mirrors `@real-router/react/ssr`).
 
 ```
 @real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.63.0+)
@@ -129,13 +129,13 @@ A relative import names the published file whole: `./context.js`, `./composables
 | `memo()`                    | Required for optimization                                                       | Not needed                                       | Not needed                                          | Not needed                                |
 | Params stabilization        | `canonicalJson` in sources                                                      | `canonicalJson` in sources                       | `canonicalJson` in sources                          | `canonicalJson` in sources                |
 | Active class on Link        | `className` string concat                                                       | `class` string concat                            | `class` string concat                               | `class:` directive / string concat        |
-| `keepAlive` / Activity      | React 19.2+                                                                     | Vue native `<KeepAlive>`                         | Not available                                       | Not available                             |
+| `keepAlive` / Activity      | React `<Activity>`, React only                                                  | Vue native `<KeepAlive>`                         | Not available                                       | Not available                             |
 | Context mechanism           | `createContext` + Provider                                                      | `provide` / `inject` + `InjectionKey`            | `createContext` + Provider                          | `setContext` / `getContext` + string keys |
 | Context count               | 2 (React), 3 (Preact)                                                           | 3                                                | 2                                                   | 3                                         |
 | Components                  | JSX (.tsx)                                                                      | `defineComponent` + `h()` (.ts)                  | JSX (.tsx)                                          | `.svelte` SFC                             |
 | Composable files            | .tsx                                                                            | .ts                                              | .tsx                                                | `.svelte.ts`                              |
 | Build tool                  | tsdown                                                                          | tsdown                                           | rollup + `@solidjs/compiler`                        | svelte-package                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry) / `preact` >= 11.3.0               | `vue` >= 3.5.48                                  | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.63.0                        |
+| Peer dependency             | `react` >= 19.3.1 / `preact` >= 11.3.0                                          | `vue` >= 3.5.48                                  | `solid-js`, `@solidjs/web` >= 2.0.5 < 3.0.0         | `svelte` >= 5.63.0                        |
 | RouteView children          | Element type markers                                                            | `vnode.type === Match`                           | Symbol `$$type` markers                             | Named snippets (rest `$props()`)          |
 
 ### createReactiveSource

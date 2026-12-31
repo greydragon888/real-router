@@ -8,17 +8,11 @@
   "types": "./dist/esm/index.d.mts",
   "typesVersions": {
     "*": {
-      "legacy": [
-        "./dist/cjs/legacy.d.ts"
-      ],
       "ink": [
         "./dist/cjs/ink.d.ts"
       ],
       "ssr": [
         "./dist/cjs/ssr.d.ts"
-      ],
-      "legacy/ssr": [
-        "./dist/cjs/legacy.ssr.d.ts"
       ]
     }
   },
@@ -40,15 +34,6 @@
       },
       "import": "./dist/esm/index.mjs",
       "require": "./dist/cjs/index.js"
-    },
-    "./legacy": {
-      "@real-router/internal-source": "./src/legacy.ts",
-      "types": {
-        "import": "./dist/esm/legacy.d.mts",
-        "require": "./dist/cjs/legacy.d.ts"
-      },
-      "import": "./dist/esm/legacy.mjs",
-      "require": "./dist/cjs/legacy.js"
     },
     "./ink": {
       "@real-router/internal-source": "./src/ink.ts",
@@ -74,15 +59,6 @@
       },
       "import": "./dist/esm/ssr.mjs",
       "require": "./dist/cjs/ssr.js"
-    },
-    "./legacy/ssr": {
-      "@real-router/internal-source": "./src/legacy.ssr.ts",
-      "types": {
-        "import": "./dist/esm/legacy.ssr.d.mts",
-        "require": "./dist/cjs/legacy.ssr.d.ts"
-      },
-      "import": "./dist/esm/legacy.ssr.mjs",
-      "require": "./dist/cjs/legacy.ssr.js"
     }
   },
   "files": [
@@ -143,11 +119,11 @@
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.193.1",
-    "@types/react": ">=18.0.0",
-    "@types/react-dom": ">=18.0.0",
+    "@types/react": ">=19.3.0",
+    "@types/react-dom": ">=19.3.0",
     "ink": ">=8.0.0",
-    "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
+    "react": ">=19.3.1",
+    "react-dom": ">=19.3.1"
   },
   "peerDependenciesMeta": {
     "ink": {

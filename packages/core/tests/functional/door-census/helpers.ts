@@ -653,7 +653,7 @@ export const COMPONENTS: Record<string, readonly (readonly [string, Seeds])[]> =
         { kind: "destructure" },
       ],
       [
-        "packages/react/src/components/modern/RouteView/RouteView.tsx",
+        "packages/react/src/components/RouteView/RouteView.tsx",
         { kind: "destructure" },
       ],
       [

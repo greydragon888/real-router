@@ -1,4 +1,4 @@
-// Main entry point — React 19.2+
+// Main entry point
 //
 // Client-side hooks + components. SSR-aware components and hooks
 // (`<ClientOnly>`, `<ServerOnly>`, `<Await>`, `<Streamed>`, `useDeferred`)
@@ -6,7 +6,7 @@
 // `@real-router/react/ssr` to opt into the SSR-feature surface.
 
 // Components
-export { RouteView } from "./components/modern/RouteView";
+export { RouteView } from "./components/RouteView";
 
 export { Link } from "./components/Link";
 
@@ -55,7 +55,7 @@ export type {
   RouteViewMatchProps,
   RouteViewSelfProps,
   RouteViewNotFoundProps,
-} from "./components/modern/RouteView";
+} from "./components/RouteView";
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 

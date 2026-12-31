@@ -1,7 +1,7 @@
-// Ink entry point — React 19.3+ & Ink 8+
+// Ink entry point — Ink 8+
 
 // Components
-export { RouteView } from "./components/modern/RouteView";
+export { RouteView } from "./components/RouteView";
 
 export { InkLink } from "./components/InkLink";
 
@@ -46,7 +46,7 @@ export type {
   RouteViewMatchProps,
   RouteViewSelfProps,
   RouteViewNotFoundProps,
-} from "./components/modern/RouteView";
+} from "./components/RouteView";
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 

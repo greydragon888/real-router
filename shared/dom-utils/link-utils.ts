@@ -828,8 +828,7 @@ export function shallowEqual(
 
 /**
  * The props that hold an object a parent often writes inline, a new one on
- * every render. For a new `dangerouslySetInnerHTML` React 19.2 builds the
- * content of the `<a>` again, with the same html too.
+ * every render.
  *
  * ⚠ A handler has no place here. `shallowEqual` compares keys, and a function
  * has none of its own, so a new handler can pass for the old one (#3249).

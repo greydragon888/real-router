@@ -24,7 +24,7 @@ export type {
   RouteViewMatchProps,
   RouteViewSelfProps,
   RouteViewNotFoundProps,
-} from "./components/modern/RouteView";
+} from "./components/RouteView";
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 

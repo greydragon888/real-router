@@ -349,6 +349,50 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
         });
       });
 
+      // To the view inside the section the editor is a part of the list.
+      it.each([
+        ["a page that an outer view opens", () => {}],
+        [
+          "a 404 in the place of a page that an outer view opens",
+          () => {
+            router.navigateToNotFound("/nowhere");
+          },
+        ],
+      ])(
+        "the next page is still loading, and %s sends the visitor back (#3494)",
+        async (_page, takeAway) => {
+          open(() => (
+            <RouteView nodeName="">
+              <RouteView.Match segment="users.list.edit">
+                <Page id="Edit" />
+              </RouteView.Match>
+              <RouteView.Match segment="users" fallback="loading">
+                <RouteView nodeName="users">
+                  <RouteView.Match segment="list">
+                    <Page id="List" />
+                  </RouteView.Match>
+                  <RouteView.Match segment="view">
+                    <Never />
+                  </RouteView.Match>
+                </RouteView>
+              </RouteView.Match>
+            </RouteView>
+          ));
+          await go("users.list");
+          await go("users.view");
+          await act(async () => {
+            void router.navigate("users.list.edit");
+            takeAway();
+            await router.navigate("users.list").catch(() => {});
+          });
+
+          expect(outcome()).toStrictEqual({
+            heard: ["List: users.list to users.view"],
+            on: "users.list",
+          });
+        },
+      );
+
       it("a 404, and the next page is still loading in a view that follows the section", async () => {
         open(() => <Sections list={<Never />} />);
         act(() => {
@@ -405,6 +449,29 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
           expect(outcome()).toStrictEqual({ heard: [], on: "c" });
         },
       );
+
+      it("a 404 takes its place and redirects, keepAlive on the section around it", async () => {
+        open(() => (
+          <RouteView nodeName="">
+            <RouteView.Match segment="users" keepAlive>
+              <RouteView nodeName="users">
+                <RouteView.Match segment="list">
+                  <Page id="List" />
+                </RouteView.Match>
+              </RouteView>
+            </RouteView.Match>
+            <RouteView.NotFound>
+              <Redirect />
+            </RouteView.NotFound>
+          </RouteView>
+        ));
+        await go("users.list");
+        await act(async () => {
+          router.navigateToNotFound("/nowhere");
+        });
+
+        expect(outcome()).toStrictEqual({ heard: [], on: "c" });
+      });
 
       it("keepAlive keeps it, and it was under its fallback as it left", async () => {
         open(() => (
@@ -1172,34 +1239,61 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
       expect(heard.includes("List: users.list.edit to c")).toBe(isShown);
     });
 
-    it("a page of a router of its own, when the page around it has left", async () => {
-      const inner = createRouter([
-        { name: "one", path: "/one" },
-        { name: "two", path: "/two" },
-      ]);
+    describe("a page of a router of its own, when the page around it has left", () => {
+      let inner: Router;
 
-      await inner.start("/one");
-      open(() => (
-        <Suspense fallback="loading">
-          <RouteView nodeName="">
-            <RouteView.Match segment="a">
-              <RouterProvider router={inner}>
-                <Waits id="Inner" />
-              </RouterProvider>
-            </RouteView.Match>
-            <RouteView.Match segment="b">
-              <Never />
-            </RouteView.Match>
-          </RouteView>
-        </Suspense>
-      ));
-      await go("b");
-      await act(async () => {
-        await inner.navigate("two");
+      const openWith = async (page: ReactNode) => {
+        open(() => (
+          <Suspense fallback="loading">
+            <RouteView nodeName="">
+              <RouteView.Match segment="a">
+                <RouterProvider router={inner}>{page}</RouterProvider>
+              </RouteView.Match>
+              <RouteView.Match segment="b">
+                <Never />
+              </RouteView.Match>
+            </RouteView>
+          </Suspense>
+        ));
+        await go("b");
+      };
+
+      beforeEach(async () => {
+        inner = createRouter([
+          { name: "one", path: "/one" },
+          { name: "two", path: "/two" },
+        ]);
+        await inner.start("/one");
       });
-      inner.dispose();
 
-      expect(heard).toStrictEqual(["Inner: one to two"]);
+      afterEach(() => {
+        inner.dispose();
+      });
+
+      it("whose route is being left", async () => {
+        await openWith(<Waits id="Inner" />);
+        await act(async () => {
+          await inner.navigate("two");
+        });
+
+        expect(heard).toStrictEqual(["Inner: one to two"]);
+      });
+
+      it("whose route a 404 has taken away", async () => {
+        await openWith(
+          <RouteView nodeName="">
+            <RouteView.Match segment="one">
+              <Waits id="Inner" />
+            </RouteView.Match>
+          </RouteView>,
+        );
+        await act(async () => {
+          inner.navigateToNotFound("/nowhere");
+          await inner.navigate("two");
+        });
+
+        expect(heard).toStrictEqual(["Inner: @@router/UNKNOWN_ROUTE to two"]);
+      });
     });
 
     it("a layout that stays, with one subscription", async () => {

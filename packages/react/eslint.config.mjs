@@ -23,8 +23,6 @@ export default tsEslint.config(
     files: ["**/*.tsx"],
     rules: {
       ...eslintReact.configs["recommended-type-checked"].rules,
-      "@eslint-react/no-use-context": "off",
-      "@eslint-react/no-context-provider": "off",
       // Experimental rules (useful for library code)
       "@eslint-react/immutability": "warn",
       "@eslint-react/refs": "warn",
@@ -86,12 +84,12 @@ export default tsEslint.config(
 
   // ── White-box guard ────────────────────────────────────────────────────
   //    A functional test reaches the adapter the way a consumer does: through
-  //    an entry of `@real-router/react` (`/ssr`, `/legacy`, `/legacy/ssr`,
-  //    `/ink`), never a `src` path. `tests/helpers/**` is held too, so a helper
-  //    cannot carry an internal into a functional test. A branch no public path
-  //    reaches is a dead-code finding, not a reason for a direct test. The
-  //    other tiers (`integration`, `performance`, `property`, `stress`) are out
-  //    of scope. A genuine exception is an `ignores` entry here with its reason.
+  //    an entry of `@real-router/react` (`/ssr`, `/ink`), never a `src` path.
+  //    `tests/helpers/**` is held too, so a helper cannot carry an internal into
+  //    a functional test. A branch no public path reaches is a dead-code
+  //    finding, not a reason for a direct test. The other tiers (`integration`,
+  //    `performance`, `property`, `stress`) are out of scope. A genuine
+  //    exception is an `ignores` entry here with its reason.
   //    ⚠ The rule reads static imports and re-exports only: a path inside
   //    `import()` or `vi.mock(…)` passes it.
   {
