@@ -19,6 +19,10 @@ export interface Page {
   ownExit: (handler: RouteExitHandler) => RouteExitHandler;
   /** Called by a `<RouteView>` that has shown a route before, as it opens another page. */
   turn: () => void;
+  /** The route that Svelte has shown last. */
+  shown: () => State | undefined;
+  /** Whether the views would keep the page for `route`. */
+  keeps: (route: State) => boolean;
 }
 
 /** Under the router, for a widget on a page may have one of its own. */
@@ -32,6 +36,8 @@ export function getPage(router: Router): Page {
     getContext<Page | undefined>(router) ?? {
       ownExit: (handler) => handler,
       turn: () => {},
+      shown: () => undefined,
+      keeps: () => true,
     }
   );
 }
@@ -118,6 +124,8 @@ export function setRootPage(
       turned = begun;
       around.turn();
     },
+    shown: () => ended,
+    keeps: around.keeps,
   });
 
   return (children) => {

@@ -1,4 +1,4 @@
-import { guardLeaveListener } from "@real-router/sources";
+import { createRouteExitGate } from "@real-router/sources";
 import { onSettled, runWithOwner, untrack } from "solid-js";
 
 import { usePage } from "../page";
@@ -52,13 +52,19 @@ export type RouteExitHandler = (
  *     sends the visitor on from its body (#3463). Around the pages, and on a
  *     page that the application switches itself, the handler may then run in the
  *     next microtask: Solid has not said before whether the component stays.
- *     Until Solid shows a route, the page on the screen hears the exit from it as
- *     well: of two navigations in one task, both.
  *
  * Returns nothing. The subscription lives from `onSettled` to the cleanup of
  * the component, so a page left before Solid has shown it runs no handler
  * (#3138): one that waits for its data, or stands under a `<Loading>` with its
  * fallback on the page.
+ *
+ * **A route that is left before Solid shows it (#3484):** the second of two
+ * navigations in one task leaves it so, unless a handler held the first. The page
+ * before is still on the screen. In a `<RouteView>` it has had its exit, and the
+ * handler runs again only as the router leaves a route of its own, or comes back
+ * to one. Around the view, and on a page that the application switches itself, the
+ * handler runs for each one. The router waits for it no longer than the component
+ * is there, and a later error refuses nothing.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -130,16 +136,23 @@ export function useRouteExit(
   const skipSameRoute = options?.skipSameRoute ?? true;
 
   // The handler is captured at init (Solid composables run once).
-  const onExit = usePage(router).ownExit(handler);
+  const page = usePage(router);
+  const gate = createRouteExitGate(page.ownExit(handler), page, {
+    skipSameRoute,
+  });
 
+  // The guards and the Promise passthrough live in the shared gate
+  // (@real-router/sources, #1435, #3484).
   // A page may navigate from its body, and the handler is no part of that page: it
   // may write a signal, and a read in it is not one of the page's.
-  const onLeave: RouteExitHandler = (context) =>
-    runWithOwner(null, () => untrack(() => onExit(context)));
+  onSettled(() => {
+    const off = router.subscribeLeave((leave) =>
+      runWithOwner(null, () => untrack(() => gate.onLeave(leave))),
+    );
 
-  // The same-route + reentrant-abort guards and the Promise passthrough live
-  // in the shared listener (@real-router/sources, #1435).
-  onSettled(() =>
-    router.subscribeLeave(guardLeaveListener(onLeave, { skipSameRoute })),
-  );
+    return () => {
+      off();
+      gate.release();
+    };
+  });
 }

@@ -60,7 +60,7 @@ src/
 │   ├── useIsActiveRoute.tsx    # Delegates to shared createActiveSource builder (#1427): default opts + non-empty name → createActiveNameSelector fast path (#1249), else cached createActiveRouteSource; useMemo-wrapped
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx        # Wraps subscribeLeave with abort + same-route guards + handler ref; hears the router from its `useEffect` to the unmount
+│   ├── useRouteExit.tsx        # Wraps subscribeLeave with abort + same-route guards + handler ref; hears the router from its `useEffect` to the unmount, and asks the page around it whether it has had its exit (#3484)
 │   ├── useRouteEnter.tsx       # Fires at mount and on later navigations via useRoute() snapshot + transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/
@@ -91,7 +91,7 @@ src/
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.tsx
-├── context.ts                  # RouterContext, RouteContext, NavigatorContext + createUseContextOrThrow factory
+├── context.ts                  # RouterContext, RouteContext, NavigatorContext + createUseContextOrThrow factory, and the internal PageContext — the page that a component is on
 ├── useSyncExternalStore.ts     # The adapter's own: listens before the paint as well, where the one of preact/compat does after it alone (#3270)
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
@@ -137,6 +137,8 @@ dist/
 - `NavigatorContext` - Navigator (stable ref, derived from router)
 - `RouteContext` - Navigator + current route + previous route (reactive): `{ navigator: Navigator } & RouteState`
 
+`PageContext` is internal: the page that a component is on, for `useRouteExit` (#3484). `RouterProvider` gives the root around all the views, and each `<RouteView>` gives the page that it shows (ARCHITECTURE.md § The Page a Component Is On). A navigation does not change the value, so it renders nothing.
+
 **Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`) via a `useSyncExternalStore` of the adapter's own: the algorithm of the one in `preact/compat`, with an early listener from `useLayoutEffect` until its `useEffect`, so a navigation that lands before the paint is in the painted frame (#3270; ARCHITECTURE.md § The Adapter's Own `useSyncExternalStore`). `RouterErrorBoundary` consumes `createDismissableError`, which wraps the cached `getErrorSource` with dismissal state.
 
 A subscription that is to stay goes into `useEffect`, not into `useLayoutEffect`: Preact runs the layout effects of a first render that suspended with those of its retry, and never cleans them up (#3470).
@@ -151,7 +153,7 @@ A subscription that is to stay goes into `useEffect`, not into `useLayoutEffect`
 | `useRouteNode(name)`               | Subscribe to specific node                                                                                                                                      | Only when node active/inactive                                                                             |
 | `useRouteUtils()`                  | Get RouteUtils instance                                                                                                                                         | Never                                                                                                      |
 | `useRouterTransition()`            | Track transition lifecycle — `{ isTransitioning, isLeaveApproved, toRoute, fromRoute }`                                                                         | On transition start/end                                                                                    |
-| `useRouteExit(handler, options?)`  | Subscribe to `router.subscribeLeave` with `signal.aborted` pre-check, same-route skip and stable handler-ref. Hears the router from its `useEffect` on. Returns `void`. | Never (subscription stable across renders)                                                                 |
+| `useRouteExit(handler, options?)`  | Subscribe to `router.subscribeLeave` with `signal.aborted` pre-check, same-route skip, own-page skip and stable handler-ref. Hears the router from its `useEffect` on. Returns `void`. | Never (subscription stable across renders)                                                                 |
 | `useRouteEnter(handler, options?)` | Fire `handler` at mount and on each later navigation while mounted; uses `useRoute()` snapshot + `route.transition.from` for skip-initial / skip-same-route. | Every navigation (host component reads `useRoute()`); handler ref + subscription are stable across renders |
 
 ## Differences from React Adapter

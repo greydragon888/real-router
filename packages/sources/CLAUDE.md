@@ -38,6 +38,7 @@ Framework-agnostic route-window guards shared by every adapter's `useRouteEnter`
 |--------|---------|
 | `createRouteEnterGate()` | Returns a stateful decision closure `(route, previousRoute, skipSameRoute) => RouteEnterContext \| null`. Owns the canonical enter-guard superset (`!route` → skip-initial → same-route → dedupe → `!previousRoute`) + the dedupe state: one `route.transition` dispatches at most once, so neither React StrictMode's second effect pass nor a page that stays through `routes.replace()` enters again (#2946). A state that came without a `previousRoute` is answered when it comes again with one. Returns the context to dispatch, or `null` to skip. `skipSameRoute` is **per-call** (not a factory option) so a React ref-held gate honors an options flip without resetting dedupe. |
 | `guardLeaveListener(handler, { skipSameRoute? })` | Pure HOF returning a core `subscribeLeave` listener: same-route skip → reentrant-abort pre-check → **passthrough** (`return handler(ctx)`, so the returned Promise blocks the transition). The `LeaveFn` return type is derived via `Parameters<Router["subscribeLeave"]>[0]` (core doesn't re-export it). |
+| `createRouteExitGate(handler, { shown, keeps }, { skipSameRoute? })` | `guardLeaveListener` for an adapter that shows a route after the router has announced it: every one but Angular (#3484). `shown()` is the route that the framework has shown last, `keeps(route)` whether the views around the component would keep its page for a route. A navigation may leave a route that is not on the screen yet. A page that has had its exit hears that one only if the route is its own, or if the router comes back to one of its own, and the router waits for a handler no longer than its component is there: the adapter calls `release` as it goes. Where `shown()` is `undefined` it is `guardLeaveListener` alone. |
 
 ### Types
 
@@ -52,6 +53,7 @@ Framework-agnostic route-window guards shared by every adapter's `useRouteEnter`
 | `ActiveNameSelector` | Interface of `createActiveNameSelector` return (`subscribe`, `isActive`, `destroy`) |
 | `RouteEnterContext` / `RouteEnterGate` | `createRouteEnterGate` context (`{ route, previousRoute }`, both non-nullable `State`) + the returned gate closure type |
 | `RouteExitContext` / `UseRouteExitOptions` | `guardLeaveListener` context (`{ route, nextRoute, signal }`) + options (`{ skipSameRoute? }`). Deliberately re-state core `LeaveState`'s shape under the adapter-canonical names so adapters can re-export them verbatim |
+| `ExitPage` / `RouteExitGate` | What `createRouteExitGate` asks of the adapter (`{ shown, keeps }`), and what it returns (`{ onLeave, release }`): the `subscribeLeave` listener, and the call for a component that goes |
 
 All factories return `RouterSource<T>` **except `createActiveNameSelector`**, which returns an `ActiveNameSelector` (see the row above — the `subscribe` accepts a route-name argument and there is no `getSnapshot()`), and `primeErrorSource`, which returns `void`:
 
@@ -257,6 +259,7 @@ src/
 ├── createActiveNameSelector.ts  — shared active-name selector (Link fast-path)
 ├── createRouteEnterGate.ts      — route-enter guard gate (stateful decision closure, #1435)
 ├── guardLeaveListener.ts        — route-exit guard HOF (subscribeLeave listener wrapper, #1435)
+├── createRouteExitGate.ts       — route-exit gate: guardLeaveListener while the screen is behind the router (#3484)
 ├── canonicalJson.ts             — cache keys: the bag's keys sorted, each value spelled as core compares it
 ├── normalizeActiveOptions.ts    — DEFAULT_ACTIVE_OPTIONS + normalizer
 ├── routeSnapshot.ts             — `nodeRoute` (what a node source shows), `isSameNotFoundPage` (the one announcement kept back) and `catchUpSnapshot` (the route/node catch-up)

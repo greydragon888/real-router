@@ -4,7 +4,7 @@
 
 /**
  * `useRouteExit` in the pages of an application: a page hears the navigations
- * that leave its route, and no other (#3375).
+ * that leave its route, and no other (#3375) but the way back to it (#3484).
  */
 
 import { test, fc } from "@fast-check/vitest";
@@ -51,6 +51,7 @@ const PAGES_OF: Record<string, readonly string[]> = {
 };
 const ROUTES = Object.keys(PAGES_OF);
 const PAGES = [...new Set(Object.values(PAGES_OF).flat())];
+const INNER_PAGES = new Set(Object.values(PAGES_OF).map(([, inner]) => inner));
 
 const arbPage = fc.record({
   keepAlive: fc.boolean(),
@@ -75,11 +76,22 @@ const arbApp = fc.record({
   isStrict: fc.boolean(),
 });
 
-/** The visitor goes to a route, or a page starts to wait for its data. */
+/**
+ * The visitor goes to a route, by way of others in the same task as a redirect does
+ * (#3484), or a page starts to wait for its data.
+ */
 const arbStep = fc.oneof(
-  { weight: 4, arbitrary: fc.record({ go: fc.constantFrom(...ROUTES) }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      go: fc.array(fc.constantFrom(...ROUTES), { minLength: 1, maxLength: 3 }),
+    }),
+  },
   { weight: 1, arbitrary: fc.record({ wait: fc.constantFrom(...PAGES) }) },
 );
+
+type App = typeof arbApp extends fc.Arbitrary<infer Value> ? Value : never;
+type Step = typeof arbStep extends fc.Arbitrary<infer Value> ? Value : never;
 
 /** An app whose pages open at once, but for the ones given. */
 const appWith = (
@@ -115,38 +127,51 @@ describe("useRouteExit", () => {
   test.prop([arbApp, fc.array(arbStep, { minLength: 2, maxLength: 7 })], {
     numRuns: NUM_RUNS.thorough,
     examples: [
-      [appWith({ b: { opens: "and redirects to c" } }), [{ go: "b" }]],
+      [appWith({ b: { opens: "and redirects to c" } }), [{ go: ["b"] }]],
       [
         appWith({
           a: { keepAlive: true },
           b: { opens: "and redirects to c" },
         }),
-        [{ go: "b" }],
+        [{ go: ["b"] }],
       ],
       [
         appWith({ b: { opens: "and redirects to c" } }, "a switch"),
-        [{ go: "b" }],
+        [{ go: ["b"] }],
       ],
       [
         appWith({ b: { opens: "never" } }, "views under a <Suspense>"),
-        [{ go: "b" }, { go: "c" }],
+        [{ go: ["b"] }, { go: ["c"] }],
       ],
       [
         appWith({ view: { opens: "never" } }, "views under a <Suspense>"),
-        [{ go: "users.list" }, { go: "users.view" }, { go: "c" }],
+        [{ go: ["users.list"] }, { go: ["users.view"] }, { go: ["c"] }],
       ],
       [
         appWith({ edit: { opens: "never" } }, "views under a <Suspense>"),
-        [{ go: "users.list" }, { go: "users.list.edit" }, { go: "c" }],
+        [{ go: ["users.list"] }, { go: ["users.list.edit"] }, { go: ["c"] }],
       ],
-      [appWith({ a: { hasFallback: true } }), [{ wait: "a" }, { go: "c" }]],
+      [appWith({ a: { hasFallback: true } }), [{ wait: "a" }, { go: ["c"] }]],
       [
         appWith({ 404: { opens: "never" } }, "views under a <Suspense>"),
-        [{ go: UNKNOWN_ROUTE }, { go: "c" }],
+        [{ go: [UNKNOWN_ROUTE] }, { go: ["c"] }],
+      ],
+      ...SHOWN_BY.map((shownBy): [App, Step[]] => [
+        appWith({}, shownBy),
+        [{ go: ["b", "c"] }],
+      ]),
+      ...SHOWN_BY.map((shownBy): [App, Step[]] => [
+        appWith({}, shownBy),
+        [{ go: ["b", "a", "c"] }],
+      ]),
+      [appWith({ b: { opens: "never" } }), [{ go: ["b"] }, { go: ["c"] }]],
+      [
+        appWith({ users: { hasFallback: true } }),
+        [{ go: ["users.view"] }, { wait: "view" }, { go: ["a", "users.list"] }],
       ],
     ],
   })(
-    "a page hears the navigations that leave its route, and no other",
+    "a page hears the navigations that leave its route, and no other but the way back to it",
     async ({ pages, shownBy, isStrict }, steps) => {
       const router = createRouter([
         { name: "a", path: "/a" },
@@ -169,6 +194,10 @@ describe("useRouteExit", () => {
       const mounted = new Set<string>();
       /** The same, and the pages that are opening in this commit. */
       const opened = new Set<string>();
+      /** The pages that React has neither removed nor hidden, and the views around them. */
+      const onScreen = new Set<string>();
+      /** The pages that have had their exit since React has shown a route last. */
+      const exited = new Set<string>();
       const waits = new Map<string, () => void>();
       /** The pages that wait for something, or have waited. */
       const waiting = new Set(
@@ -177,6 +206,8 @@ describe("useRouteExit", () => {
       const refusals: unknown[] = [];
       /** For each navigation, the pages that it leaves and the ones that heard it. */
       const leaves: { left: Set<string>; heard: string[] }[] = [];
+      /** The visitor goes on: React has not rendered since. */
+      let isInOneTask = false;
 
       const go = (name: string) =>
         router.navigate(name).catch((error: unknown) => {
@@ -189,21 +220,64 @@ describe("useRouteExit", () => {
         });
 
       await router.start("/a");
-      // The router asks no page as it goes to a 404. While the page of the 404 is
-      // still loading, the one before it has its exit as the 404 is left.
-      const pagesLeft = ({ name, transition: { from } }: State) => {
-        if (name !== UNKNOWN_ROUTE || opened.has("404")) {
-          return PAGES_OF[name];
+      const isLeft = (
+        page: string,
+        { name, transition: { from } }: State,
+        nextRoute: State,
+      ) => {
+        if (PAGES_OF[name].includes(page)) {
+          return true;
         }
 
-        return from === UNKNOWN_ROUTE ? PAGES : PAGES_OF[from!];
+        if (exited.has(page)) {
+          if (!PAGES_OF[nextRoute.name].includes(page)) {
+            return false;
+          }
+
+          // It may wait under a fallback of its own, still in its place in the view.
+          if (onScreen.has(INNER_PAGES.has(page) ? "users" : "views")) {
+            return true;
+          }
+        }
+
+        // The router asks no page as it goes to a 404. While the page of the 404 is
+        // still loading, the one before it has its exit as the 404 is left. So does,
+        // with the next navigation, a page that has sent the visitor on as it opened
+        // and is still there.
+        return (
+          onScreen.has(page) ||
+          (name === UNKNOWN_ROUTE &&
+            !opened.has("404") &&
+            (from === UNKNOWN_ROUTE || PAGES_OF[from!].includes(page)))
+        );
       };
 
-      router.subscribeLeave(({ route }) => {
-        const left = pagesLeft(route).filter((page) => mounted.has(page));
+      router.subscribeLeave(({ route, nextRoute }) => {
+        // Nothing tells the hook which page a `switch` shows, so the one that React
+        // is about to remove hears each navigation.
+        const hearsAll = shownBy === "a switch" && isInOneTask;
+        const left = [...mounted].filter(
+          (page) => hearsAll || isLeft(page, route, nextRoute),
+        );
 
         leaves.push({ left: new Set(left), heard: [] });
+
+        for (const page of left) {
+          if (!PAGES_OF[nextRoute.name].includes(page)) {
+            exited.add(page);
+          }
+        }
       });
+
+      function Header(): null {
+        const { route } = useRoute();
+
+        useLayoutEffect(() => {
+          exited.clear();
+        }, [route]);
+
+        return null;
+      }
 
       function Page({
         id,
@@ -218,10 +292,15 @@ describe("useRouteExit", () => {
         });
         useLayoutEffect(() => {
           opened.add(id);
+          onScreen.add(id);
 
           if (opens === "and redirects to c") {
             void go("c");
           }
+
+          return () => {
+            onScreen.delete(id);
+          };
         }, [id, opens]);
         useEffect(() => {
           mounted.add(id);
@@ -241,11 +320,9 @@ describe("useRouteExit", () => {
 
       // A page that waits is under a <Suspense>, its own or the one around the
       // views. With none React keeps the page that has left on the screen, and
-      // that one hears on.
+      // page a, where the application opens, has none before it.
       const fallbackOf = (id: string) =>
-        (pages[id].hasFallback || shownBy !== "views under a <Suspense>") && {
-          fallback: "loading",
-        };
+        (pages[id].hasFallback || id === "a") && { fallback: "loading" };
       const match = (id: string, segment: string, children?: ReactNode) =>
         h(RouteView.Match, {
           segment,
@@ -294,14 +371,28 @@ describe("useRouteExit", () => {
         return open(page, inner && open(inner));
       }
 
+      function BesideViews(): null {
+        useLayoutEffect(() => {
+          onScreen.add("views");
+
+          return () => {
+            onScreen.delete("views");
+          };
+        }, []);
+
+        return null;
+      }
+
       const apps: Record<ShownBy, ReactElement> = {
-        views,
-        "views under a <Suspense>": h(Suspense, null, views),
+        views: h(Fragment, null, h(BesideViews), views),
+        "views under a <Suspense>": h(Suspense, null, h(BesideViews), views),
         "a switch": h(Switch),
       };
 
       configure({ reactStrictMode: isStrict });
-      render(h(RouterProvider, { router, children: apps[shownBy] }));
+      render(
+        h(RouterProvider, { router, children: [h(Header), apps[shownBy]] }),
+      );
 
       for (const step of steps) {
         const [page] = PAGES_OF[router.getState()!.name];
@@ -312,7 +403,7 @@ describe("useRouteExit", () => {
           shownBy === "a switch" &&
           waiting.has(page) &&
           "go" in step &&
-          PAGES_OF[step.go][0] === page
+          PAGES_OF[step.go.at(-1)!][0] === page
         ) {
           continue;
         }
@@ -321,10 +412,18 @@ describe("useRouteExit", () => {
           if ("wait" in step) {
             waiting.add(step.wait);
             waits.get(step.wait)?.();
-          } else if (step.go === UNKNOWN_ROUTE) {
-            router.navigateToNotFound("/nowhere");
           } else {
-            await go(step.go);
+            isInOneTask = true;
+
+            for (const name of step.go) {
+              if (name === UNKNOWN_ROUTE) {
+                router.navigateToNotFound("/nowhere");
+              } else {
+                void go(name);
+              }
+            }
+
+            isInOneTask = false;
           }
         });
 

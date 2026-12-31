@@ -485,6 +485,8 @@ describe("door total (#2303)", () => {
     // "a shape with a required method is a contract" holds the rule.
     Browser: "handed-in contract",
     NavigationBrowser: "handed-in contract",
+    // The same for the authors of an adapter: what `createRouteExitGate` asks.
+    ExitPage: "handed-in contract",
     // A function an application attaches to a route — counted as the augmented
     // `Route.preload` slot, not twice as its own type.
     PreloadTarget: "callback contract",
@@ -506,6 +508,7 @@ describe("door total (#2303)", () => {
     RouteContext: "output",
     RouteEnterContext: "output — handed TO the handler an application writes",
     RouteExitContext: "output — handed TO the handler an application writes",
+    RouteExitGate: "output — `createRouteExitGate()` mints it",
     RouteNodeSnapshot: "output",
     RouterContextValue: "output",
     RouterErrorSnapshot: "output",
@@ -1253,6 +1256,8 @@ describe("door total (#2303)", () => {
       "handed-in contract — the slots `browserPluginFactory.browser` and `hashPluginFactory.browser` are counted",
     NavigationBrowser:
       "handed-in contract — the slot `navigationPluginFactory.browser` is counted",
+    ExitPage:
+      "handed-in contract — by an adapter alone: no published signature an application calls takes one",
     ClientRouterSetup:
       "excluded by decision — Angular builds a router rather than being handed one",
     ServerRenderContext:
@@ -1433,6 +1438,7 @@ describe("door total (#2303)", () => {
         "replaceEntryState",
         "replaceState",
       ],
+      ExitPage: ["keeps", "shown"],
       NavigationBrowser: [
         "addNavigateListener",
         "currentEntry",

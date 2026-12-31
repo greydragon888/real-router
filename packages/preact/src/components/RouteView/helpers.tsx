@@ -187,3 +187,15 @@ export function buildRenderList(
 
   return { rendered, activeMatchFound };
 }
+
+/** The key of the slot that a view shows for a route. */
+export function getSlotKey(
+  elements: VNode[],
+  routeName: string,
+  nodeName: string,
+): unknown {
+  // Outside of its node a view shows nothing, and the walk can throw there.
+  return nodeName === "" || `${routeName}.`.startsWith(`${nodeName}.`)
+    ? buildRenderList(elements, routeName, nodeName).rendered.at(0)?.key
+    : undefined;
+}

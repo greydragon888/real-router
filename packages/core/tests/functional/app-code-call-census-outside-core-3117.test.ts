@@ -390,7 +390,10 @@ const HOPS = new Map<string, string>([
     "packages/preload-plugin/src/plugin.ts › PreloadPlugin.#removeExtensions",
     CORES,
   ],
-  ["packages/react/src/components/modern/RouteView/Slot.tsx › SlotHears", OWN],
+  [
+    "packages/react/src/components/modern/RouteView/Slot.tsx › ViewAnswers",
+    OWN,
+  ],
   ["packages/react/src/context.ts", OWN],
   ["packages/route-utils/src", OWN],
   [
@@ -457,6 +460,7 @@ const HOPS = new Map<string, string>([
   ["packages/svelte/src/page.svelte.ts", OWN],
   ["packages/validation-plugin/src", OWN],
   ["packages/vue/src/RouterProvider.ts", OWN],
+  ["packages/vue/src/context.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
   ["packages/vue/src/setupRouteProvision.ts", OWN],
   ["packages/vue/src/useIsAwake.ts", OWN],
@@ -1126,7 +1130,7 @@ const RESULTS = new Map<string, string>([
     PLATFORM_STANDARD,
   ],
   [
-    "packages/solid/src/hooks/useRouteExit.tsx › onLeave › call:RouteExitHandler",
+    "packages/solid/src/hooks/useRouteExit.tsx › useRouteExit › call:LeaveFn",
     "consumed:subscribeLeave",
   ],
   [
@@ -1134,8 +1138,24 @@ const RESULTS = new Map<string, string>([
     "consumed:subscribeLeave",
   ],
   [
+    "packages/sources/src/createRouteExitGate.ts › createRouteExitGate › call:ExitPage.keeps",
+    TYPED_VALUE,
+  ],
+  [
+    "packages/sources/src/createRouteExitGate.ts › createRouteExitGate › call:ExitPage.shown",
+    TYPED_VALUE,
+  ],
+  [
+    "packages/sources/src/createRouteExitGate.ts › createRouteExitGate › call:LeaveHandler",
+    "returned:createRouteExitGate",
+  ],
+  [
+    "packages/sources/src/createRouteExitGate.ts › createRouteExitGate › then:Promise.race",
+    "returned:createRouteExitGate",
+  ],
+  [
     "packages/sources/src/guardLeaveListener.ts › guardLeaveListener › call:LeaveHandler",
-    "returned:guardLeaveListener",
+    "returned:createRouteExitGate",
   ],
   [
     "packages/sources/src/internal/notifyIsolated.ts › notifyIsolated › call:notifyIsolated().listener",
@@ -1170,7 +1190,7 @@ const RESULTS = new Map<string, string>([
     PLATFORM_STANDARD,
   ],
   [
-    "packages/svelte/src/composables/useRouteExit.svelte.ts › onLeave › call:RouteExitHandler",
+    "packages/svelte/src/composables/useRouteExit.svelte.ts › useRouteExit › call:LeaveFn",
     "consumed:subscribeLeave",
   ],
   [
@@ -1584,6 +1604,7 @@ const TOKEN_NAMES = new Set([
   "onClick",
   "onError",
   "onExit",
+  "onLeave",
   "onSelect",
   "operator",
   "predicate",
@@ -1620,6 +1641,9 @@ const TYPE_ONLY_NAMES = new Set([
   "traverseTo",
   "updateCurrentEntry",
   "write",
+  // What an adapter answers a gate of `sources`.
+  "keeps",
+  "shown",
   // An observer's and a subscription's members, and a plugin's `teardown`.
   "complete",
   "error",

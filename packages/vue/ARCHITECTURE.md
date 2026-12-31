@@ -45,12 +45,12 @@ src/
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # /ssr — SSR-feature subpath (8 exports)
 ├── RouterProvider.ts           # Context provider — wires router to Vue tree
-├── context.ts                  # Triple Injection Key Pattern (public: RouterKey/NavigatorKey/RouteKey) + @internal HTTP_STATUS_KEY for /ssr
+├── context.ts                  # Triple Injection Key Pattern (public: RouterKey/NavigatorKey/RouteKey) + @internal HTTP_STATUS_KEY for /ssr and PageKey for useRouteExit
 ├── types.ts                    # RouteContext, LinkProps (with the `hash` prop)
 ├── constants.ts                # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
 ├── createRouterPlugin.ts       # Vue Plugin factory (for app.use())
 ├── useRefFromSource.ts         # Ref bridge — converts RouterSource to ShallowRef
-├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
+├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin), and the root page
 ├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
 ├── untracked.ts                # Internal — runs a function whose reads are no dependency of the effect around it, for useRouteExit
 ├── composables/
@@ -60,7 +60,7 @@ src/
 │   ├── useRouteNode.ts         # Node-scoped subscription via useRefFromSource (computed over shallowRef snapshot)
 │   ├── useRouteUtils.ts        # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.ts  # Transition lifecycle ShallowRef (isTransitioning, toRoute, fromRoute)
-│   ├── useRouteExit.ts         # Wrap subscribeLeave with abort + same-route guards (handler captured in setup())
+│   ├── useRouteExit.ts         # Wrap subscribeLeave with abort + same-route + own-page guards (handler captured in setup())
 │   ├── useRouteEnter.ts        # Fire at mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts          # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/
@@ -134,7 +134,8 @@ Three separate injection keys serve different update frequencies:
 RouterProvider
 ├── provide(RouterKey, router)                              # Stable — never changes
 ├── provide(NavigatorKey, navigator)                        # Stable — derived from router
-└── provide(RouteKey, { navigator, route, previousRoute }) # Reactive — ShallowRefs update on navigation
+├── provide(RouteKey, { navigator, route, previousRoute }) # Reactive — ShallowRefs update on navigation
+└── provide(PageKey, the root page)                         # Internal; each <RouteView> provides a page of its own
     └── {slots.default?.()}
 ```
 
@@ -147,6 +148,15 @@ Vue's `provide`/`inject` system doesn't have the same re-render coupling as Reac
 | `RouterKey`    | `Router` instance                                             | No — stable object reference    | `useRouter`, `useRouteUtils`, `useRouterTransition`, `useRouteNode` |
 | `NavigatorKey` | `Navigator`                                                   | No — stable object reference    | `useNavigator`                                                      |
 | `RouteKey`     | `{ navigator, route: ShallowRef, previousRoute: ShallowRef }` | Yes — refs update on navigation | `useRoute`                                                          |
+
+### The Page a Component Is On
+
+The docblock of `useRouteExit` says which exits a page hears. The composable asks the page that its component is on, which the internal `PageKey` gives. A page may hold a provider with another router, so each of the two questions names one:
+
+- **`shown`**: the route that Vue has shown last. `setupRouteProvision` marks it one `nextTick` after the post-flush callbacks. A `render()` of the application may run these ahead of the components that show the route.
+- **`keeps`**: whether the views would keep the page for a route. A `<RouteView>` compares the slot that it has drawn last with the one that it would draw, and every view around the component answers.
+
+`createRouteExitGate` of `@real-router/sources` decides by the two answers. The composable calls its `release` as the component goes, and as it falls asleep under a `<KeepAlive>`.
 
 ## Subscription Patterns
 

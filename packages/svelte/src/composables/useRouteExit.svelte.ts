@@ -1,4 +1,4 @@
-import { guardLeaveListener } from "@real-router/sources";
+import { createRouteExitGate } from "@real-router/sources";
 import { untrack } from "svelte";
 
 import { getPage } from "../page.svelte.js";
@@ -50,8 +50,7 @@ export type RouteExitHandler = (
  *     sends the visitor on from its `<script>` (#3463). Around the pages, and on
  *     a page that the application switches itself, the handler may then run in
  *     the next microtask: Svelte has not said before whether the component
- *     stays. Until Svelte shows a route, the page on the screen hears the exit
- *     from it as well: of two navigations in one task, both.
+ *     stays.
  *
  * The handler goes with the component. Must be called during component
  * initialization (synchronous in `<script>`).
@@ -61,6 +60,14 @@ export type RouteExitHandler = (
  * that sends the visitor on from its `<script>` or an `$effect.pre`, or from an
  * `$effect` or `onMount` that runs first: of a component in it, or its own above
  * this call. So is one left while its `<script>` waits for an `await`.
+ *
+ * **A route that is left before Svelte shows it (#3484):** the second of two
+ * navigations in one task leaves it so, unless a handler held the first. The page
+ * before is still on the screen. In a `<RouteView>` it has had its exit, and the
+ * handler runs again only as the router leaves a route of its own, or comes back
+ * to one. Around the view, and on a page that the application switches itself, the
+ * handler runs for each one. The router waits for it no longer than the component
+ * is there, and a later error refuses nothing.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -130,14 +137,22 @@ export function useRouteExit(
   const skipSameRoute = options?.skipSameRoute ?? true;
 
   // The handler is captured at init (Svelte composables run once).
-  const onExit = getPage(router).ownExit(handler);
+  const page = getPage(router);
+  const gate = createRouteExitGate(page.ownExit(handler), page, {
+    skipSameRoute,
+  });
 
+  // The guards and the Promise passthrough live in the shared gate
+  // (@real-router/sources, #1435, #3484).
   // An effect of the app may navigate. What the handler reads is not its dependency.
-  const onLeave: RouteExitHandler = (context) => untrack(() => onExit(context));
+  $effect(() => {
+    const off = router.subscribeLeave((leave) =>
+      untrack(() => gate.onLeave(leave)),
+    );
 
-  // The same-route + reentrant-abort guards and the Promise passthrough live
-  // in the shared listener (@real-router/sources, #1435).
-  $effect(() =>
-    router.subscribeLeave(guardLeaveListener(onLeave, { skipSameRoute })),
-  );
+    return () => {
+      off();
+      gate.release();
+    };
+  });
 }

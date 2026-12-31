@@ -297,6 +297,26 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
         },
       );
 
+      it("the next page is still loading, with no <Suspense> around, and React keeps the page on the screen", async () => {
+        open(() => (
+          <RouteView nodeName="">
+            <RouteView.Match segment="a">
+              <Page id="A" />
+            </RouteView.Match>
+            <RouteView.Match segment="b">
+              <Never />
+            </RouteView.Match>
+          </RouteView>
+        ));
+        await go("b");
+
+        expect(screen.getByText("A")).toBeVisible();
+
+        await go("c");
+
+        expect(outcome()).toStrictEqual({ heard: ["A: a to b"], on: "c" });
+      });
+
       it("the next page is still loading, and it opens in an outer view", async () => {
         open(() => (
           <Suspense fallback="loading">
@@ -650,7 +670,7 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
       });
     });
 
-    it("a layout, when two components inside it redirect, one after the other", async () => {
+    it("a layout, once, when two components inside it redirect, one after the other", async () => {
       configure({ reactStrictMode: false });
 
       function RedirectToB(): null {
@@ -679,11 +699,7 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
       await go("users.view");
 
       expect(outcome()).toStrictEqual({
-        heard: [
-          "Layout: users.list to users.view",
-          "Layout: users.view to c",
-          "Layout: c to b",
-        ],
+        heard: ["Layout: users.list to users.view", "Layout: users.view to c"],
         on: "b",
       });
     });
@@ -939,20 +955,6 @@ describe("useRouteExit and the page that is being left (#3375)", () => {
           });
         },
       );
-
-      it("that React keeps there while the next page loads, with no <Suspense> around", async () => {
-        open(View);
-        await go("b");
-
-        expect(screen.getByText("A")).toBeVisible();
-
-        await go("c");
-
-        expect(outcome()).toStrictEqual({
-          heard: ["A: a to b", "A: b to c"],
-          on: "c",
-        });
-      });
 
       it("in a transition that has not taken it away yet", async () => {
         let takeAway!: () => void;

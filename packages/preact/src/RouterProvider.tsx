@@ -1,8 +1,19 @@
 import { getNavigator } from "@real-router/core";
 import { createRouteSource, primeErrorSource } from "@real-router/sources";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "preact/hooks";
 
-import { NavigatorContext, RouteContext, RouterContext } from "./context";
+import {
+  NavigatorContext,
+  PageContext,
+  RouteContext,
+  RouterContext,
+} from "./context";
 import {
   completeHydration,
   createRouteAnnouncer,
@@ -13,6 +24,7 @@ import {
 } from "./dom-utils";
 import { useSyncExternalStore } from "./useSyncExternalStore";
 
+import type { Page } from "./context";
 import type {
   RouteAnnouncerOptions,
   ScrollRestorationOptions,
@@ -181,6 +193,26 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
     [navigator, route, previousRoute],
   );
 
+  const around = useContext(PageContext);
+  const shownRef = useRef(route);
+  const root = useMemo<Page>(
+    () => ({
+      ...around,
+      shown: (asking) => (asking === router ? shownRef.current : undefined),
+    }),
+    [around, router],
+  );
+
+  // In a microtask. Preact renders the provider ahead of the views, and a component
+  // beside them may navigate in between.
+  useLayoutEffect(() => {
+    if (shownRef.current !== route) {
+      queueMicrotask(() => {
+        shownRef.current = route;
+      });
+    }
+  }, [route]);
+
   // After the first render, and after the effects above, which hear the
   // commit it makes: the router moves from the server's state to the one the
   // address shows (#3234).
@@ -192,7 +224,7 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
     <RouterContext.Provider value={router}>
       <NavigatorContext.Provider value={navigator}>
         <RouteContext.Provider value={routeContextValue}>
-          {children}
+          <PageContext.Provider value={root}>{children}</PageContext.Provider>
         </RouteContext.Provider>
       </NavigatorContext.Provider>
     </RouterContext.Provider>

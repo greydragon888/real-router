@@ -54,3 +54,7 @@ export type {
   RouteExitContext,
   UseRouteExitOptions,
 } from "./guardLeaveListener";
+
+export { createRouteExitGate } from "./createRouteExitGate";
+
+export type { ExitPage, RouteExitGate } from "./createRouteExitGate";

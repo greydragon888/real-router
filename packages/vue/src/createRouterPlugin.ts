@@ -1,4 +1,4 @@
-import { NavigatorKey, RouteKey, RouterKey } from "./context";
+import { NavigatorKey, PageKey, RouteKey, RouterKey } from "./context";
 import { pushDirectiveRouter } from "./directives/vLink";
 import { setupRouteProvision } from "./setupRouteProvision";
 
@@ -10,7 +10,7 @@ export function createRouterPlugin(router: Router): Plugin<[]> {
     install(app): void {
       const releaseDirective = pushDirectiveRouter(router);
 
-      const { navigator, route, previousRoute, unsubscribe } =
+      const { navigator, route, previousRoute, page, unsubscribe } =
         setupRouteProvision(router);
 
       app.onUnmount(() => {
@@ -21,6 +21,7 @@ export function createRouterPlugin(router: Router): Plugin<[]> {
       app.provide(RouterKey, router);
       app.provide(NavigatorKey, navigator);
       app.provide(RouteKey, { navigator, route, previousRoute });
+      app.provide(PageKey, page);
     },
   };
 }

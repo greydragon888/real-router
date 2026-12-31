@@ -26,6 +26,10 @@ export interface Page {
   ownExit: (handler: RouteExitHandler) => RouteExitHandler;
   /** Called by a `<RouteView>` that is on the screen, as it opens another page. */
   turn: () => void;
+  /** The route that Solid has shown last. */
+  shown: () => State | undefined;
+  /** Whether the views would keep the page for `route`. */
+  keeps: (route: State) => boolean;
 }
 
 export const PageContext = createContext<Page | null>(null);
@@ -36,7 +40,13 @@ export function usePage(router: Router): Page {
 
   return page?.router === router
     ? page
-    : { router, ownExit: (handler) => handler, turn: () => {} };
+    : {
+        router,
+        ownExit: (handler) => handler,
+        turn: () => {},
+        shown: () => undefined,
+        keeps: () => true,
+      };
 }
 
 /** The root is a page of every route: what is on the screen in it hears each exit. */
@@ -118,5 +128,7 @@ export function createRootPage(
       turned = begun;
       around.turn();
     },
+    shown: () => ended,
+    keeps: around.keeps,
   };
 }

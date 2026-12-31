@@ -457,8 +457,9 @@ const unwrap = (node: ts.Expression): ts.Expression => {
 };
 
 /**
- * The functions an expression names: a declaration's own, or the one a
- * factory call it was initialised with returns.
+ * The functions an expression names: a declaration's own, the one a factory
+ * call it was initialised with returns, or, for a member of an interface, what
+ * the function that made the object put there.
  */
 function functionsAt(
   expression: ts.Expression,
@@ -478,6 +479,16 @@ function functionsAt(
       return [declaration];
     }
 
+    if (ts.isPropertySignature(declaration)) {
+      return ts.isPropertyAccessExpression(expression)
+        ? functionsAt(expression.expression, checker)
+            .flatMap((maker) => valuesIn(maker, name.getText()))
+            .flatMap((value) =>
+              isFunctionLike(value) ? [value] : calledIn(value, checker),
+            )
+        : [];
+    }
+
     const value =
       ts.isVariableDeclaration(declaration) ||
       ts.isPropertyAssignment(declaration) ||
@@ -489,10 +500,28 @@ function functionsAt(
       return [value];
     }
 
-    return value !== undefined && ts.isCallExpression(value)
-      ? functionsAt(value.expression, checker)
-      : [];
+    return value === undefined ? [] : calledIn(value, checker);
   });
+}
+
+/** The function whose call `value` is. */
+const calledIn = (
+  value: ts.Expression,
+  checker: ts.TypeChecker,
+): ts.FunctionLikeDeclaration[] =>
+  ts.isCallExpression(value) ? functionsAt(value.expression, checker) : [];
+
+/** What the objects that `maker` builds carry under `name`. */
+function valuesIn(maker: ts.Node, name: string): ts.Expression[] {
+  const values: ts.Expression[] = [];
+
+  walk(maker, (node) => {
+    if (ts.isPropertyAssignment(node) && node.name.getText() === name) {
+      values.push(node.initializer);
+    }
+  });
+
+  return values;
 }
 
 const calleeOf = (
@@ -1016,7 +1045,9 @@ function handlersOf(place: Place): ts.Node[] {
     return calleeOf(handler, checker);
   }
 
-  return ts.isIdentifier(handler) ? functionsAt(handler, checker) : [];
+  return ts.isIdentifier(handler) || ts.isPropertyAccessExpression(handler)
+    ? functionsAt(handler, checker)
+    : [];
 }
 
 function nearestFunction(node: ts.Node): ts.Node | undefined {
@@ -2803,6 +2834,31 @@ const FORM_SOURCE = `
     });
     api.addEventListener("PLAIN", () => undefined);
   }
+  interface Gate {
+    onLeave: (payload: { signal: AbortSignal }) => void;
+  }
+  function guarded(): Gate {
+    return {
+      onLeave: ({ signal }) => {
+        if (signal.aborted) {
+          return;
+        }
+      },
+    };
+  }
+  function unguarded(): Gate {
+    return { onLeave: () => undefined };
+  }
+  export function gated(router: Router): void {
+    const gate = guarded();
+
+    router.subscribeLeave(gate.onLeave);
+  }
+  export function ungated(router: Router): void {
+    const gate = unguarded();
+
+    router.subscribeLeave(gate.onLeave);
+  }
   export function presence(router: Router): void {
     router.subscribe(({ previousRoute }) => {
       if (previousRoute === undefined) {
@@ -2988,6 +3044,11 @@ describe("the census reads every spelling (#2796)", () => {
       true,
     );
     expect(holds("listens › sign:subscribeLeave", "signal")).toBe(true);
+    // A listener that an object carries is the one its maker put there, and no
+    // other maker of the file answers for it.
+    expect(holds("gated › sign:subscribeLeave", "signal")).toBe(true);
+    expect(at("forms.ts", "ungated › sign:subscribeLeave")).toBeDefined();
+    expect(holds("ungated › sign:subscribeLeave", "signal")).toBe(false);
     expect(holds("listens › sign:subscribe", "state-object")).toBe(true);
     expect(holds("versioned › sign:subscribe", "generation")).toBe(true);
     expect(holds("stage › sign:navigate", "call-extent")).toBe(true);

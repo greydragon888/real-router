@@ -71,7 +71,7 @@ src/
 ├── ssr.react-server.ts            # RSC type-only entry (/ssr, react-server condition)
 ├── RouterProviderCore.tsx         # DOM-free core: Router/Route/Navigator contexts + useSyncExternalStore wiring
 ├── RouterProvider.tsx             # DOM-aware wrapper over the core — announcer / scroll / VT effects
-├── context.ts                     # createContext<T | null>(null) for Router/Route/Navigator, and for the slot of a RouteView
+├── context.ts                     # createContext<T | null>(null) for Router/Route/Navigator, and the internal PageContext
 ├── types.ts                       # RouteContext, LinkProps (DOM)
 ├── ink-types.ts                   # InkLinkProps, InkRouterProviderProps (terminal)
 ├── constants.ts                   # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
@@ -93,7 +93,7 @@ src/
 │   ├── useIsActiveRoute.tsx       # Active state subscription — delegates to shared createActiveSource; useMemo-wrapped
 │   ├── useRouteUtils.tsx          # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx    # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx           # Wrap subscribeLeave with reentrant abort + same-route skip + latest-handler ref + StrictMode dedupe; asks the RouteView around whether its page hears
+│   ├── useRouteExit.tsx           # Wrap subscribeLeave with reentrant abort + same-route skip + latest-handler ref + StrictMode dedupe; asks the page around it whether it hears
 │   ├── useRouteEnter.tsx          # Fire at mount and on later navigations via useRoute() snapshot + route.transition.from
 │   └── useDeferred.tsx            # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/
@@ -111,7 +111,7 @@ src/
 │       └── RouteView/             # React 19.2-only — declarative route matching with keepAlive
 │           ├── index.ts           # Barrel re-exports
 │           ├── RouteView.tsx      # RouteViewRoot + compound export (.Match, .Self, .NotFound)
-│           ├── Slot.tsx           # Slot, useSlotHears — tell useRouteExit whether the page in a slot hears a navigation
+│           ├── Slot.tsx           # Slot, useViewAnswers — the page in a slot: whether it hears a navigation, and whether the view keeps it for a route
 │           ├── types.ts           # RouteViewProps, MatchProps, SelfProps, NotFoundProps
 │           ├── components.tsx     # Match, Self, NotFound marker components
 │           └── helpers.tsx        # collectElements (Children.forEach), buildRenderList, processMatch, isSegmentMatch
@@ -145,7 +145,8 @@ RouterProvider
 ├── RouterContext.Provider     value={router}             # Stable — never changes
 │   ├── NavigatorContext.Provider  value={navigator}      # Stable — derived from router via useMemo
 │   │   └── RouteContext.Provider  value={routeContextValue}  # Reactive — changes every navigation
-│   │       └── {children}
+│   │       └── PageContext.Provider  value={root}        # Internal, stable; each slot of a <RouteView> gives a page of its own
+│   │           └── {children}
 ```
 
 **Why three contexts, not one:**
@@ -158,7 +159,15 @@ RouterProvider
 
 If merged into one context, every `useRouter()` call would re-render on every navigation. Splitting eliminates unnecessary re-renders for imperative-only consumers.
 
-`RouteView` sets a context of its own around each slot, `SlotContext`. Its value is a function that says whether the page in the slot hears that a router leaves a route. A page on the screen does. One that a fallback around the view hides hears its own route being left, or a 404 in the place of it. `useRouteExit` asks the function as a navigation leaves, and every view around the page answers. The function stays the same through a navigation, so no consumer renders for it.
+### The Page a Component Is On
+
+`PageContext` is internal and serves `useRouteExit`, whose docblock says which exits a page hears. `RouterProviderCore` gives the root around all the views, and each slot of a `<RouteView>` gives the page in it. The hook asks the page as a navigation leaves, and every view around the page answers:
+
+- **`hears`**: whether the page hears that a router leaves a route. A page on the screen does. One that a fallback around the view hides hears its own route being left, or a 404 in the place of it.
+- **`shownRef`**: the route that React has shown last. The router commits a navigation at once and React renders it later, so the router may leave a route that nobody has seen, with the page before still on the screen. `RouterProviderCore` marks the route of each commit in an insertion effect, ahead of the layout effects of the page that opens.
+- **`keeps`**: whether the views would keep the page for a route. A page that the router has left for a route that they would not keep it for has had its exit, and `createRouteExitGate` of `@real-router/sources` decides by that until React shows the next route.
+
+The value stays the same through a navigation, so no consumer renders for it.
 
 ## Subscription Patterns
 

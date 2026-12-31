@@ -200,6 +200,7 @@ const NOT_LAZY: Readonly<Record<string, string>> = {
   normalizeActiveOptions: "not a source",
   canonicalJson: "not a source",
   createRouteEnterGate: "not a source — a decision closure",
+  createRouteExitGate: "not a source — a subscribeLeave listener and its end",
   guardLeaveListener: "not a source — a subscribeLeave listener wrapper",
 };
 

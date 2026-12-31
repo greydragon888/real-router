@@ -1,5 +1,5 @@
 import { createRouter } from "@real-router/core";
-import { act, render } from "@testing-library/preact";
+import { act, render, waitFor } from "@testing-library/preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -231,6 +231,39 @@ describe("useRouteExit", () => {
     });
 
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  // The component that has gone is silent by itself: a listener left behind says nothing.
+  it("leaves the router no listener as the component goes", async () => {
+    const subscribeLeave = router.subscribeLeave.bind(router);
+    let listeners = 0;
+
+    vi.spyOn(router, "subscribeLeave").mockImplementation((listener) => {
+      const off = subscribeLeave(listener);
+
+      listeners++;
+
+      return () => {
+        listeners--;
+        off();
+      };
+    });
+
+    const { unmount } = render(
+      <RouterProvider router={router}>
+        <Probe handler={() => {}} />
+      </RouterProvider>,
+    );
+
+    await waitFor(() => {
+      expect(listeners).toBe(1);
+    });
+
+    unmount();
+
+    await waitFor(() => {
+      expect(listeners).toBe(0);
+    });
   });
 
   it("provides AbortSignal context to the handler", async () => {

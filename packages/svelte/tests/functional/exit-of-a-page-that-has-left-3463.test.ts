@@ -643,10 +643,14 @@ describe("the exit of a page that has left (#3463)", () => {
   });
 
   describe("a component that the app shows for the route, beside a <RouteView>", () => {
-    it("does not hold the visitor once it has left", async () => {
+    it.each([
+      ["", 0],
+      [", though it plays its out:", 1],
+    ])("does not hold the visitor once it has left%s", async (_, duration) => {
+      playAnimations();
       render(LeftBesideApp, {
         router,
-        duration: 0,
+        duration,
         at: (now) => {
           if (now === "script") {
             void router.navigate("site.login");

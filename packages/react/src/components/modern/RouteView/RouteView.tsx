@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouteNode } from "../../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements } from "./helpers";
-import { Slot, useSlotHears } from "./Slot";
+import { Slot, useViewAnswers } from "./Slot";
 
 import type { RouteViewProps } from "./types";
 import type { ReactElement } from "react";
@@ -38,7 +38,7 @@ function RouteViewRoot({
   }, [children]);
 
   const routeName = route?.name ?? null;
-  const slotHears = useSlotHears(elements, nodeName, routeName);
+  const view = useViewAnswers(elements, nodeName, routeName);
 
   // Memoize the render walk by its inputs, as preact's RouteView does. The walk
   // is pure because `processMatch` does not mutate the keepAlive Set — the
@@ -58,11 +58,11 @@ function RouteViewRoot({
 
     return {
       rendered: result.rendered.map((slot) => (
-        <Slot key={slot.key} slot={slot} slotHears={slotHears} />
+        <Slot key={slot.key} slot={slot} view={view} />
       )),
       activatedName: result.activatedName,
     };
-  }, [elements, routeName, nodeName, hasBeenActivated, slotHears]);
+  }, [elements, routeName, nodeName, hasBeenActivated, view]);
 
   // Commit the keepAlive activation AFTER render, not during it. A render that
   // React discards under concurrent rendering must not record an activation

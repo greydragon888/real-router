@@ -207,6 +207,8 @@ Svelte creates the next page before it removes the one that the router has left,
 - **The root**, in `RouterProvider`, is a page of every route, and asks whether the component stays on screen. From the moment when Svelte begins to show a route until it has come to the component there is no answer, so the handler waits for the next microtask, by which Svelte has come to every component that stays.
 - **`Page.turn()`** is called by a `<RouteView>` as it opens another page. What is around the view stays then, so the handler runs at once, and its promise holds the router only while the component is there. Waiting there would mount a page that goes unmounted otherwise: one that sends the visitor on from an `$effect.pre` which reads the route.
 
+The router may also leave a route that Svelte has not begun to show. The views have drawn nothing for it, so `ownExit` does not know it for another page's exit. Two more members of `Page` tell the exits apart: `shown()`, the route that Svelte has shown last, and `keeps(route)`, whether the views would keep the page for a route. `createRouteExitGate` of `@real-router/sources` decides by them, as the docblock of `useRouteExit` says. A view asks its snippets for `keeps`, which are expressions of the application: where they throw, it keeps the page.
+
 A provider may be on a page of another provider of the same router, so a root asks the page around it, and hands `turn` on to it.
 
 ## Subscription Patterns

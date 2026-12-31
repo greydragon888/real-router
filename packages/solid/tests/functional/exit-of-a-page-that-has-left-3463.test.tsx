@@ -630,36 +630,84 @@ describe("the exit of a page that has left (#3463)", () => {
     },
   );
 
-  it("a component that the app shows beside a <RouteView> does not hold the visitor once it has left", async () => {
-    const Beside = (): JSX.Element => {
+  describe("a component that the app shows beside a <RouteView> does not hold the visitor", () => {
+    const Beside = (props: { children: JSX.Element }): JSX.Element => {
       const route = useRoute();
 
       return (
         <Deep levels={8}>
           <Show when={route().route.name === "site.home"}>
-            <Home />
+            {props.children}
           </Show>
         </Deep>
       );
     };
 
-    render(() => (
-      <RouterProvider router={router}>
-        <RouteView nodeName="site">
-          <RouteView.Match segment="account">
-            <PassingAccount />
-          </RouteView.Match>
-          <RouteView.Match segment="login">login</RouteView.Match>
-        </RouteView>
-        <Beside />
-      </RouterProvider>
-    ));
-    await router.navigate("site.account");
-    await settled();
-
-    expect(on()).toBe("site.login");
     // The view has its next page at once, and nothing tells yet that this one goes.
-    expect(heard.home).toStrictEqual(["home to account", "account to login"]);
+    const both = ["home to account", "account to login"];
+
+    it("once it has left", async () => {
+      render(() => (
+        <RouterProvider router={router}>
+          <RouteView nodeName="site">
+            <RouteView.Match segment="account">
+              <PassingAccount />
+            </RouteView.Match>
+            <RouteView.Match segment="login">login</RouteView.Match>
+          </RouteView>
+          <Beside>
+            <Home />
+          </Beside>
+        </RouterProvider>
+      ));
+      await router.navigate("site.account");
+      await settled();
+
+      expect(on()).toBe("site.login");
+      expect(heard.home).toStrictEqual(both);
+    });
+
+    // Solid keeps it on the screen until then.
+    it("while the next page waits for its data", async () => {
+      const isHeard = hears;
+
+      hears = (whose, route, nextRoute) => {
+        void isHeard(whose, route, nextRoute);
+
+        return route.name === "site.home"
+          ? undefined
+          : new Promise<void>(() => {});
+      };
+      const { container } = render(() => (
+        <RouterProvider router={router}>
+          <RouteView nodeName="site">
+            <RouteView.Match segment="account">
+              <PassingAccount />
+              <WaitingAccount />
+            </RouteView.Match>
+            <RouteView.Match segment="login">login</RouteView.Match>
+          </RouteView>
+          <Beside>
+            home
+            <Part name="home" />
+          </Beside>
+        </RouterProvider>
+      ));
+      const seen: string[] = [];
+
+      router.subscribe(({ route }) => {
+        seen.push(`${container.textContent} on ${route.name}`);
+      });
+      await router.navigate("site.account");
+      await settled();
+
+      expect(on()).toBe("site.login");
+      expect(heard.home).toStrictEqual(both);
+      expect(seen).toStrictEqual([
+        "home on site.account",
+        "home on site.login",
+      ]);
+    });
   });
 
   it("a page of a <RouteView> that closes hears its exit alone, though another one opens the next page", async () => {

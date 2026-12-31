@@ -21514,6 +21514,8 @@ An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of it
 
 ## A page that has left runs no exit handler in React (#3375, 2026-12-30)
 
+> **Updated (2026-12-31, #3484).** With no `<Suspense>` around the page that loads, and when the next page navigates from its body, page A of a `<RouteView>` is not asked about the exit from B any more, and the visitor goes on. `SlotContext` is `PageContext` now. See "A page has one exit while the next route is not on the screen".
+
 **Problem.** `useRouteExit` of React subscribes in `useEffect`. React cleans that effect up after the layout effects of the page that opens in the same commit. So "no access, go to the login page", sent from the `useLayoutEffect` of the new page, asked the page that had just gone. Its refs were `null`, its handler threw, the router refused the redirect, and the visitor stayed on the page in between.
 
 It happened without a redirect too, which the issue did not have. With a `<Suspense>` around the `<RouteView>` React keeps the page that has left while the next one loads: hidden, its refs `null`, its `useEffect` in place. A visitor who did not wait and clicked on a third link was refused.
@@ -21698,6 +21700,8 @@ On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), in the six ada
 **First real run.** The dispatch after the push, then the scheduled run of 2027-01-05 (22:00 UTC).
 
 ## An exit handler of Svelte and Solid hears the exit from its own page alone (#3463, 2026-12-30)
+
+> **Updated (2026-12-31, #3484).** Of "What stays" the first, the third and the fourth point are gone: a page of a `<RouteView>` that has had its exit is not asked about a route that nobody has seen, and for such a route the router waits for no handler whose component is gone. For the second exit alone a view does ask which page a route opens. See "A page has one exit while the next route is not on the screen".
 
 **Problem.** Svelte 5 and Solid 2 create the next page before they remove the one that the router has left, and `useRouteExit` listens for as long as its component lives. A page that sent the visitor on as it was created was heard by the handler of the page before it, which had already had its exit. A handler that waits for an animation of its page got no second end: the application stayed on the page in between, and the console said nothing.
 
@@ -21884,3 +21888,61 @@ With `glob` alone in that command, minimatch 11.0.25 stays beside 11.0.26.
 - A type error planted in each of the 19 Svelte examples fails its build. On the text before `79975a3e9`, which #3341 had broken, two of them built green and are red now.
 
 **What it leaves.** A break is known after the merge, and perhaps after a release. A red unit test stops the e2e of that run.
+
+## A page has one exit while the next route is not on the screen (#3484, 2026-12-31)
+
+**Problem.** The router commits a navigation at once, and React, Preact, Vue, Svelte and Solid show it a moment later. A listener that sends the visitor on in between, with `queueMicrotask(() => router.navigate("c"))` in `router.subscribe()` or in the `onEnter` of `lifecycle-plugin`, leaves a route that nobody has seen. Page A was still on the screen, so its `useRouteExit` handler ran for the exit from B as well. When the handler waits for `animationend`, no second one came: the application stayed on page B, on `/admin` for a signed-out visitor, and the console said nothing. With `getAnimations()`, as in the recipe of the wiki, it got to page C, and page A heard two exits.
+
+It took no listener either, which the issue did not have. A log-out that takes the routes away and navigates in the same task stayed on the 404. And in React a click on a third link while page B loaded, with no `<Suspense>` around it, led nowhere: page A was still on the screen, and the router stayed on B.
+
+| The handler of page A waits for `animationend`, and | the release | now |
+| --- | --- | --- |
+| a listener or a plugin sends the visitor from B on to C a microtask after the commit | page A hears both exits; on B | page A hears its own; on C |
+| the same, page A under a `switch` or an `{#if}` of the application's own | page A hears both; on B | page A hears both; on C, with B on the screen for a moment |
+| `replace()` or `navigateToNotFound()`, and `navigate("c")` in the same task | page A hears the exit from the 404; on the 404 | the same exit; on C |
+| the same redirect, back to the route of page A | page A hears both; on B | page A hears both; on A, opened anew, with B on the screen for a moment |
+| React: page B loads with no `<Suspense>` around it, and the visitor clicks on C | page A hears both; on B | page A hears its own; on C |
+| the same, page A under a `switch` of the application's own | page A hears both; on B | page A hears both; on C once B has loaded |
+| the listener defers with `setTimeout`, or was added once the application had rendered | page A hears its own; on C | the same |
+
+**Solution.** `createRouteExitGate` of `@real-router/sources` stands in the place of `guardLeaveListener` in the five adapters. It asks the adapter two questions: which route the framework has shown last, and whether the views around the component would keep its page for a route. While the route that the router leaves is not the one on the screen:
+
+- **A page of a `<RouteView>` that has had its exit is not asked again**, unless the router leaves a route of its own, or comes back to one.
+- **The router waits for a handler no longer than its component is there.** Nothing tells the hook which page a `switch` of the application shows, so a handler there runs for each exit. Once the framework removes the page, the router goes on. The same lets a visitor back to page A: the exit that it has played has no second end, and page A opens anew once B has been shown.
+
+A context says which page a component is on: `PageContext` in React, in the place of `SlotContext` of #3375, and in Preact, `PageKey` in Vue, and the contexts of #3463 in Svelte and Solid. Angular opens the next page in the task of the navigation, so nothing comes in between, and it keeps `guardLeaveListener`.
+
+**Why.**
+
+- **The owner chose the variant** of three on 2026-12-30: a page hears its own exit alone. Vue Router 5.7.6 and @solidjs/router 1.0.3 ask page A once. React Router 8.5.5 and TanStack Router 1.171.0 ask it about the exit from B too, and the application stays on B.
+- **Not "the router alone stops waiting"**, the second variant. The visitor gets to C, but page A still hears twice: it fades out again and saves its draft again.
+- **Not "always a microtask later"**, the third. By then the framework has removed the pages that go. But it mounts page B for every navigation, also where no handler waits for anything, and an exit at `replace()`, at a 404 or at a restart of the router is lost: nine cells of the React suite, eight of them for that.
+- **On the way back the page is asked again**, by the owner's decision of 2026-12-31. The first form of the fix let the visitor back without a word, and page A stayed as its handler had left it, faded out. The next exit from it was then its own, its animation had played, and the visitor could not leave it: worse than the release.
+- **Only an exit that leads off the page is remembered.** The form that remembered each of them asked a page once too often after a way back that a newer navigation had cancelled, and a header, which hears every exit, held the `signal` of the last one, with the elements that listened to it. A form that put the old exit back at an `abort` did neither, for one more mechanism: over all 25 290 walks of up to four navigations it and this one differ in one kind, the first point of "What is new".
+- **An exit that the router has given up was none.** A navigation that another one replaces before the commit has taken nobody anywhere: its `signal` is aborted, and the next exit is heard.
+- **Not "which page has the view opened last"**, the rule of #3463. The view has opened nothing for B.
+- **Not "does the route belong to the page" alone**, for the reason that #3463 gives against that question. After `replace()` or `navigateToNotFound()` none of the view's pages belongs to the 404, and the page has not had its exit. So the first exit counts whatever its route, and the routes decide from the second on. For that a view of Solid holds the elements that it has chosen from, and one of Svelte asks its snippets, although #3463 agreed that a view keeps nothing of the application's. The exits that the agreement saves are first ones, and they are heard whatever a view answers. The snippets are expressions of the application, and after a log-out they may give another page, or throw. Another page than the one on the screen has had its exit all the same, and a view that throws keeps its page: the handler runs, as in the release.
+- **The provider says what is shown, not the view.** A view that is not told of a navigation below its child (#3434) stays on the screen with the route it knows. By a mark of its own its page would fall silent for good.
+- **The mark goes up once the last component has its new route.** In React an insertion effect does it, ahead of the layout effects of the page that opens. Preact renders the provider ahead of the views, and Vue runs the post-flush callbacks early for a `render()` of the application, so both wait for a microtask more. Svelte and Solid had such a mark from #3463.
+- **A view answers by what it has drawn, not by what it is given.** A log-out may take the pages away in the same task.
+- **`isGone` resolves a microtask late.** What the handler has thrown by the time its component goes still refuses the navigation. An error that comes later is nobody's, and goes nowhere.
+
+**What stays.**
+
+- A `switch` of the application that keeps page A while the next one loads: over `useDeferredValue()` in React, or right under a `<Suspense>` in React and Vue. The mark says that the next route is shown, so a later click asks page A, and a handler that waits for `animationend` keeps the router on B, as before. With a `<RouteView>` the visitor goes on.
+- The same `switch` in React with no `<Suspense>` around it holds a click on a third link until page B has loaded. Only then does React remove page A.
+- A page that the framework keeps comes back as it was left: with `keepAlive`, in React under a `<Suspense>` around the view, and in Svelte beside a page that awaits in its markup. While React hides it, the way back does not ask it, for its refs are `null`. A handler that has marked the page as leaving finds the mark at the next exit, whether the router ran ahead of the screen or not. The place to clear it is `useRouteEnter`, which runs on the way back, and in Vue `onActivated`.
+- The handler of a layout runs for each navigation. One that waits for an animation of the page inside it has to look whether the page is there.
+
+**What is new, and is left as it is.**
+
+- A page that has had its exit, is sent back to its route and has a 404 put in the place of it, all before the framework shows anything, does not hear the router leave the 404. Nor does a section that the visitor has gone back to and moved about in.
+- `skipSameRoute` that changes while the router waits for the exit from a route that is not on the screen lets the router go on: the hook subscribes anew.
+
+**Measured (2026-12-31).**
+
+- 13 ways to be sent on, each in a `<RouteView>` and in a `switch`, with a handler that waits for nothing, for its markup and for a timer: 78 rows. The five adapters agree, but for 12 rows of Preact, on `master` as well: page B listens from the frame after it is shown there, and is left before. 33 rows differ from `master`: in 18 the visitor now gets to the last route and did not before, in 2 back to page A on the way there, and in 13 a page of a view is not asked about the exit from another one.
+- Chromium 160, on applications built with `vite build`: 20 of 20 scenarios end on C, and page A hears one exit. On `master` the application stayed on B in five, one for each adapter, and page A heard two exits in ten. Sent back to A, the visitor gets there and goes on to C in all ten, where on `master` five stayed on B.
+- The property of React draws applications and visitors who are sent through up to three routes in one task, 200 of them on each of 48 seeds.
+
+**The censuses of core** that read the other packages had to follow a function through an object. `handed-promise-census-3200` has the premise that every read of the listener is an argument of `subscribeLeave`. `outcome-census-outside-core-2796` looks for a member of an interface in the function that made the object, and in no other of the file. `app-code-call-census` follows the object itself where the package reads none of its fields.

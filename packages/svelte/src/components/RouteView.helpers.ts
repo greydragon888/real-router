@@ -25,7 +25,7 @@ export function getActiveSegment(
 ): string {
   // No segment is under the 404. A `nodeName` that follows the route is the
   // 404's own name there, and `startsWithSegment` throws for it.
-  if (routeName === UNKNOWN_ROUTE) {
+  if (routeName === UNKNOWN_ROUTE || node === UNKNOWN_ROUTE) {
     return "";
   }
 
