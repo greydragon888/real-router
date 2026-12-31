@@ -63,26 +63,6 @@ const PAIRS = [
     ],
   },
   {
-    narrow: "/legacy",
-    full: main,
-    subset: readEntry("legacy.ts"),
-    lacks: "<Activity>, React 19.2",
-    omits: [
-      "RouteView",
-      "RouteViewMatchProps",
-      "RouteViewNotFoundProps",
-      "RouteViewProps",
-      "RouteViewSelfProps",
-    ],
-  },
-  {
-    narrow: "/legacy/ssr",
-    full: ssr,
-    subset: readEntry("legacy.ssr.ts"),
-    lacks: "use(), React 19",
-    omits: ["Await", "AwaitProps"],
-  },
-  {
     narrow: "the main entry under react-server",
     full: main,
     subset: readEntry("index.react-server.ts"),

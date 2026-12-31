@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import { useRouteNode } from "../../../hooks/useRouteNode";
+import { useRouteNode } from "../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements } from "./helpers";
 import { Slot, useViewAnswers } from "./Slot";

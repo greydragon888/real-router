@@ -1,7 +1,7 @@
 import { getNavigator } from "@real-router/core";
 import { createRouteSource, primeErrorSource } from "@real-router/sources";
 import {
-  useContext,
+  use,
   useEffect,
   useInsertionEffect,
   useMemo,
@@ -85,7 +85,7 @@ export const RouterProviderCore: FC<RouterProviderCoreProps> = ({
     [navigator, snapshot],
   );
 
-  const around = useContext(PageContext);
+  const around = use(PageContext);
   const shownRef = useRef(snapshot.route);
   const root = useMemo<Page>(() => ({ ...around, shownRef }), [around]);
 
@@ -96,12 +96,12 @@ export const RouterProviderCore: FC<RouterProviderCoreProps> = ({
   }, [snapshot]);
 
   return (
-    <RouterContext.Provider value={router}>
-      <NavigatorContext.Provider value={navigator}>
-        <RouteContext.Provider value={routeContextValue}>
-          <PageContext.Provider value={root}>{children}</PageContext.Provider>
-        </RouteContext.Provider>
-      </NavigatorContext.Provider>
-    </RouterContext.Provider>
+    <RouterContext value={router}>
+      <NavigatorContext value={navigator}>
+        <RouteContext value={routeContextValue}>
+          <PageContext value={root}>{children}</PageContext>
+        </RouteContext>
+      </NavigatorContext>
+    </RouterContext>
   );
 };

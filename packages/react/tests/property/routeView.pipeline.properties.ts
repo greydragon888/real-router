@@ -34,11 +34,11 @@ import {
   Match,
   NotFound,
   Self,
-} from "../../src/components/modern/RouteView/components";
+} from "../../src/components/RouteView/components";
 import {
   buildRenderList,
   collectElements,
-} from "../../src/components/modern/RouteView/helpers";
+} from "../../src/components/RouteView/helpers";
 import { arbSegmentName, NUM_RUNS } from "./helpers";
 
 import type { ReactElement, ReactNode } from "react";

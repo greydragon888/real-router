@@ -13,7 +13,7 @@
 
 ## Entry Points
 
-Two subpath exports — the main client-only entry plus a dedicated `/ssr` subpath that bundles the server-render boundary components and deferred-data helpers. No modern/legacy split (Solid has no equivalent of React's `<Activity>` API).
+Two subpath exports — the main client-only entry plus a dedicated `/ssr` subpath that bundles the server-render boundary components and deferred-data helpers.
 
 ```
 @real-router/solid       →  src/index.tsx  →  Client API (RouterProvider, Link, RouteView, hooks…)
@@ -104,10 +104,10 @@ src/
 | `useCallback`               | Required for stable refs                        | Required for stable refs                   | Not needed — no re-renders                              |
 | Params stabilization        | `canonicalJson` in sources                      | `canonicalJson` in sources                 | `canonicalJson` in sources                              |
 | Active class on Link        | `className` string concat                       | `className` string concat                  | `class` array                                           |
-| `keepAlive` / Activity      | React 19.2+                                     | Not available                              | Not available                                           |
-| Entry points                | Main + Legacy + /ssr + /legacy/ssr + /ink + RSC | Main + /ssr                                | Main + /ssr                                             |
+| `keepAlive` / Activity      | React `<Activity>`                              | Not available                              | Not available                                           |
+| Entry points                | Main + /ssr + /ink + RSC                        | Main + /ssr                                | Main + /ssr                                             |
 | Build tool                  | tsdown                                          | tsdown                                     | rollup + `@solidjs/compiler`                            |
-| Peer dependency             | `react` >= 18.0.0 (19.2+ for the main entry)    | `preact` >= 11.3.0                         | `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0          |
+| Peer dependency             | `react` >= 19.3.1                               | `preact` >= 11.3.0                         | `solid-js` and `@solidjs/web` >= 2.0.5 < 3.0.0          |
 | RouteView child detection   | React element type checking                     | `toChildArray` + element type checking     | Symbol-based marker objects (`$$type`)                  |
 
 ### createSignalFromSource

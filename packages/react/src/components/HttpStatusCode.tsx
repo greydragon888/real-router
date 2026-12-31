@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { use } from "react";
 
 import { HttpStatusContext } from "./HttpStatusProvider";
 
@@ -56,7 +56,7 @@ export interface HttpStatusCodeProps {
  * (commonly 4xx/5xx; 100-999 is what Node accepts).
  */
 export function HttpStatusCode({ code }: HttpStatusCodeProps): ReactNode {
-  const sink = useContext(HttpStatusContext);
+  const sink = use(HttpStatusContext);
 
   if (sink) {
     // Dev-only validation: Node's `res.end()` throws `Invalid status code` on

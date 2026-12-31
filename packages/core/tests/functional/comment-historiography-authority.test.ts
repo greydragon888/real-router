@@ -174,8 +174,7 @@ const SPELLED =
  * spelling, an optional qualifier, and the COUNTABLE noun.
  */
 function countedArtifactPattern(): RegExp {
-  // A framework major reads as a count without this: `React 18 consumers`
-  // matched twice, in `HttpStatusProvider` and `legacy.ssr`.
+  // A framework major reads as a count without this: `React 19 consumers`.
   const notAVersion = String.raw`(?<!\b(?:React|Preact|Vue|Angular|Solid|Svelte|Node|TypeScript|ESLint|Vite|Vitest|ES)\s)`;
   const numeral = String.raw`(?<![\w#§.])(?:\d+|\b(?:${SPELLED}))`;
   const qualifier = String.raw`(?:more\s+|other\s+|such\s+|remaining\s+)?`;

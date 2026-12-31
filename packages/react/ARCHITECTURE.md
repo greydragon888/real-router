@@ -13,28 +13,26 @@
 
 ## Entry Points
 
-Six entry points via `package.json` subpath exports — five named subpaths plus a `react-server` condition layered on the root and `/ssr`. Single codebase, no duplicated logic.
+Three entry points via `package.json` subpath exports, plus a `react-server` condition layered on the root and `/ssr`. Single codebase, no duplicated logic.
 
 ```
-@real-router/react              →  src/index.ts                  →  Client API (React 19.2+)
-@real-router/react/ssr          →  src/ssr.ts                    →  SSR-aware components/hooks (React 19.2+)
-@real-router/react/legacy       →  src/legacy.ts                 →  Client API for React 18+
-@real-router/react/legacy/ssr   →  src/legacy.ssr.ts             →  SSR subset for React 18+ (no <Await>)
-@real-router/react/ink          →  src/ink.ts                    →  Terminal target (Ink 8+, React 19.3+)
+@real-router/react              →  src/index.ts                  →  Client API
+@real-router/react/ssr          →  src/ssr.ts                    →  SSR-aware components/hooks
+@real-router/react/ink          →  src/ink.ts                    →  Terminal target (Ink 8+)
 
 # Under the `react-server` bundler condition (Vite/Webpack RSC, Turbopack, Parcel):
 @real-router/react              →  src/index.react-server.ts    →  Type-only re-exports
 @real-router/react/ssr          →  src/ssr.react-server.ts      →  Type-only SSR prop types
 ```
 
-All client entries are thin re-export files — no duplicated logic. The `/legacy` entries exclude React 19.2-only primitives (`<Activity>` for `RouteView keepAlive`, `use(promise)` for `<Await>`), and `/ink` excludes what needs a DOM; `tests/functional/entry-parity.test.ts` lists every exclusion. The `/ssr` split keeps server-only prop types out of the client TypeScript context for apps that don't touch SSR (bundle cost ≈ 0 thanks to `"sideEffects": false`).
+All client entries are thin re-export files — no duplicated logic. `/ink` excludes what needs a DOM; `tests/functional/entry-parity.test.ts` lists every exclusion. The `/ssr` split keeps server-only prop types out of the client TypeScript context for apps that don't touch SSR (bundle cost ≈ 0 thanks to `"sideEffects": false`).
 
 **Build output** (tsdown multi-entry with shared chunks):
 
 ```
 dist/
 ├── esm/
-│   ├── index.mjs                # Main entry (React 19.2+)
+│   ├── index.mjs                # Main entry
 │   ├── index.d.mts
 │   ├── index.react-server.mjs   # Root under `react-server`: types only, an empty module
 │   ├── index.react-server.d.mts
@@ -42,10 +40,6 @@ dist/
 │   ├── ssr.d.mts
 │   ├── ssr.react-server.mjs     # /ssr under `react-server`: types only, an empty module
 │   ├── ssr.react-server.d.mts
-│   ├── legacy.mjs               # Legacy entry (React 18+)
-│   ├── legacy.d.mts
-│   ├── legacy.ssr.mjs           # Legacy SSR subset
-│   ├── legacy.ssr.d.mts
 │   ├── ink.mjs                  # Ink entry (Ink 8+)
 │   ├── ink.d.mts
 │   └── <module>-<hash>.mjs      # Shared code (auto-extracted), with .d.mts chunks for shared types
@@ -62,10 +56,8 @@ dist/
 
 ```
 src/
-├── index.ts                       # Main entry: client API (React 19.2+)
-├── ssr.ts                         # SSR-feature subpath (React 19.2+)
-├── legacy.ts                      # Legacy entry: client API (React 18+)
-├── legacy.ssr.ts                  # Legacy SSR subset (React 18+, no <Await>)
+├── index.ts                       # Main entry: client API
+├── ssr.ts                         # SSR-feature subpath
 ├── ink.ts                         # Ink entry: terminal UI runtime
 ├── index.react-server.ts          # RSC type-only entry (root, react-server condition)
 ├── ssr.react-server.ts            # RSC type-only entry (/ssr, react-server condition)
@@ -93,7 +85,7 @@ src/
 │   ├── useIsActiveRoute.tsx       # Active state subscription — delegates to shared createActiveSource; useMemo-wrapped
 │   ├── useRouteUtils.tsx          # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx    # Transition lifecycle (cached getTransitionSource)
-│   ├── useRouteExit.tsx           # Wrap subscribeLeave with reentrant abort + same-route skip + latest-handler ref + StrictMode dedupe; asks the page around it whether it hears
+│   ├── useRouteExit.tsx           # Wrap subscribeLeave with reentrant abort + same-route skip + latest-handler ref + StrictMode dedupe; decides by the page around it whether it hears
 │   ├── useRouteEnter.tsx          # Fire at mount and on later navigations via useRoute() snapshot + route.transition.from
 │   └── useDeferred.tsx            # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/
@@ -104,17 +96,16 @@ src/
 │   ├── ClientOnly.tsx             # /ssr — server fallback → client children swap after mount
 │   ├── ServerOnly.tsx             # /ssr — symmetric inverse of ClientOnly
 │   ├── Streamed.tsx               # /ssr — cross-adapter <Suspense> alias
-│   ├── Await.tsx                  # /ssr — React 19.2+ render-prop wrapper for deferred data (use(promise))
+│   ├── Await.tsx                  # /ssr — render-prop wrapper for deferred data (use(promise))
 │   ├── HttpStatusCode.tsx         # /ssr — render-time HTTP status (writes to sink in context)
 │   ├── HttpStatusProvider.tsx     # /ssr — provides HttpStatusSink via React context
-│   └── modern/
-│       └── RouteView/             # React 19.2-only — declarative route matching with keepAlive
-│           ├── index.ts           # Barrel re-exports
-│           ├── RouteView.tsx      # RouteViewRoot + compound export (.Match, .Self, .NotFound)
-│           ├── Slot.tsx           # Slot, useViewAnswers — the page in a slot: whether it hears a navigation, and whether the view keeps it for a route
-│           ├── types.ts           # RouteViewProps, MatchProps, SelfProps, NotFoundProps
-│           ├── components.tsx     # Match, Self, NotFound marker components
-│           └── helpers.tsx        # collectElements (Children.forEach), buildRenderList, processMatch, isSegmentMatch
+│   └── RouteView/                 # Declarative route matching, keepAlive via <Activity>
+│       ├── index.ts               # Barrel re-exports
+│       ├── RouteView.tsx          # RouteViewRoot + compound export (.Match, .Self, .NotFound)
+│       ├── Slot.tsx               # Slot, useViewAnswers — the page in a slot: whether the view keeps it for a route, has shown it last, and is on the screen
+│       ├── types.ts               # RouteViewProps, MatchProps, SelfProps, NotFoundProps
+│       ├── components.tsx         # Match, Self, NotFound marker components
+│       └── helpers.tsx            # collectElements (Children.forEach), buildRenderList, processMatch, isSegmentMatch
 └── utils/
     └── createHttpStatusSink.ts    # /ssr — fresh { code: undefined } sink per request
 ```
@@ -142,10 +133,10 @@ Three separate contexts serve different update frequencies:
 
 ```
 RouterProvider
-├── RouterContext.Provider     value={router}             # Stable — never changes
-│   ├── NavigatorContext.Provider  value={navigator}      # Stable — derived from router via useMemo
-│   │   └── RouteContext.Provider  value={routeContextValue}  # Reactive — changes every navigation
-│   │       └── PageContext.Provider  value={root}        # Internal, stable; each slot of a <RouteView> gives a page of its own
+├── RouterContext     value={router}                      # Stable — never changes
+│   ├── NavigatorContext  value={navigator}               # Stable — derived from router via useMemo
+│   │   └── RouteContext  value={routeContextValue}       # Reactive — changes every navigation
+│   │       └── PageContext  value={root}                 # Internal, stable; each slot of a <RouteView> gives a page of its own
 │   │           └── {children}
 ```
 
@@ -161,25 +152,23 @@ If merged into one context, every `useRouter()` call would re-render on every na
 
 ### The Page a Component Is On
 
-`PageContext` is internal and serves `useRouteExit`, whose docblock says which exits a page hears. `RouterProviderCore` gives the root around all the views, and each slot of a `<RouteView>` gives the page in it. The hook asks the page as a navigation leaves, and every view around the page answers:
+`PageContext` is internal and serves `useRouteExit`, whose docblock says which exits a page hears. `RouterProviderCore` gives the root around all the views, and each slot of a `<RouteView>` gives the page in it. The hook asks the page as a navigation leaves:
 
-- **`hears`**: whether the page hears that a router leaves a route. A page on the screen does. One that a fallback around the view hides hears its own route being left, or a 404 in the place of it.
+- **`keeps`**: whether all the views around would keep the page for a route. They answer together: a view inside a section would take for its page a route that the view around the section opens on another one. A page hears a route of its own being left, on the screen or not. One that the router has left for a route that they would not keep it for has had its exit, and `createRouteExitGate` of `@real-router/sources` decides by that until React shows the next route.
+- **`isShown`** and **`isOnScreen`**: whether the page is the one that the views have shown last, and whether its view is on the screen. A page hears a route of another page being left while both hold. One that a fallback around the view hides hears a 404 in the place of its own route alone.
 - **`shownRef`**: the route that React has shown last. The router commits a navigation at once and React renders it later, so the router may leave a route that nobody has seen, with the page before still on the screen. `RouterProviderCore` marks the route of each commit in an insertion effect, ahead of the layout effects of the page that opens.
-- **`keeps`**: whether the views would keep the page for a route. A page that the router has left for a route that they would not keep it for has had its exit, and `createRouteExitGate` of `@real-router/sources` decides by that until React shows the next route.
 
 The value stays the same through a navigation, so no consumer renders for it.
 
 ## Subscription Patterns
 
-### Context-Based (via `useContext()`)
+### Context-Based (via `use()`)
 
 ```
 useRoute()      — reads RouteContext → re-renders every navigation
 useRouter()     — reads RouterContext → never re-renders
 useNavigator()  — reads NavigatorContext → never re-renders
 ```
-
-These three hooks use `useContext()` — works in both React 18 and 19. (`use()` and `useContext()` are functionally identical for unconditional context reads.)
 
 ### External Store (via `useSyncExternalStore`)
 
@@ -242,7 +231,7 @@ router emits TRANSITION_SUCCESS
     │
     ├──► createRouteSource.subscribe callback → new snapshot { route, previousRoute }
     │       └──► useSyncExternalStore triggers RouterProvider re-render
-    │               └──► RouteContext.Provider value changes
+    │               └──► RouteContext value changes
     │                       └──► useRoute() consumers re-render
     │
     ├──► createRouteNodeSource.subscribe callback → shouldUpdateNode() filter
@@ -263,15 +252,11 @@ router emits TRANSITION_SUCCESS
 ```
 tests/
 ├── functional/           # Unit tests per hook/component
-│   ├── legacy-entry.test.tsx   # Smoke test for legacy entry point
-│   └── ...
 ├── integration/          # Multi-hook interaction tests
 ├── performance/          # Re-render count verification via vitest-react-profiler
 ├── helpers/              # createTestRouter, wrapper factories
 └── setup.ts              # JSDOM + @testing-library/jest-dom matchers
 ```
-
-**Legacy entry:** One smoke test — verifies all exports exist and basic render + navigation works. Full test suite runs against main entry only. Both entries re-export the same code, so duplicating tests is unnecessary.
 
 **Coverage:** enforced by vitest; the thresholds live in the vitest config, not here.
 

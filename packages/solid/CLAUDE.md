@@ -179,8 +179,8 @@ dist/
 | Params stabilization      | `canonicalJson` in sources              | `canonicalJson` in sources       |
 | Active class on Link      | `className` string concat               | `class` array                    |
 | Context count             | 3 (Router, Navigator, Route)            | 2 (Router+Navigator, Route)      |
-| `keepAlive` / Activity    | React 19.2+ only                        | Not available                    |
-| Entry points              | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` |
+| `keepAlive` / Activity    | React `<Activity>`, React only          | Not available                    |
+| Entry points              | Main + `/ssr` + `/ink` + RSC (React) / Main + `/ssr` (Preact) | Main + `/ssr` |
 | Build tool                | tsdown                                  | rollup + `@solidjs/compiler`     |
 | RouteView child detection | Element type checking                   | Symbol-based `$$type` markers    |
 

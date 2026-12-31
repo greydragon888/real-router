@@ -5126,6 +5126,8 @@ Originally three packages declared `typescript <6.0.0` or `^5.0.0` as peer deps:
 
 ## React 18/19 Split via Subpath Exports
 
+> **Superseded (2026-12-31, #3494).** The split is over: the adapter starts at React 19.3.1, and `/legacy`, `modern/`, `useContext` and `<Context.Provider>` are gone from it. See "The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)".
+
 ### Problem
 
 `@real-router/react` needs to support both React 18 and React 19.2+. React 19.2 stabilized `<Activity>` — new components like `ActivityRouteNode` require React 19.2+. Options considered:
@@ -7384,6 +7386,8 @@ Symmetric 8-export surface for React/Preact/Vue/Solid/Svelte: `<ClientOnly>`, `<
 > "Every package's code lives under `src/`, and a list that names the src root names `shared/` too".
 
 `@real-router/react/legacy` is preserved alongside `/ssr` for React 18 consumers: no `<Await>` (depends on React 19 `use()`), and the `react-server` condition on the main entry resolves into a type-only re-export so server components can `import type { Navigator, LinkProps }` without dragging client-only runtime in.
+
+> **Updated (2026-12-31, #3494).** `/legacy` is gone, with its `/ssr`. See "The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)".
 
 ### Why per-adapter subpath, not a centralised `@real-router/ssr` package
 
@@ -19873,6 +19877,8 @@ And a correction could not reach the page: it waited for the next green weekly r
 
 **Why the html is compared by content.** React 19.2, the oldest that the main entry takes, builds the content of an `<a>` again for each new `dangerouslySetInnerHTML`, with the same html too; 18.3, 19.3 and Preact look at the html. By identity, every render of the parent would replace the nodes inside the link. The released link skipped those renders, and every change of the html with them.
 
+> **Updated (2026-12-31, #3494).** The adapter starts at React 19.3.1, so the nodes stay either way. The html is compared by content for the reason of the other props on the list: by identity the link would render with its parent each time.
+
 **What it costs.**
 
 - A link that skips a render pays for reading its keys: the 0.3 ms above were 0.2. A navigation in the React and Preact apps of `benchmarks/adapter-bench` takes 1.7 to 2.7 % more instructions without the optimizing compiler, which is how CodSpeed runs them.
@@ -20085,6 +20091,9 @@ A reader gives the answer the failed operation would end in, and one line carrie
 **Where the getter takes its answer.** A plain read of the prop is not enough in four frameworks.
 
 - React and Preact: from a ref that each commit writes. The rules of React forbid a write during a render, which React may throw away. A passive effect can come after a frame, and that frame would speak the old language. `useLayoutEffect` comes in time, but React 18, which `/legacy` takes, warns about it on a server, so React writes the ref in `useInsertionEffect`. The server renderer of Preact does not warn.
+
+  > **Updated (2026-12-31, #3494).** React writes it in `useLayoutEffect` too. The insertion effect ran ahead of the layout effects of the pages, and a page that navigates from one had the position of the page before saved from its own box. See "The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)".
+
 - Svelte: from a plain variable that an effect writes. The announcer could read the prop, the scroll restoration could not. A listener of the router runs when the state of the app is new and the page is still the old one: read from the prop, the position of the page that leaves was the position of the next container. The variable holds the function, for an options object in `$state` answers with the state. And an effect of the app that navigates runs the helper inside itself: a plain read makes that effect track the prop, so another function runs the effect, and its navigation, once more.
 - Solid, the announcer: from a variable that an effect writes. Read at the announcement, the expression of the option runs outside every owner: a condition in it makes a memo that nobody frees, it finds no context of the app, and it throws in a timer once it reads a user who has signed out. The effect keeps the last value then. It keeps a copy, for the fields of the object can be reactive themselves, as `splitProps` and a store make them. The first value is read as the announcer is made, because an effect does not run while a `<Suspense>` around the provider waits.
 
@@ -20271,6 +20280,8 @@ In a browser the last row is every link after a refused first page, and a Back m
 **The guard.** `refused-start-3294.test.ts` holds the tables, and `tests/property/firstPage.properties.ts` the two rules on random starts: only `stop()` stops a router, and a superseded start settles as the first navigation that was not superseded itself. Both fail on `4b7b69c89`.
 
 ## A narrower entry of the react adapter is held to the full one, values and types (#3101, 2026-12-25)
+
+> **Updated (2026-12-31, #3494).** `/legacy` and `/legacy/ssr` are gone, and with them two of the five pairs and phase 7 of the smoke test. See "The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)".
 
 **Problem.** `@real-router/react` has entries for narrower platforms: `/ink` for a terminal, `/legacy` for React 18, two type-only entries for `react-server`. Each is a list of re-exports, and nothing compared the lists.
 
@@ -21541,6 +21552,8 @@ It happened without a redirect too, which the issue did not have. With a `<Suspe
 - **It removes the page.** The handler sits in a ref that an insertion effect writes and clears. React cleans up the insertion effects of a removed component before any layout effect of the commit runs, and leaves them alone where it only hides a component.
 - **It hides the page.** Each slot of a `<RouteView>` gives the hooks inside it a function, through `SlotContext` (`Slot.tsx`), and `useRouteExit` asks it before it calls the handler. A slot on the screen hears a navigation whatever route it leaves. One that is not hears its own route being left, or a 404 in the place of it. Every view around a page answers.
 
+  > **Updated (2026-12-31, #3494).** The views say together which route is a page's own. Each by itself, one inside a section took a route that the view around the section opens on another page. See "The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)".
+
 **Why.**
 
 - **Not `useLayoutEffect` for the subscription.** React cleans the layout effects of a page up when it suspends again under its own `fallback`. The visitor who leaves it there would lose the draft that the handler saves.
@@ -21561,6 +21574,8 @@ It happened without a redirect too, which the issue did not have. With a `<Suspe
 - A nested view is not told of a navigation below the child that it shows (#3434), so an `exact` page stays on the screen on a child route, and hears.
 - A page under a fallback is asked with its refs at `null`. So is a layout that comes back from one in the very commit in which a page inside it redirects: React sets the refs of the layout after the layout effects of that page.
 - `/legacy` on React 18.1 to 19.1. There React does not clean up the insertion effect of a component that it removes while the component is hidden under a fallback. If the page that opens then redirects from its layout effect, the page that has gone is asked. 18.0 and 19.2 do clean it up.
+
+  > **Updated (2026-12-31, #3494).** Gone with `/legacy`.
 
 **The other routers.** `useBlocker` of React Router 8.5.5 and of TanStack Router 1.171.0 asks page A in both cases, and the URL stays at page B. React Router still shows page A while B loads.
 
@@ -22050,3 +22065,45 @@ The focus was compared with the announcer before over 71 040 orders of one navig
 
 - `RouterProvider.a11y-heading-3351.test.tsx` in React has the rules of the heading, of the wait and of the focus. A file of the same name in each of the other adapters, `navigation-announcer-heading-3351.test.ts` in Angular, has ways in which that framework shows a page, a shared heading, a page without one and a text of the app. The class of Vue is in the file of Vue, announcements that are switched off during the wait in that of Solid, the zone in that of Angular.
 - `tests/property/dom-utils/routeAnnouncer.properties.ts` in React runs an app under one heading and an app without any against the model of the region.
+
+## The React adapter starts at React 19.3.1, without the entries for React 18 (#3494, 2026-12-31)
+
+### Problem
+
+The peer range took React from 18.0.0 on, and the main entry loads from 19.2 on: React before it exports no `<Activity>`. For the releases below, the adapter kept `/legacy` and `/legacy/ssr`, a phase of the smoke test that ran them on React 18.0.0, and a few lines for an older React in its code and in a test. The suites run on the release of the lockfile, 19.3.1.
+
+A package manager said nothing of all this. npm installed `@real-router/react` 0.46.0 beside React 18.3.1 and 19.1.10, where `import("@real-router/react")` fails. On 18.3.1 the import of `/ssr` fails too, for want of `use()`.
+
+### Solution
+
+- **The peers are `react` and `react-dom` `>=19.3.1`, `@types/react` and `@types/react-dom` `>=19.3.0`** (owner decision of 2026-12-31). The two entries are gone, and with them phase 7 of the smoke test, two pairs of `entry-parity.test.ts` and the example `legacy-entry`.
+- **So is the code for an older React.** A context is read with `use()` and given with `<Context value>`, and the lint, which had been told to pass over the old forms, refuses them. `RouteView` moved from `components/modern/` to `components/RouteView/`, where Preact, Vue and Solid have theirs. `RouterProvider` writes the ref of its options in a layout effect, as the one of Preact does. It was an insertion effect because React 18 warns about a layout effect on a server.
+- **`dangerouslySetInnerHTML` stays in `COMPARED_BY_CONTENT`**, for the reason that the whole list has: a parent writes the object inline, and by identity the link would render with it each time.
+- **`routeExit.properties.ts` expects every page that waits for nothing to be there.** It passed over a page that had waited before, for React before 19.3 was said to keep its fallback. The same walks end alike on 19.2.0, 19.2.9 and 19.3.1, and the property makes 909 more checks in 7500 of them.
+
+### What changes on React 19.3.1
+
+- **A page that navigates as it opens leaves the position of the page before to that page's box.** A card opens over a list by a state of the application, and puts itself into the address from its `useLayoutEffect`. Each scrolls in a box of its own, and a `scrollContainer` written in the render names the box of what is open. The position of the list was read from the box of the card then, and Back took the list to its top in an application that closes the card from a `router.subscribe()` listener. In one that closes it from an effect the list stays where it was, now as before: the card is still open when the restoration writes, and names its own box. The layout effect of the provider runs behind the ones of its pages, and the insertion effect ran ahead of them. A list that leaves the page as the card opens has no box to read by then: Back opens it at its top, as before.
+- **A page that React hides is not asked about the route of another page.** An application opens `users.list.edit` outside the section `users`, and the view inside the section takes that route for its list's. While the next page of the section loads, under the fallback of the section, React keeps the list and hides it. When the editor, or a 404 in the place of it, sent the visitor back to the list in the same task, the handler of the hidden list ran, its refs `null`, the router refused the navigation, and the visitor stayed at the editor. Each view had said by itself whether the route is the page's own. They answer plain questions now, that one together, and the rule stands in one place, `isLeft` of the hook. The other adapters ask that question alone, of all the views. The random walks of `routeExit.properties.ts` found it, two of 64 000, so the property went red about once in 160 runs.
+- **`isLeft` stands ahead of the gate of #3484.** Behind it, the gate counted an exit that the hook then kept from the page, and a hidden page could miss the one that it was due, from a 404 in its place.
+
+### Why
+
+- **What an application meets.** On an earlier React npm refuses the install and names the range, pnpm and Bun warn. With `^19.0.0` npm moves React to 19.3.1 by itself, with `^18.3.1` it refuses. An application that stays keeps `@real-router/react` 0.46. The template of React Native 0.89 pins `react` 19.3.0, so an application made from it takes 19.3.1 first, which React Native allows.
+- **Not 19.3.0.** The two differ in the server renderers alone, and `react-server-dom-webpack` 19.3.0 has a critical advisory, GHSA-xqc2-xf4c-x3h3.
+- **Not the ranges and the entries alone.** The record of the split keeps `useContext` and `<Context.Provider>` for React 18, and a comment beside each of the other places names an older React. With the range moved those reasons are false, and the code would stay for them. React means to deprecate `<Context.Provider>`. `use()` costs about 3 ns more a read.
+- **Not `useEffectEvent` in the place of the ref.** It takes the function of the new render ahead of the layout effects, as the insertion effect did, so the position of the list comes from the box of the card.
+
+### What stays
+
+- **`@real-router/rsc-server-plugin` takes `react` from 19.0.0 on.** It uses the type `ReactNode` and nothing else.
+- **The property passes over one scene of #3434.** A view inside a section is not told of a route below the page that it shows, so a section with `keepAlive` comes back from the editor with the page that it had. If that page waits for its data then, with no fallback of its own, React holds the section back, and the editor, or the fallback of the section, stays on the screen until the data comes. A view that is told of every route needs no exception: 48 000 of the bent walks pass without it, where three fail on this one. So it can go with #3434.
+- **No test runs the start of the range** once the devDependency has moved on, as with the other adapters. Today it is the release of the lockfile. To try a release, make it the devDependency, run the suites and put the manifest back.
+
+### Measured (2026-12-31)
+
+- The packed package has 59 files where it had 89, and 772 kB where it had 784. An application with the provider, `Link` and `RouteView` is 0.4 kB smaller, 38.5 kB before gzip (esbuild).
+- 128 000 walks of `routeExit.properties.ts` on eight seeds: none is wrong. The release has two in 64 000. With the generator bent towards a section, its waits and a 404, none of 96 000 is wrong, and the release has 58 in 64 000.
+- The suites pass on React 19.2.0, 19.2.9, 19.3.0 and 19.3.1.
+- In Chromium 160 and WebKit 27.2, on an application built with esbuild from each package: Back leaves the list under a card that a listener closes at 1200, and with the release at 0. The redirect from the editor opens the list, and with the release it is refused.
+- On the code of the release five of the new cells are red, the one of the card and the one of the editor in four forms, and an example of the property. `useInsertionEffect` and `useEffectEvent` each turn the one of the card red. With `isLeft` behind the gate another example of the property is red, and no cell.

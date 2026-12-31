@@ -394,10 +394,7 @@ const HOPS = new Map<string, string>([
     "packages/preload-plugin/src/plugin.ts › PreloadPlugin.#removeExtensions",
     CORES,
   ],
-  [
-    "packages/react/src/components/modern/RouteView/Slot.tsx › ViewAnswers",
-    OWN,
-  ],
+  ["packages/react/src/components/RouteView/Slot.tsx › ViewAnswers", OWN],
   ["packages/react/src/context.ts", OWN],
   ["packages/route-utils/src", OWN],
   [
@@ -952,6 +949,10 @@ const RESULTS = new Map<string, string>([
   [
     "packages/react/src/hooks/useRouteEnter.tsx › useRouteEnter › call:RouteEnterHandler",
     PLATFORM_STANDARD,
+  ],
+  [
+    "packages/react/src/hooks/useRouteExit.tsx › useRouteExit › call:LeaveFn",
+    "consumed:subscribeLeave",
   ],
   [
     "packages/react/src/hooks/useRouteExit.tsx › useRouteExit › call:RouteExitHandler",

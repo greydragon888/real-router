@@ -14,13 +14,5 @@ export function HttpStatusProvider({
   sink,
   children,
 }: HttpStatusProviderProps): ReactNode {
-  // `<HttpStatusContext.Provider value>` (not the React 19 `<HttpStatusContext value>`
-  // shorthand) — same component file is exported via `/legacy/ssr` for React 18
-  // consumers, where the shorthand throws "Element type is invalid: expected
-  // a string but got: object".
-  return (
-    <HttpStatusContext.Provider value={sink}>
-      {children}
-    </HttpStatusContext.Provider>
-  );
+  return <HttpStatusContext value={sink}>{children}</HttpStatusContext>;
 }

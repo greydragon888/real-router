@@ -16,19 +16,28 @@ export const NavigatorContext = createContext<Navigator | null>(null);
 
 /**
  * The page that a component is on: one of a `<RouteView>`, or the root around all the
- * views. A page may hold a provider with another router, so a view is asked for one.
+ * views.
  */
 export interface Page {
   /** The route that React has shown last. */
   shownRef: Readonly<RefObject<State | undefined>>;
-  /** Whether a component on the page hears that `router` leaves a route. */
-  hears: (router: Router, leaving: State) => boolean;
-  /** Whether the views would keep the page for `route`. */
-  keeps: (router: Router, route: State) => boolean;
+  /**
+   * Whether all the views around would keep the page for a route. A page may hold a
+   * provider with another router, whose routes are none of theirs.
+   */
+  keeps: (router: Router, routeName: string) => boolean;
+  /** Whether the page is the one that all the views around have shown last. */
+  isShown: () => boolean;
+  /** Whether its view is on the screen: a `<Suspense>` or an `<Activity>` can hide it. */
+  isOnScreen: () => boolean;
 }
 
+const always = () => true;
+
+/** By default, the page around all the views: the same one for every route. */
 export const PageContext = createContext<Page>({
   shownRef: { current: undefined },
-  hears: () => true,
-  keeps: () => true,
+  keeps: always,
+  isShown: always,
+  isOnScreen: always,
 });

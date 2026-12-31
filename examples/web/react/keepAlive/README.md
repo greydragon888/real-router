@@ -1,6 +1,6 @@
 # React keepAlive Example
 
-Demonstrates `RouteView.Match keepAlive` — React 19.2+ Activity API for preserving component state across navigations.
+Demonstrates `RouteView.Match keepAlive` — React `<Activity>` for preserving component state across navigations.
 
 ## What it covers
 
@@ -15,10 +15,6 @@ Demonstrates `RouteView.Match keepAlive` — React 19.2+ Activity API for preser
 2. Navigate to **Settings** — type in the form
 3. Navigate back to **Dashboard** — search value and scroll position are preserved
 4. Navigate to **Settings** again — form is empty (reset on unmount)
-
-## Requirements
-
-React 19.2+ (React Activity API). For React 18, use `@real-router/react/legacy` — no `RouteView`, manual routing via `useRouteNode` + switch/case.
 
 ## Structure
 

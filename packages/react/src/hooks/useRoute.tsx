@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { use } from "react";
 
 import { RouteContext } from "../context";
 
@@ -16,7 +16,7 @@ type RouteHookResult<P extends Params = Params> = Omit<
 > & { route: State<P> };
 
 export const useRoute = <P extends Params = Params>(): RouteHookResult<P> => {
-  const routeContext = useContext(RouteContext);
+  const routeContext = use(RouteContext);
 
   if (!routeContext) {
     throw new Error("useRoute must be used within a RouterProvider");

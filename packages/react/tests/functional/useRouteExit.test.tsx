@@ -308,7 +308,7 @@ describe("useRouteExit", () => {
 
     for (const listener of leaveListeners) {
       listener({
-        route: { name: "test" },
+        route: router.getState()!,
         nextRoute: { name: "about" },
         signal: controller.signal,
       });

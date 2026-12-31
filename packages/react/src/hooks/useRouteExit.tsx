@@ -1,10 +1,12 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
 import { createRouteExitGate } from "@real-router/sources";
-import { useContext, useEffect, useInsertionEffect, useRef } from "react";
+import { use, useEffect, useInsertionEffect, useRef } from "react";
 
 import { PageContext } from "../context";
 import { useRouter } from "./useRouter";
 
-import type { State } from "@real-router/core";
+import type { Page } from "../context";
+import type { Router, State } from "@real-router/core";
 
 export interface RouteExitContext {
   /** The route being left. */
@@ -33,6 +35,33 @@ export interface UseRouteExitOptions {
 export type RouteExitHandler = (
   context: RouteExitContext,
 ) => void | Promise<void>;
+
+/**
+ * Does a page hear that the router leaves a route? Which route is the page's own all
+ * the views around it say together: a view inside a section would take one that the
+ * view around the section opens on another page.
+ */
+function isLeft(
+  page: Page,
+  router: Router,
+  { name, transition: { from = UNKNOWN_ROUTE } }: State,
+): boolean {
+  // On the screen or not: the page may wait under a fallback.
+  if (page.keeps(router, name)) {
+    return true;
+  }
+
+  // The router asks no page as it puts a 404 in the place of its route, so the page has
+  // its exit as the router leaves the 404. One that follows another 404, or a start, does
+  // not say in whose place it is: the page is asked then too.
+  const isInItsPlace =
+    name === UNKNOWN_ROUTE &&
+    (from === UNKNOWN_ROUTE || page.keeps(router, from));
+
+  // On the screen whatever the route: React may not have rendered the next page yet, or
+  // may hold it back.
+  return page.isShown() && (isInItsPlace || page.isOnScreen());
+}
 
 /**
  * Subscribe to the router's leave-window with the universal guards baked
@@ -175,7 +204,7 @@ export function useRouteExit(
   options?: UseRouteExitOptions,
 ): void {
   const router = useRouter();
-  const page = useContext(PageContext);
+  const page = use(PageContext);
   const handlerRef = useRef<RouteExitHandler | undefined>(handler);
   const skipSameRoute = options?.skipSameRoute ?? true;
 
@@ -196,17 +225,17 @@ export function useRouteExit(
   // (@real-router/sources, #1435, #3484).
   useEffect(() => {
     const gate = createRouteExitGate(
-      (context) =>
-        page.hears(router, context.route)
-          ? handlerRef.current?.(context)
-          : undefined,
+      (context) => handlerRef.current?.(context),
       {
         shown: () => page.shownRef.current,
-        keeps: (route) => page.keeps(router, route),
+        keeps: (route) => page.keeps(router, route.name),
       },
       { skipSameRoute },
     );
-    const off = router.subscribeLeave(gate.onLeave);
+    // Ahead of the gate, which remembers the exits that the page has had.
+    const off = router.subscribeLeave((context) =>
+      isLeft(page, router, context.route) ? gate.onLeave(context) : undefined,
+    );
 
     return () => {
       off();
