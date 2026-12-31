@@ -2,8 +2,9 @@
 // packages/preact/tests/property/resolveText.properties.ts
 
 /**
- * Property-based tests for `resolveText(route, prefix, getCustomText, h1)`
- * — private helper in `shared/dom-utils/route-announcer.ts`.
+ * Property-based tests for the text of an announcement: `askText(route,
+ * getCustomText)` and, when the app gives none, `resolveText(route, prefix, h1)`
+ * — private helpers in `shared/dom-utils/route-announcer.ts`.
  *
  * Closes review §2.2 P7 (LOW): "resolveText (private, route-announcer.ts) —
  * pure функция (fallback-цепочка getCustomText → h1 → title → routeName →
@@ -16,7 +17,7 @@
  *   4. `route.name` (filtered to "" when starts with `@@` — internal-route prefix)
  *   5. `globalThis.location.pathname` (defensive last resort)
  *
- * **Replica disclaimer.** `resolveText` is private (not exported from
+ * **Replica disclaimer.** Both are private (not exported from
  * `shared/dom-utils/`). This file replicates the implementation inline,
  * mirroring the `isSegmentMatch` / `keyOf` / `encodeFragmentInline` pattern
  * used elsewhere in this PBT suite. Any edit to
@@ -36,31 +37,30 @@ import { NUM_RUNS } from "./helpers";
 import type { State } from "@real-router/core";
 
 // =============================================================================
-// Inline replica of resolveText (private — mirror of
+// Inline replica of askText and resolveText (private — mirror of
 // `shared/dom-utils/route-announcer.ts`)
 // =============================================================================
 
 const INTERNAL_ROUTE_PREFIX = "@@";
 
+function askText(
+  route: State,
+  getCustomText: ((route: State) => string) | undefined,
+): string | undefined {
+  try {
+    return getCustomText?.(route);
+  } catch {
+    // Replicated as no-op (the source logs via console.error); the
+    // post-catch fallback path is the focus of the lock.
+    return undefined;
+  }
+}
+
 function resolveText(
   route: State,
   prefix: string,
-  getCustomText: ((route: State) => string) | undefined,
   h1: HTMLElement | null,
 ): string {
-  if (getCustomText) {
-    try {
-      const customText = getCustomText(route);
-
-      if (customText) {
-        return customText;
-      }
-    } catch {
-      // Replicated as no-op (the source logs via console.error); the
-      // post-catch fallback path is the focus of the lock.
-    }
-  }
-
   const h1Text = (h1?.textContent ?? "").trim();
   const routeName = route.name.startsWith(INTERNAL_ROUTE_PREFIX)
     ? ""
@@ -69,6 +69,22 @@ function resolveText(
     h1Text || document.title || routeName || globalThis.location.pathname;
 
   return `${prefix}${rawText}`;
+}
+
+/** What `announce` says: the text of the app, or else the one of the chain. */
+function textOf(
+  route: State,
+  prefix: string,
+  getCustomText: (route: State) => string,
+  h1: HTMLElement | null,
+): string {
+  const customText = askText(route, getCustomText);
+
+  if (customText) {
+    return customText;
+  }
+
+  return resolveText(route, prefix, h1);
 }
 
 // =============================================================================
@@ -134,7 +150,7 @@ describe("resolveText — Property Tests", () => {
         const h1 = setH1("should-not-be-read-either");
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, () => customText, h1);
+        const result = textOf(route, prefix, () => customText, h1);
 
         expect(result).toBe(customText);
       },
@@ -146,7 +162,7 @@ describe("resolveText — Property Tests", () => {
         const h1 = setH1("hero");
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, () => "", h1);
+        const result = textOf(route, prefix, () => "", h1);
 
         // An app that looks the text up in a map returns "" for a page it has
         // no text for. The page is announced all the same.
@@ -169,7 +185,7 @@ describe("resolveText — Property Tests", () => {
           .spyOn(console, "error")
           .mockImplementation(() => {});
 
-        const result = resolveText(
+        const result = textOf(
           route,
           prefix,
           () => {
@@ -208,7 +224,7 @@ describe("resolveText — Property Tests", () => {
         const h1 = setH1(h1Text);
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, undefined, h1);
+        const result = resolveText(route, prefix, h1);
 
         expect(result).toBe(`${prefix}${h1Text.trim()}`);
       },
@@ -228,7 +244,7 @@ describe("resolveText — Property Tests", () => {
         const h1 = setH1(whitespace);
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, undefined, h1);
+        const result = resolveText(route, prefix, h1);
 
         // Whitespace h1 trimmed to "" — title is the next non-empty link.
         expect(result).toBe(`${prefix}title-wins-now`);
@@ -252,7 +268,7 @@ describe("resolveText — Property Tests", () => {
         document.title = title;
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, undefined, null);
+        const result = resolveText(route, prefix, null);
 
         expect(result).toBe(`${prefix}${title}`);
       },
@@ -266,7 +282,7 @@ describe("resolveText — Property Tests", () => {
         document.title = "";
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, undefined, null);
+        const result = resolveText(route, prefix, null);
 
         expect(result).toBe(`${prefix}${routeName}`);
       },
@@ -285,7 +301,7 @@ describe("resolveText — Property Tests", () => {
         document.title = "";
         const route = asState(internalName);
 
-        const result = resolveText(route, prefix, undefined, null);
+        const result = resolveText(route, prefix, null);
 
         // jsdom default location.pathname is "/" — that's the last-resort
         // fallback the source falls through to.
@@ -297,7 +313,7 @@ describe("resolveText — Property Tests", () => {
       document.title = "";
       const route = asState("@@router/UNKNOWN_ROUTE");
 
-      const result = resolveText(route, "Page: ", undefined, null);
+      const result = resolveText(route, "Page: ", null);
 
       // Internal name dropped → location.pathname is the only remaining link.
       expect(result).toBe(`Page: ${globalThis.location.pathname}`);
@@ -316,7 +332,7 @@ describe("resolveText — Property Tests", () => {
         document.title = "";
         const route = asState("@@internal");
 
-        const result = resolveText(route, prefix, undefined, null);
+        const result = resolveText(route, prefix, null);
 
         // Always non-empty: at minimum `prefix + "/"` (jsdom default).
         expect(result.length).toBeGreaterThan(prefix.length);
@@ -336,8 +352,8 @@ describe("resolveText — Property Tests", () => {
         const h1 = setH1(h1Text);
         const route = asState(routeName);
 
-        const first = resolveText(route, prefix, undefined, h1);
-        const second = resolveText(route, prefix, undefined, h1);
+        const first = resolveText(route, prefix, h1);
+        const second = resolveText(route, prefix, h1);
 
         expect(second).toBe(first);
       },

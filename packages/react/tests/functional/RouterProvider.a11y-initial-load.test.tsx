@@ -451,6 +451,10 @@ describe("RouterProvider announceNavigation — a first page that did not open (
     await act(async () => {
       await router.navigate("about");
     });
+    // The heading was there before the page: it is taken for its own half a second later.
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
 
     expect(screen.getByRole("heading")).toHaveFocus();
   });

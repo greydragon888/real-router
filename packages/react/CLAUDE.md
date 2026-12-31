@@ -117,7 +117,7 @@ src/
 │           └── helpers.tsx         # collectElements (Children.forEach), buildRenderList, isSegmentMatch, processMatch
 ├── dom-utils/                      # Shared DOM helpers (symlink → shared/dom-utils/)
 │   ├── link-utils.ts               # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
-│   ├── route-announcer.ts          # createRouteAnnouncer (WCAG aria-live, double-rAF state machine)
+│   ├── route-announcer.ts          # createRouteAnnouncer (WCAG aria-live; waits up to a second for the heading of the page, #3351)
 │   ├── scroll-container.ts         # resolveContainer, leaveContainer: the box that `scrollContainer` names now, for the two scroll helpers (#3346)
 │   ├── scroll-restore.ts           # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts               # createScrollSpy (IntersectionObserver → URL hash, #575)

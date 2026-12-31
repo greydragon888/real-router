@@ -1380,6 +1380,10 @@ const UNSUPPORTED_REVALIDATION =
   "unsupported:#2886 — a revalidation of replace() spends the flag of a Back that waits";
 
 const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "packages/angular/src/components/NavigationAnnouncer.ts": {
+    "NavigationAnnouncer › slot:announcer": NO,
+    "value › sign:subscribe": NO,
+  },
   "packages/angular/src/directives/RealLink.ts": {
     "<module> › slot:taken": NO,
     "onClick › reject:navigateWithHash (swallowed)": NO,
@@ -1794,14 +1798,23 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "value › sign:subscribeLeave": NO,
   },
   "shared/dom-utils/route-announcer.ts": {
+    "announce › slot:hasStayed": NO,
     "createRouteAnnouncer › sign:subscribe": NO,
     "createRouteAnnouncer › slot:clearTimeoutId": NO,
-    "createRouteAnnouncer › slot:isDestroyed": NO,
+    "createRouteAnnouncer › slot:heard": OBJECT,
     "createRouteAnnouncer › slot:isReady": NO,
     "createRouteAnnouncer › slot:lastAnnouncedText": NO,
     "createRouteAnnouncer › slot:latestRoute": NO,
+    "createRouteAnnouncer › slot:lookTimeoutId": NO,
+    "createRouteAnnouncer › slot:opened": OBJECT,
     "createRouteAnnouncer › slot:pendingRoute": NO,
+    "getFocused › slot:focused": NO,
     "watchEdits › slot:control": NO,
+    "watchEdits › slot:presses": NO,
+    "watchHeadings › sign:subscribeLeave": CONTEXT,
+    "watchHeadings › slot:areUsed": NO,
+    "watchHeadings › slot:left": CONTEXT,
+    "watchHeadings › slot:seen": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
     "addressKey › slot:api": NO,
@@ -1905,6 +1918,8 @@ const REACT_VT =
   "packages/react/tests/functional/RouterProvider.viewTransitions.test.tsx";
 const REACT_ANNOUNCER =
   "packages/react/tests/functional/RouterProvider.a11y-initial-load.test.tsx";
+const REACT_HEADING =
+  "packages/react/tests/functional/RouterProvider.a11y-heading-3351.test.tsx";
 const MEMORY =
   "packages/memory-plugin/tests/functional/restore-belongs-to-its-go.test.ts";
 const HYDRATION_TESTS =
@@ -1979,6 +1994,9 @@ const CELL = {
   trackerError: `${REACT_DOM}/direction-tracker-early-refusal-2779.test.ts › a SAME_STATES refusal equal to a held reload in all but its context leaves a Back that cancels the reload labelled back`,
   trackerHeld: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a Back held before its leave and a second one behind it are both labelled back`,
   trackerAddress: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a refusal that names another address leaves a Back behind a held one labelled back`,
+  announcerOpened: `${REACT_HEADING} › starts anew as the reader opens the page again`,
+  announcerHeard: `${REACT_HEADING} › leaves the page before to be announced once more%s`,
+  announcerLeft: `${REACT_HEADING} › %s is announced, and its heading has the focus`,
   pageLoadBefore: `${REACT_ANNOUNCER} › a provider mounted after start() announces the first navigation it sees`,
   pageLoadRestart: `${REACT_ANNOUNCER} › a provider mounted %s start() announces the start() of a restart`,
   pageLoadRefused: `${REACT_ANNOUNCER} › announces the page a link opens — the provider mounted %s`,
@@ -2210,6 +2228,22 @@ const CELLS = new Map<string, string>([
   [
     "packages/ssr-utils/src/hydrateRouter.ts › hydrate › reject:start (try)",
     CELL.hydrationStartFailsStep,
+  ],
+  [
+    "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › slot:heard",
+    CELL.announcerHeard,
+  ],
+  [
+    "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › slot:opened",
+    CELL.announcerOpened,
+  ],
+  [
+    "shared/dom-utils/route-announcer.ts › watchHeadings › sign:subscribeLeave",
+    CELL.announcerLeft,
+  ],
+  [
+    "shared/dom-utils/route-announcer.ts › watchHeadings › slot:left",
+    CELL.announcerLeft,
   ],
   [`${PAGE_LOAD} › sign:subscribe`, CELL.pageLoadBefore],
   [`${PAGE_LOAD} › slot:isFirstPage`, CELL.pageLoadRestart],

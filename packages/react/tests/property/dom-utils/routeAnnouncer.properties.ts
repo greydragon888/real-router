@@ -160,6 +160,8 @@ const SAYS: Record<string, (name: string, path: string) => string> = {
 };
 const READY_AFTER = 100;
 const CLEARED_AFTER = 7000;
+/** When a page under the heading of the last one is announced, or once more if that was off. */
+const LATE_TURNS = [500, 1000];
 
 /** The name of the route that shows the page: "a" of the pages "a" and "a/2". */
 const nameOf = (page: string): string => page.split("/", 1)[0];
@@ -169,32 +171,50 @@ class RegionModel {
   given = "on";
   said = "";
   page = "start";
+  /** The one that the app shows over each of its pages, if it does. */
+  readonly #heading: string;
   #path = "/start";
   #now = 0;
   #clearedAt = Infinity;
-  #held: string | undefined;
-  #pages: { page: string; frames: number }[] = [];
+  /** A page that the reader comes back to is another visit. */
+  #visit = 0;
+  #visits: { visit: number; frames: number }[] = [];
+  #held: number | undefined;
+  #turns: { visit: number; at: number }[] = [];
+  #heard: { page: string; visit: number } | undefined;
+
+  constructor(heading: string) {
+    this.#heading = heading;
+  }
 
   navigate(page: string, query: string): void {
     this.#path = `/${page}${query}`;
 
     // A page that writes its query, or is opened again, is there already.
-    if (page !== this.page) {
-      this.page = page;
-      this.#pages.push({ page, frames: 0 });
+    if (page === this.page) {
+      return;
     }
+
+    // Back past pages that have said nothing: the text has its turn once more.
+    if (page === this.#heard?.page) {
+      this.said = "";
+      this.#clearedAt = Infinity;
+    }
+
+    this.page = page;
+    this.#visits.push({ visit: ++this.#visit, frames: 0 });
   }
 
   frame(): void {
-    const landed = this.#pages.filter((page) => ++page.frames === 2);
+    const landed = this.#visits.filter((visit) => ++visit.frames === 2);
 
-    this.#pages = this.#pages.filter((page) => page.frames < 2);
+    this.#visits = this.#visits.filter((visit) => visit.frames < 2);
 
-    for (const { page } of landed) {
+    for (const { visit } of landed) {
       if (this.#now < READY_AFTER) {
-        this.#held = page;
+        this.#held = visit;
       } else {
-        this.#say(page, this.#now);
+        this.#land(visit, this.#now);
       }
     }
   }
@@ -203,27 +223,51 @@ class RegionModel {
     const until = this.#now + ms;
 
     if (this.#held !== undefined && until >= READY_AFTER) {
-      this.#say(this.#held, READY_AFTER);
+      this.#land(this.#held, READY_AFTER);
       this.#held = undefined;
     }
 
+    for (const { visit, at } of this.#turns) {
+      if (at <= until && this.#heard?.visit !== visit) {
+        this.#clear(at);
+        // The app has been asked for a text of its own, and has given none.
+        this.#say(visit, at, this.given.startsWith("text") ? "on" : this.given);
+      }
+    }
+
+    this.#turns = this.#turns.filter(({ at }) => at > until);
+    this.#clear(until);
+    this.#now = until;
+  }
+
+  #clear(until: number): void {
     if (this.#clearedAt <= until) {
       this.said = "";
       this.#clearedAt = Infinity;
     }
-
-    this.#now = until;
   }
 
-  #say(page: string, at: number): void {
-    const text =
-      this.given === "off"
-        ? this.said
-        : SAYS[this.given](nameOf(page), this.#path);
+  /** The page is on the screen. */
+  #land(visit: number, at: number): void {
+    if (this.#heading === "" || this.given.startsWith("text")) {
+      this.#say(visit, at, this.given);
+    } else if (this.given !== "off") {
+      this.#turns = LATE_TURNS.map((ms) => ({ visit, at: at + ms }));
+    }
+  }
 
-    // The reader can have left the page before its turn, and a page may have the text
-    // of the one before it.
-    if (page === this.page && text !== this.said) {
+  #say(visit: number, at: number, given: string): void {
+    // The reader can have left the page before its turn.
+    if (visit !== this.#visit || given === "off") {
+      return;
+    }
+
+    const text = SAYS[given](this.#heading || nameOf(this.page), this.#path);
+
+    this.#heard = { page: this.page, visit };
+
+    // A page may have the text of the one before it.
+    if (text !== this.said) {
       this.said = text;
       this.#clearedAt = at + CLEARED_AFTER;
     }
@@ -236,10 +280,16 @@ const arbStep = fc.oneof(
   { weight: 3, arbitrary: fc.constant("query") },
   { weight: 5, arbitrary: fc.constant("frame") },
   {
-    weight: 3,
-    arbitrary: fc.constantFrom("20 ms", "90 ms", "3500 ms", "7000 ms"),
+    weight: 5,
+    arbitrary: fc.constantFrom(
+      "20 ms",
+      "90 ms",
+      "450 ms",
+      "3500 ms",
+      "7000 ms",
+    ),
   },
-  { weight: 3, arbitrary: fc.constantFrom(...Object.keys(GIVEN)) },
+  { weight: 4, arbitrary: fc.constantFrom("off", ...Object.keys(GIVEN)) },
 );
 
 describe("RouteAnnouncer — what the app gives now", () => {
@@ -256,17 +306,21 @@ describe("RouteAnnouncer — what the app gives now", () => {
   });
 
   describe("Invariant 5: an announcement speaks the options of its own moment (#3335)", () => {
-    test.prop([fc.array(arbStep, { minLength: 4, maxLength: 30 })], {
-      numRuns: 500,
-    })(
+    test.prop(
+      [
+        fc.constantFrom("", "Acme"),
+        fc.array(arbStep, { minLength: 4, maxLength: 30 }),
+      ],
+      { numRuns: 1000 },
+    )(
       "the region says what the options given now say of the page",
-      (steps) => {
-        document.body.innerHTML = "";
+      (heading, steps) => {
+        document.body.innerHTML = heading && `<h1>${heading}</h1>`;
         document.title = "";
         frames = [];
 
         const { router, trigger } = createMockRouter();
-        const model = new RegionModel();
+        const model = new RegionModel(heading);
         let query = 0;
 
         trigger(model.page);
@@ -386,12 +440,19 @@ class FocusModel {
 
         break;
       }
-      case "page":
+      case "page": {
+        this.page++;
+        this.title = `Page ${this.page}`;
+        this.#announce();
+
+        break;
+      }
       case "twin": {
         this.page++;
 
-        if (deed === "page") {
-          this.title = `Page ${this.page}`;
+        // The heading goes with its page.
+        if (this.place === "heading") {
+          this.place = "";
         }
 
         this.#announce();
@@ -481,11 +542,22 @@ describe("RouteAnnouncer — the focus", () => {
 
             break;
           }
-          case "page":
+          case "page": {
+            trigger(`page-${model.page}`, "", () => {
+              find("heading").textContent = model.title;
+            });
+
+            break;
+          }
           case "twin": {
-            // The heading of a twin is that of the page before it.
-            find("heading").textContent = model.title;
-            trigger(`page-${model.page}`);
+            // Its heading is another element, and says what the one before it said.
+            trigger(`page-${model.page}`, "", () => {
+              const heading = document.createElement("h1");
+
+              heading.id = "heading";
+              heading.textContent = model.title;
+              find("heading").replaceWith(heading);
+            });
 
             break;
           }

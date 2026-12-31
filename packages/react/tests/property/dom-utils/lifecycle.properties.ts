@@ -12,8 +12,9 @@
  * Covered factories (all from `shared/dom-utils/`):
  *
  * - `createRouteAnnouncer`         — Safari-ready timeout + clear timeout +
- *                                    router subscription + announcer DOM node +
- *                                    five listeners of the document
+ *                                    look timeout + subscribeLeave +
+ *                                    subscribe + announcer DOM node + five
+ *                                    listeners of the document
  * - `createScrollRestoration`      — pagehide and popstate listeners + router
  *                                    subscription + history.scrollRestoration
  *                                    flip
@@ -269,7 +270,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
     );
 
     test.prop([arbCycleCount], { numRuns: NUM_RUNS.standard })(
-      "K create+destroy cycles leave the router subscription and the listeners of the document at zero",
+      "K create+destroy cycles leave subscribeLeave + subscribe and the listeners of the document at zero",
       (k) => {
         document.body.innerHTML = "";
         const mock = createMockRouter();
@@ -277,11 +278,13 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
         for (let i = 0; i < k; i++) {
           const handle = createRouteAnnouncer(mock.router, () => true);
 
+          expect(mock.leaveCount()).toBe(1);
           expect(countDocumentListeners()).toStrictEqual([1, 1, 1, 1, 1]);
 
           handle.destroy();
         }
 
+        expect(mock.leaveCount()).toBe(0);
         expect(mock.subscribeCount()).toBe(0);
         expect(countDocumentListeners()).toStrictEqual([0, 0, 0, 0, 0]);
         expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);

@@ -4,7 +4,7 @@ import { mount } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h, nextTick, reactive, ref, shallowRef } from "vue";
 
-import { RouterProvider } from "@real-router/vue";
+import { RouterProvider, useRoute } from "@real-router/vue";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -18,6 +18,26 @@ const SAY: Record<Lang, (route: State) => string> = {
   en: (route) => `Now on ${route.name}`,
   de: (route) => `Jetzt auf ${route.name}`,
 };
+
+/** The page of each route, under its own heading. */
+const Page = defineComponent({
+  props: { tabindex: { type: String, default: undefined } },
+  setup(props) {
+    const { route } = useRoute();
+
+    return () =>
+      h("h1", { tabindex: props.tabindex }, `The ${route.value.name} page`);
+  },
+});
+
+/** Frames that come once Vue has shown the page, as those of a browser do. */
+function stubFrames(): void {
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+    setTimeout(() => {
+      cb(0);
+    }, 16),
+  );
+}
 
 describe("RouterProvider — announceNavigation", () => {
   let router: Router;
@@ -102,36 +122,30 @@ describe("RouterProvider — announceNavigation", () => {
   });
 
   it("announcer textContent uses h1 text when present", async () => {
-    const h1 = document.createElement("h1");
+    stubFrames();
 
-    h1.textContent = "About Page";
-    document.body.append(h1);
-
-    mount(
+    const wrapper = mount(
       defineComponent({
         setup: () => () =>
           h(
             RouterProvider,
             { router, announceNavigation: true },
-            { default: () => h("div") },
+            { default: () => h(Page) },
           ),
       }),
+      { attachTo: document.body },
     );
 
     vi.advanceTimersByTime(100);
 
-    // The router starts before the provider mounts, so this navigation is
-    // announced too
     await router.navigate("about");
-    // The second navigation's announcement is the one asserted — h1 is present
-    await router.navigate("home");
+    vi.advanceTimersByTime(100);
 
-    const announcer = document.querySelector(ANNOUNCER_SEL);
+    const text = document.querySelector(ANNOUNCER_SEL)?.textContent;
 
-    expect(announcer).not.toBeNull();
-    expect(announcer!.textContent).toBe("Navigated to About Page");
+    wrapper.unmount();
 
-    h1.remove();
+    expect(text).toBe("Navigated to The about page");
   });
 
   it("announcer has aria-live='assertive' and aria-atomic='true'", () => {
@@ -446,11 +460,7 @@ describe("RouterProvider — announceNavigation", () => {
     });
 
     beforeEach(() => {
-      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
-        setTimeout(() => {
-          cb(0);
-        }, 16),
-      );
+      stubFrames();
       page.value = "home";
       router.subscribe(({ route }) => {
         page.value = route.name;
@@ -550,16 +560,17 @@ describe("RouterProvider — announceNavigation edge cases", () => {
     document.title = "";
   });
 
-  function mountAnnouncer(router: Router) {
+  function mountAnnouncer(router: Router, page = () => h("div")) {
     return mount(
       defineComponent({
         setup: () => () =>
           h(
             RouterProvider,
             { router, announceNavigation: true },
-            { default: () => h("div") },
+            { default: page },
           ),
       }),
+      { attachTo: document.body },
     );
   }
 
@@ -620,6 +631,8 @@ describe("RouterProvider — announceNavigation edge cases", () => {
 
     await baseRouter.navigate("about"); // announced, then superseded
     await baseRouter.navigate("home");
+    // The heading has a second to get its text.
+    vi.advanceTimersByTime(1100);
 
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
       "Navigated to Backup Title",
@@ -631,38 +644,43 @@ describe("RouterProvider — announceNavigation edge cases", () => {
     // <h1>. If the heading has no tabindex it cannot receive focus, so the
     // helper installs tabindex='-1' (programmatic-only focus). Lock the
     // attribute that ends up on the DOM.
-    const h1 = document.createElement("h1");
+    stubFrames();
 
-    h1.textContent = "About Page";
-    document.body.append(h1);
-
-    mountAnnouncer(baseRouter);
+    const wrapper = mountAnnouncer(baseRouter, () => h(Page));
 
     vi.advanceTimersByTime(100);
 
-    await baseRouter.navigate("about"); // announced as well
-    await baseRouter.navigate("home");
+    await baseRouter.navigate("about");
+    vi.advanceTimersByTime(100);
 
-    expect(h1.getAttribute("tabindex")).toBe("-1");
+    const { element } = wrapper.get("h1");
+
+    expect(element).toHaveFocus();
+    expect(element.getAttribute("tabindex")).toBe("-1");
+
+    wrapper.unmount();
   });
 
   it("h1 with a pre-existing tabindex='0' — manageFocus must NOT overwrite it", async () => {
     // Symmetric: if the consumer already exposed the h1 to keyboard
     // navigation (tabindex='0'), the announcer must preserve their choice.
-    const h1 = document.createElement("h1");
+    stubFrames();
 
-    h1.textContent = "About Page";
-    h1.setAttribute("tabindex", "0");
-    document.body.append(h1);
-
-    mountAnnouncer(baseRouter);
+    const wrapper = mountAnnouncer(baseRouter, () =>
+      h(Page, { tabindex: "0" }),
+    );
 
     vi.advanceTimersByTime(100);
 
     await baseRouter.navigate("about");
-    await baseRouter.navigate("home");
+    vi.advanceTimersByTime(100);
 
-    expect(h1.getAttribute("tabindex")).toBe("0");
+    const { element } = wrapper.get("h1");
+
+    expect(element).toHaveFocus();
+    expect(element.getAttribute("tabindex")).toBe("0");
+
+    wrapper.unmount();
   });
 
   it("rapid navigations within SAFARI_READY_DELAY (100ms) — `pendingRoute` overwrite silently drops the first page", async () => {

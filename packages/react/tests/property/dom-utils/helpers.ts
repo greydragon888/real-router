@@ -61,11 +61,16 @@ export const arbInstanceCount: fc.Arbitrary<number> = fc.integer({
 
 export function createMockRouter(): {
   router: Router;
-  /** `rest` is what the path has after the name of the route. */
-  trigger: (routeName: string, rest?: string) => void;
+  /**
+   * A navigation: its leave, what the page draws for it, its commit. `rest` is what the
+   * path has after the name of the route.
+   */
+  trigger: (routeName: string, rest?: string, draw?: () => void) => void;
 } {
   type Callback = (data: { route: State; previousRoute?: State }) => void;
+  type LeaveCallback = (data: { route: State; nextRoute: State }) => void;
   const callbacks: Callback[] = [];
+  const leaveCallbacks = new Set<LeaveCallback>();
   // As a router does, every commit after the first carries the one before it,
   // and `getState()` answers the last one.
   let committed: State | undefined;
@@ -85,11 +90,18 @@ export function createMockRouter(): {
         }
       };
     },
+    subscribeLeave(cb: LeaveCallback): () => void {
+      leaveCallbacks.add(cb);
+
+      return () => {
+        leaveCallbacks.delete(cb);
+      };
+    },
   };
 
   return {
     router: mockRouter as unknown as Router,
-    trigger(routeName: string, rest = ""): void {
+    trigger(routeName: string, rest = "", draw?: () => void): void {
       const route: State = {
         name: routeName,
         params: {},
@@ -101,6 +113,14 @@ export function createMockRouter(): {
 
       const previousRoute = committed;
 
+      if (previousRoute) {
+        for (const cb of leaveCallbacks) {
+          // As in a router: another object than the commit has, with one `context`.
+          cb({ route: previousRoute, nextRoute: { ...route } });
+        }
+      }
+
+      draw?.();
       committed = route;
 
       for (const cb of callbacks) {

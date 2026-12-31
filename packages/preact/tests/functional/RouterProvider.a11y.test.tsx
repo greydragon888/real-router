@@ -2,7 +2,7 @@ import { act, render } from "@testing-library/preact";
 import { useLayoutEffect } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider } from "@real-router/preact";
+import { RouterProvider, useRoute } from "@real-router/preact";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -255,9 +255,14 @@ describe("RouterProvider — announceNavigation", () => {
   });
 
   it("reads the incoming <h1>, focuses it, and skips an identical re-announce", async () => {
+    // Every page has an <h1> of its own, and they say the same.
+    const Page: FunctionComponent = () => (
+      <h1 key={useRoute().route.name}>Docs</h1>
+    );
+
     render(
       <RouterProvider router={router} announceNavigation>
-        <h1>Docs</h1>
+        <Page />
       </RouterProvider>,
     );
 
@@ -279,7 +284,7 @@ describe("RouterProvider — announceNavigation", () => {
     expect(h1?.getAttribute("tabindex")).toBe("-1");
     expect(announcer()?.textContent).toBe("Navigated to Docs");
 
-    // Second navigation resolves to the SAME text (same <h1>) → skipped.
+    // Second navigation resolves to the SAME text → skipped, and the focus stays.
     await act(async () => {
       await router.navigate("home");
     });
@@ -289,6 +294,7 @@ describe("RouterProvider — announceNavigation", () => {
     });
 
     expect(announcer()?.textContent).toBe("Navigated to Docs");
+    expect(document.querySelector("h1")?.hasAttribute("tabindex")).toBe(false);
   });
 
   it("shares one ref-counted announcer element across providers", () => {
@@ -559,9 +565,13 @@ describe("RouterProvider — announceNavigation", () => {
   });
 
   it("does not override an existing tabindex on the incoming <h1>", async () => {
+    const Page: FunctionComponent = () => (
+      <h1 tabIndex={0}>{useRoute().route.name}</h1>
+    );
+
     render(
       <RouterProvider router={router} announceNavigation>
-        <h1 tabIndex={0}>Home</h1>
+        <Page />
       </RouterProvider>,
     );
 
@@ -577,7 +587,10 @@ describe("RouterProvider — announceNavigation", () => {
       vi.advanceTimersByTime(10);
     });
 
+    const h1 = document.querySelector("h1");
+
     // Existing tabindex is preserved (manageFocus skips the setAttribute).
-    expect(document.querySelector("h1")?.getAttribute("tabindex")).toBe("0");
+    expect(h1).toHaveFocus();
+    expect(h1?.getAttribute("tabindex")).toBe("0");
   });
 });

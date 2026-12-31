@@ -325,7 +325,7 @@ const TRANSPORTS = new Map<string, string>([
     BROWSER_OPTION,
   ],
   [
-    "shared/dom-utils/route-announcer.ts › resolveText().getCustomText",
+    "shared/dom-utils/route-announcer.ts › askText().getCustomText",
     "the `getAnnouncementText` option",
   ],
   [
@@ -355,6 +355,10 @@ const HOPS = new Map<string, string>([
   ["packages/core/src/types/router.ts › RouterLogger", CORES],
   [
     "packages/angular/src/components/NavigationAnnouncer.ts › NavigationAnnouncer.announcer",
+    OWN,
+  ],
+  [
+    "packages/angular/src/components/NavigationAnnouncer.ts › NavigationAnnouncer.ngOnInit().outside.subscribe.value.announce",
     OWN,
   ],
   ["packages/angular/src/internal", OWN],
@@ -482,6 +486,7 @@ const HOPS = new Map<string, string>([
   ],
   ["shared/dom-utils/route-announcer.ts › createRouteAnnouncer()", OWN],
   ["shared/dom-utils/route-announcer.ts › watchEdits()", OWN],
+  ["shared/dom-utils/route-announcer.ts › watchHeadings()", OWN],
   ["shared/dom-utils/scroll-restore.ts › createScrollRestoration()", OWN],
   [
     "shared/dom-utils/scroll-restore.ts › locationOf().getLocation",
@@ -1342,7 +1347,7 @@ const RESULTS = new Map<string, string>([
     "consumed:subscribeLeave",
   ],
   [
-    "shared/dom-utils/route-announcer.ts › resolveText › call:resolveText().getCustomText",
+    "shared/dom-utils/route-announcer.ts › askText › call:askText().getCustomText",
     TYPED_VALUE,
   ],
   [

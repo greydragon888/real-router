@@ -23,6 +23,8 @@ import { MB, createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 import type { Router } from "@real-router/core";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
+/** A heading that stays from the page before is announced after half a second. */
+const HEADING_WAIT_MS = 500;
 
 describe("Stress: announceNavigation rapid navigations", () => {
   let router: Router;
@@ -195,6 +197,7 @@ describe("Stress: announceNavigation rapid navigations", () => {
     // text clears 7 s after it is announced.
     await router.navigate("route1").catch(() => undefined);
     flushSync();
+    vi.advanceTimersByTime(HEADING_WAIT_MS);
 
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
       "Navigated to Page",
@@ -203,17 +206,23 @@ describe("Stress: announceNavigation rapid navigations", () => {
 
     vi.advanceTimersByTime(6000);
 
-    // The heading stays as the pages change, so each one reaches the announcer
-    // with the text it last announced.
+    // The heading stays as the pages change, so the last one has the text that
+    // was last announced. It is another page than route1: a reader who is back
+    // there hears its text again.
     for (let i = 0; i < 100; i++) {
-      await router.navigate(`route${2 - (i % 2)}`).catch(() => undefined);
+      await router.navigate(`route${2 + (i % 2)}`).catch(() => undefined);
       flushSync();
     }
 
+    vi.advanceTimersByTime(HEADING_WAIT_MS);
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to Page",
+    );
     expect(focusCalls).toBe(1);
 
     // No re-announcement re-armed the clear: it fires 7 s after the first.
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(1000 - HEADING_WAIT_MS);
 
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe("");
     expect(consoleError).not.toHaveBeenCalled();

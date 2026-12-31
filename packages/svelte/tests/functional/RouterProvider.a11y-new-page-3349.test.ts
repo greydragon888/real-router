@@ -26,8 +26,11 @@ function focused(): Element | null {
   return document.activeElement;
 }
 
-/** Lets the page draw, the announcer wait for its two frames, and it speak. */
-async function advance(ms = 60): Promise<void> {
+/**
+ * Lets the page draw, the announcer look for its heading, and it speak. For a heading
+ * of the new page's own it looks for a second.
+ */
+async function advance(ms = 1100): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
 }
 
