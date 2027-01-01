@@ -196,8 +196,7 @@ re-exports `validateRoute`, the query rule `printsNoQueryKey`, the
 async-callback rule `isAsyncFunction` and the `Matcher` / `RouteTree` types, so
 the plugin never imports `src/engine` directly. A guard test in the plugin
 blocks a `route-tree` import. `@real-router/ssr-utils` reads `printsNoQueryKey`
-through the same subpath, and the path reader `buildParamMeta` is there for the
-plugin releases already published, whose peer ranges admit this core.
+through the same subpath.
 
 **Validation runs on the RAW argument, before interceptors** — which is why
 the plugin's check at `start:entry` deliberately permits `undefined`: a

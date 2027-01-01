@@ -90,7 +90,7 @@ describe("teardown removes every dependency registration (#2388)", () => {
       },
     ],
     [
-      "setDependencies:entry, the shape",
+      "setDependencies:entry",
       (router) => {
         depsOf(router).setAll({
           a: 1,
@@ -101,7 +101,7 @@ describe("teardown removes every dependency registration (#2388)", () => {
       },
     ],
     [
-      "setDependencies:entry, the batch limit, and setDependencies:count",
+      "setDependencies:count",
       (router) => {
         depsOf(router).setAll(bagOf(LIMITS.maxDependencies + 1));
       },

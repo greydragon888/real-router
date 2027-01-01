@@ -1,5 +1,5 @@
 import { constants, createRouter } from "@real-router/core";
-import { getRoutesApi } from "@real-router/core/api";
+import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
@@ -43,6 +43,46 @@ function withPlugin(): RoutesApi {
   router.usePlugin(validationPlugin());
 
   return getRoutesApi(router);
+}
+
+/** Where core asks the checks about a batch or an update. */
+const TABLE_POSITIONS = [
+  "addRoute:batch",
+  "replaceRoutes:batch",
+  "updateRoute:entry",
+] as const;
+
+/**
+ * What a door answers over `table`: the refusal with its class, so that a
+ * `ReferenceError` is not an `Error`, and with whose it is when a check of the
+ * plugin refuses. A check registered after the plugin's own is asked once they
+ * have all let the call through, and core judges the table after that.
+ */
+function answerOver(
+  table: Route[],
+  validated: boolean,
+  run: (api: RoutesApi) => void,
+): string {
+  const router = createRouter(table);
+  let isPastPlugin = !validated;
+
+  if (validated) {
+    router.usePlugin(validationPlugin());
+
+    for (const position of TABLE_POSITIONS) {
+      getPluginApi(router).addCheck(position, () => {
+        isPastPlugin = true;
+      });
+    }
+  }
+
+  try {
+    run(getRoutesApi(router));
+
+    return "accepted";
+  } catch (error) {
+    return isPastPlugin ? String(error) : `by the plugin: ${String(error)}`;
+  }
 }
 
 function messageOf(run: () => unknown): string {
@@ -282,13 +322,12 @@ describe("bare core matches the validated build, message for message (#1896)", (
     });
   });
 
-  describe("both layers find the same forwardTo targets (#3063)", () => {
-    // ⚑ Two judges of one question. This plugin asks before core builds, of its
-    // lookup and of the batch's names; core asks the matcher it has built. What
-    // either can get wrong is the NAME SPACE — the table a `replace` discards,
-    // the parent a batch is added under, a short name — so each door is asked
-    // about every name below, and each layer is held to the list as well as to
-    // the other.
+  describe("a forwardTo target is core's question, with the plugin and without it (#3063, #2577)", () => {
+    // ⚑ One judge: core asks the matcher it has built, and the plugin asks
+    // nothing about a target. A second judge would get the NAME SPACE wrong —
+    // the table a `replace` discards, the parent a batch is added under, a short
+    // name — so each door is asked about every name below, and both answers are
+    // held to the list as well as to each other.
     const TABLE: Route[] = [
       { name: "a", path: "/a", children: [{ name: "x", path: "/x" }] },
       { name: "b", path: "/b" },
@@ -311,8 +350,6 @@ describe("bare core matches the validated build, message for message (#1896)", (
 
     const FORWARD_DOORS: {
       door: string;
-      /** The door this plugin's refusal names; core's names none. */
-      head: string;
       source: string;
       /** The names of `NAMES` the resulting table holds. */
       held: string[];
@@ -320,7 +357,6 @@ describe("bare core matches the validated build, message for message (#1896)", (
     }[] = [
       {
         door: "add",
-        head: "addRoute",
         source: "n",
         held: ["a", "a.x", "m", "m.x"],
         register: (api, forwardTo) => {
@@ -329,7 +365,6 @@ describe("bare core matches the validated build, message for message (#1896)", (
       },
       {
         door: "add under { parent }",
-        head: "addRoute",
         source: "a.n",
         held: ["a", "a.x", "a.m", "a.m.x"],
         register: (api, forwardTo) => {
@@ -338,7 +373,6 @@ describe("bare core matches the validated build, message for message (#1896)", (
       },
       {
         door: "replace",
-        head: "addRoute",
         source: "n",
         held: ["m", "m.x"],
         register: (api, forwardTo) => {
@@ -347,7 +381,6 @@ describe("bare core matches the validated build, message for message (#1896)", (
       },
       {
         door: "update",
-        head: "updateRoute",
         source: "b",
         held: ["a", "a.x"],
         register: (api, forwardTo) => {
@@ -356,63 +389,214 @@ describe("bare core matches the validated build, message for message (#1896)", (
       },
     ];
 
-    /** The refusal with its class, so a `ReferenceError` is not an `Error`. */
-    const answerOf = (run: () => void): string => {
-      try {
-        run();
-
-        return "accepted";
-      } catch (error) {
-        return String(error);
-      }
-    };
-
-    const routesOver = (validated: boolean): RoutesApi => {
-      const router = createRouter(TABLE);
-
-      if (validated) {
-        router.usePlugin(validationPlugin());
-      }
-
-      return getRoutesApi(router);
-    };
-
     it("covers every door both layers can see", () => {
       expect(FORWARD_DOORS).toHaveLength(4);
     });
 
-    it.each(FORWARD_DOORS)("$door", ({ head, source, held, register }) => {
+    it.each(FORWARD_DOORS)("$door", ({ source, held, register }) => {
       const answers = (validated: boolean): string[] =>
         NAMES.map((target) =>
-          answerOf(() => {
-            register(routesOver(validated), target);
+          answerOver(TABLE, validated, (api) => {
+            register(api, target);
           }),
         );
-      const expected = (prefix: string): string[] =>
-        NAMES.map((target) =>
-          held.includes(target)
-            ? "accepted"
-            : `Error: [${prefix}] forwardTo target "${target}" does not exist for route "${source}"`,
-        );
+      const expected = NAMES.map((target) =>
+        held.includes(target)
+          ? "accepted"
+          : `Error: [router] forwardTo target "${target}" does not exist for route "${source}"`,
+      );
 
       // Anti-vacuum: with no name to ask about, the two lists below are equal.
       expect(NAMES.filter((target) => held.includes(target))).toStrictEqual(
         held,
       );
-      expect(answers(false)).toStrictEqual(expected("router"));
-      expect(answers(true)).toStrictEqual(expected(`router.${head}`));
+      expect(answers(false)).toStrictEqual(expected);
+      expect(answers(true)).toStrictEqual(expected);
     });
 
-    it("update: an empty target is refused here alone — core reads it as nothing said (#1797)", () => {
-      const update = (validated: boolean): string =>
-        answerOf(() => {
-          routesOver(validated).update("b", { forwardTo: "" });
-        });
+    it("update: an empty target says nothing, and the route keeps its forward (#1797)", () => {
+      const kept: unknown[] = [];
+      const update = (api: RoutesApi): void => {
+        api.update("b", { forwardTo: "a" });
+        api.update("b", { forwardTo: "" });
+        kept.push(api.get("b")?.forwardTo);
+      };
 
-      expect(update(false)).toBe("accepted");
-      expect(update(true)).toBe(
-        'Error: [router.updateRoute] forwardTo target "" does not exist for route "b"',
-      );
+      expect(answerOver(TABLE, false, update)).toBe("accepted");
+      expect(answerOver(TABLE, true, update)).toBe("accepted");
+      expect(kept).toStrictEqual(["a", "a"]);
+    });
+  });
+
+  describe("what a route meets in the table is core's question too (#2577)", () => {
+    // ⚑ The plugin judges one route at a time. Two routes of one name or at one
+    // URL, and a forward chain that closes, are facts about the table core
+    // builds, so the refusal is core's whether or not the plugin is installed.
+    const TABLE: Route[] = [
+      { name: "home", path: "/" },
+      {
+        name: "users",
+        path: "/users",
+        children: [
+          { name: "list", path: "/list" },
+          { name: "view", path: "/view", forwardTo: "home" },
+        ],
+      },
+    ];
+    const TWICE: Route[] = [
+      { name: "x", path: "/x" },
+      { name: "x", path: "/y" },
+    ];
+    const ONE_PATH: Route[] = [
+      { name: "x", path: "/x" },
+      { name: "y", path: "/x" },
+    ];
+    const CIRCLE: Route[] = [
+      { name: "x", path: "/x", forwardTo: "y" },
+      { name: "y", path: "/y", forwardTo: "x" },
+    ];
+    /** A chain longer than core follows. */
+    const TOO_LONG: Route[] = Array.from({ length: 102 }, (_, i) => ({
+      name: `n${i}`,
+      path: `/n${i}`,
+      ...(i < 101 && { forwardTo: `n${i + 1}` }),
+    }));
+    const atOneUrl = (first: string, second: string): string =>
+      `[router] Duplicate route path: routes "${first}" and "${second}" resolve to the same URL, and only one of them would open. Give them distinct paths.`;
+
+    const CASES: [
+      label: string,
+      run: (api: RoutesApi) => void,
+      refusal: string,
+    ][] = [
+      [
+        "add: a name the table holds",
+        (api) => {
+          api.add({ name: "home", path: "/h" });
+        },
+        '[router.addRoute] Route "home" already exists',
+      ],
+      [
+        "add under { parent }: a name the parent holds",
+        (api) => {
+          api.add({ name: "list", path: "/l" }, { parent: "users" });
+        },
+        '[router.addRoute] Route "users.list" already exists',
+      ],
+      [
+        "add: one name twice",
+        (api) => {
+          api.add(TWICE);
+        },
+        '[router.addRoute] Duplicate route "x" in batch',
+      ],
+      [
+        "add under { parent }: one name twice",
+        (api) => {
+          api.add(TWICE, { parent: "users" });
+        },
+        '[router.addRoute] Duplicate route "users.x" in batch',
+      ],
+      [
+        "replace: one name twice",
+        (api) => {
+          api.replace(TWICE);
+        },
+        '[router.addRoute] Duplicate route "x" in batch',
+      ],
+      [
+        "add: a path the table holds",
+        (api) => {
+          api.add({ name: "x", path: "/users" });
+        },
+        atOneUrl("users", "x"),
+      ],
+      [
+        "add under { parent }: a path the parent holds",
+        (api) => {
+          api.add({ name: "x", path: "/list" }, { parent: "users" });
+        },
+        atOneUrl("users.list", "users.x"),
+      ],
+      [
+        "add: one path twice",
+        (api) => {
+          api.add(ONE_PATH);
+        },
+        atOneUrl("x", "y"),
+      ],
+      [
+        "add under { parent }: one path twice",
+        (api) => {
+          api.add(ONE_PATH, { parent: "users" });
+        },
+        atOneUrl("users.x", "users.y"),
+      ],
+      [
+        "replace: one path twice",
+        (api) => {
+          api.replace(ONE_PATH);
+        },
+        atOneUrl("x", "y"),
+      ],
+      [
+        "add: a chain that closes inside the batch",
+        (api) => {
+          api.add(CIRCLE);
+        },
+        "[router] Circular forwardTo: x → y → x",
+      ],
+      [
+        "replace: a chain that closes",
+        (api) => {
+          api.replace(CIRCLE);
+        },
+        "[router] Circular forwardTo: x → y → x",
+      ],
+      [
+        "add: a chain that is too long",
+        (api) => {
+          api.add(TOO_LONG);
+        },
+        `[router] forwardTo chain exceeds maximum depth (100): ${TOO_LONG.slice(
+          0,
+          101,
+        )
+          .map(({ name }) => name)
+          .join(" → ")}`,
+      ],
+      [
+        "update: a chain that closes through the table",
+        (api) => {
+          api.update("home", { forwardTo: "users.view" });
+        },
+        "[router] Circular forwardTo: users.view → home → users.view",
+      ],
+    ];
+
+    const answers = (run: (api: RoutesApi) => void): string[] =>
+      [false, true].map((validated) => answerOver(TABLE, validated, run));
+
+    it("covers every case", () => {
+      expect(CASES).toHaveLength(14);
+    });
+
+    it.each(CASES)("%s", (_label, run, refusal) => {
+      expect(answers(run)).toStrictEqual([
+        `Error: ${refusal}`,
+        `Error: ${refusal}`,
+      ]);
+    });
+
+    it("CONTROL — the second answer is a router's that carries the plugin, and a refusal of its own is told from core's", () => {
+      expect(
+        answers((api) => {
+          api.add({ name: "x", path: "/x", defaultParams: [] as never });
+        }),
+      ).toStrictEqual([
+        "accepted",
+        'by the plugin: TypeError: [router.addRoute] defaultParams must be an object for route "x", got array[0]',
+      ]);
     });
   });
 });

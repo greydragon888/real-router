@@ -27,7 +27,7 @@ engine/
 │   ├── routeTreeToDefinitions.ts — Tree → RouteDefinition[] (for cloneRouter)
 │   └── types.ts               — MatchResult, RouteTreeState, RouteTreeStateMeta, RouteParams, ParamSource, ParamTypeMap
 ├── validation/
-│   ├── route-batch.ts         — validateRoute (full validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction, isAsyncFunction
+│   ├── route-batch.ts         — validateRoute (one route and the routes nested in it), validateRouteType, assertRouteCodecIsFunction, isAsyncFunction
 │   ├── route-name.ts          — The route-name rules, one predicate each
 │   └── routes.ts              — Path format validation
 ├── path-matcher/              — The path-matcher layer: segment-trie URL matching
@@ -243,11 +243,13 @@ interface CreateMatcherOptions {
 
 ### validateRoute() — Full Route Validation
 
-Entry point for validating route objects before they join the tree. `@real-router/validation-plugin` calls it, through `@real-router/core/validation`, on an `addRoute` batch and on a `replaceRoutes` batch; core's own registration does not call it.
+Judges one route definition and the routes nested in it, before they join the tree. `@real-router/validation-plugin` calls it, through `@real-router/core/validation`, for each route of an `addRoute` batch and of a `replaceRoutes` batch; core's own registration does not call it.
 
 ```
-validateRoute(route, methodName, rootNode?, parentName?, seenNames?, seenPathsByParent?)
+validateRoute(route, methodName, parentName?)
 ```
+
+It compares no route with another: registration refuses a name or a URL taken twice.
 
 **Validation pipeline:**
 
@@ -255,10 +257,7 @@ validateRoute(route, methodName, rootNode?, parentName?, seenNames?, seenPathsBy
 2. **Name validation** — non-empty string, no dots, matches `/^[A-Z_a-z][\w-]*$/`, max 10,000 chars, `@@` prefix for system routes
 3. **Path validation** — via `validateRoutePath()` (see below)
 4. **Function properties** — `encodeParams`/`decodeParams` must be functions if present
-5. **Tree duplicate check** — name doesn't exist in current tree
-6. **Batch duplicate check** — name not seen in current batch
-7. **Path duplicate check** — path not already defined at same parent level (tree + batch). An absolute path in the tree is left to registration, which compares URLs: the tree keeps it without its `~`, and `/x` beside `~/x` is one URL or two depending on the paths above
-8. **Recursive children** — validates each child with accumulated parent name
+5. **Recursive children** — validates each child with accumulated parent name
 
 ### validateRoutePath() — Path Format Validation
 
@@ -304,10 +303,10 @@ whose URL opens another one, which it learns from the finished trie
 
 ### Validation Errors
 
-A malformed route surfaces as `TypeError`. A duplicate, which
-`validation/route-batch.ts` finds — a name in the tree or in the batch, a path at
-one level — surfaces as a plain `Error`. Each head is built by the raiser. There
-is no package-specific error-subclass hierarchy.
+A malformed route surfaces as `TypeError`. What registration refuses — two routes
+at one URL, a route that leaves out a `:param` bound above it — surfaces as a
+plain `Error`. Each head is built by the raiser. There is no package-specific
+error-subclass hierarchy.
 
 ## Query Operations
 
@@ -400,7 +399,7 @@ const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 | `matchPath(path)`                    | `matcher.match(path, declined?)`                  | `MatchResult` extraction                |
 | `buildPath(route, params, search)`   | `matcher.buildPath(route, params, search, opts)`  | Path string building                    |
 | `hasRoute(name)`                     | `matcher.hasRoute(name)`                          | Boolean check                           |
-| `getUrlParams(name)`                 | `matcher.getSegmentsByName(name)`                 | `segment.paramMeta.urlParams` iteration |
+| `getUrlParams(name)`                 | `getBuildParams()` + `getSegmentsByName()`        | The URL's slots that a segment binds    |
 | `buildStateResolved(name, params)`   | `matcher.getSegmentsByName()` + `getMetaByName()` | `RouteTreeState` construction           |
 | `forwardState(name, params, search)` | `getSegmentsByName()`                             | Forward chain validation                |
 

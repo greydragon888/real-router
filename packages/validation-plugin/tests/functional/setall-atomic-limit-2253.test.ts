@@ -9,16 +9,14 @@ import type { Router } from "@real-router/core";
 /**
  * A refused `setAll` leaves the store untouched (#2253).
  *
- * The limit was checked from INSIDE the ingest loop, against the store's current
- * size, so the key that tripped it arrived after its predecessors had already
- * been written. A caller who catches the `RangeError` reads it as "nothing
- * happened" and is wrong, in the iteration order of their own object.
+ * A caller who catches the `RangeError` reads it as "nothing happened". Core
+ * asks the limit about every key the batch adds before it stores the first one
+ * (#3279), so the check here refuses while the store is as it was.
  *
- * ⚠ The fix is a PRE-FLIGHT in the plugin, not in core: every declared limit is
- * opt-in and bare core enforces none of them — `packages/validation-plugin/CLAUDE.md`
- * § "Every declared limit is OPT-IN" owns that decision. The shape mirrors
- * `RouteLifecycleNamespace.preflightHandlerLimit`, which solved the same
- * post-commit tear for the handler limit.
+ * ⚠ The VERDICT is the plugin's, not core's: every declared limit is opt-in and
+ * bare core enforces none of them — `packages/validation-plugin/CLAUDE.md`
+ * § "Every declared limit is OPT-IN" owns that decision. The count is core's:
+ * the plugin keeps none of its own, so the two cannot part (#2577).
  */
 const ROUTES = [{ name: "home", path: "/home" }];
 
@@ -70,7 +68,38 @@ describe("setDependencies is atomic when the limit refuses it (#2253)", () => {
 
     expect(() => {
       deps.setAll({ a: 1, b: 2, c: 3, d: 4, e: 5 });
-    }).toThrow(/limit exceeded \(3\).*Current: 0.*adds 5/s);
+    }).toThrow(
+      "[router.setDependencies] Dependency limit exceeded (3). Current: 0, this batch adds at least 4.",
+    );
+
+    deps.setAll({ a: 1, b: 2 });
+
+    expect(() => {
+      deps.setAll({ a: 9, c: 3, d: 4 });
+    }).toThrow(
+      "[router.setDependencies] Dependency limit exceeded (3). Current: 2, this batch adds at least 2.",
+    );
+    expect(deps.getAll()).toStrictEqual({ a: 1, b: 2 });
+
+    // The overwritten `a` takes no place: without `d` the batch fits.
+    deps.setAll({ a: 9, c: 3 });
+
+    expect(deps.getAll()).toStrictEqual({ a: 9, b: 2, c: 3 });
+  });
+
+  // `undefined` is "say nothing" at every dependency door, so core stores no
+  // such key, and a key it does not store takes no place.
+  it("counts the keys core stores: one whose value is `undefined` takes no place (#2577)", () => {
+    const deps = getDependenciesApi(routerWithLimit(1));
+
+    deps.setAll({ a: 1, b: undefined });
+
+    expect(deps.getAll()).toStrictEqual({ a: 1 });
+
+    // The same at the limit, beside an overwrite.
+    deps.setAll({ a: 2, b: undefined });
+
+    expect(deps.getAll()).toStrictEqual({ a: 2 });
   });
 
   // An overwrite does not grow the store, so a batch of only existing keys is
@@ -100,7 +129,7 @@ describe("setDependencies is atomic when the limit refuses it (#2253)", () => {
     expect(deps.getAll()).toStrictEqual({ a: 1, b: 2, c: 3 });
   });
 
-  // CONTROL — `0` is the documented "no limit", and a pre-flight must not
+  // CONTROL — `0` is the documented "no limit", and the check must not
   // reinvent a ceiling where the configuration removed one.
   it("CONTROL — maxDependencies 0 means no limit", () => {
     const router = routerWithLimit(0);
@@ -112,8 +141,7 @@ describe("setDependencies is atomic when the limit refuses it (#2253)", () => {
   });
 
   // CONTROL — an application that declares no `limits` at all takes core's
-  // default through the `??`, and a batch under it lands untouched by the
-  // pre-flight.
+  // default through the `??`, and a batch under it lands whole.
   it("CONTROL — no `limits` option falls back to core's default", () => {
     const router = createRouter<Deps>(ROUTES);
 

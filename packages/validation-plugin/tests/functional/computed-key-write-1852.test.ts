@@ -1,12 +1,10 @@
-// #1852 — `validateForwardTo` builds a combined forward map keyed by ROUTE NAME
-// into a plain `{ ...existing }`. That is a `[[Set]]`, so an application that
-// defines `Object.prototype.<routeName>` intercepts it.
+// #1852 — an application may define an accessor on `Object.prototype` under the
+// name of one of its routes. A check that files anything under that name with a
+// plain `bag[name] = value` runs the accessor, and `add()` throws out of the
+// validator: it becomes the failure it exists to report.
 //
-// Measured before the fix: `getRoutesApi(router).add([...])` THREW and the routes
-// were never registered — the validator becoming the failure it exists to report.
-//
-// ⚠ Written because nothing covered the site: reverting it to a plain store left
-// the whole package green.
+// ⚠ Core's own scan sees such a write only inside a walk over another bag
+// (`computed-key-write-authority-1852.test.ts`), so this cell holds the rest.
 
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
@@ -83,25 +81,7 @@ const uniform = (
   "non-writable": answers.control,
 });
 
-/**
- * ⚠ The store goes through a helper on purpose: `eslint --fix` folds
- * `bag.k = v` into an object literal, and a literal DEFINES — which silently
- * turns this control into one that consults no chain and can never fail.
- */
-
 describe("registering a forwarding route survives an ambient accessor of its name (#1852)", () => {
-  // ⚠ What this cell can and cannot show, measured rather than assumed. It DOES
-  // discriminate the hazard: without `putField`, an ambient accessor named after
-  // a route makes `add()` throw a raw `TypeError` out of the validator and the
-  // routes are never registered — the validator becoming the failure it exists
-  // to report.
-  //
-  // It does NOT discriminate "the site stopped writing", and nothing could:
-  // `combinedForwardMap` feeds cycle detection only, and core's own
-  // `resolveForwardChain` reaches the same verdict first. Instrumented on two
-  // shapes (a cycle inside one batch, a chain resolving to an existing route),
-  // emptying the map changes neither answer. The write is guarded because the
-  // KEY is a route name, not because the map's contents are load-bearing here.
   it("`add` still registers, and the alias still resolves", async () => {
     const answers = await underHazard("alias", () => {
       const router = createRouter([{ name: "home", path: "/" }]);

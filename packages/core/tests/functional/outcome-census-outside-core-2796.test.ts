@@ -1891,7 +1891,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createViewTransitions › slot:currentVT": OBJECT,
   },
   "shared/ssr/createSsrLoaderPlugin.ts": {
-    "answersCompletion › slot:counted": NO,
     "compile › slot:compiled": NO,
     "compile › slot:loader": NO,
     "compile › slot:modeFn": NO,

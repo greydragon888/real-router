@@ -1,7 +1,7 @@
 /**
  * Batch route validation utilities.
  *
- * `validateRoute` validates a batch with cross-batch duplicate detection.
+ * `validateRoute` judges one route of a batch and the routes nested in it.
  * `@real-router/validation-plugin` calls it through `@real-router/core/validation`
  * on an `addRoute` and a `replaceRoutes` batch; core's own registration does not
  * call it. Core calls the other exports: `validateRouteType` from `guards.ts`,
@@ -19,7 +19,7 @@ import {
 } from "./route-name";
 import { validateRoutePath } from "./routes";
 
-import type { RouteDefinition, RouteTree } from "../types";
+import type { RouteDefinition } from "../types";
 
 /**
  * Intrinsics captured at module load: `getOwnPropertyDescriptor`, `objectKeys`, `getPrototypeOf`.
@@ -243,180 +243,21 @@ function validateRouteName(
 }
 
 /**
- * Finds a node by its fullName in the tree.
- * Even though user-provided route names cannot contain dots,
- * fullName is computed during validation (e.g., "parent.child").
+ * Judges one route definition by itself — the object, its name, its path and its
+ * codecs — and each route nested in it.
  *
- * @param rootNode - Root node to start from
- * @param fullName - Full route name (e.g., "users.profile")
- * @returns The resolved node, or undefined if not found
- */
-function findNodeByFullName(
-  rootNode: RouteTree,
-  fullName: string,
-): RouteTree | undefined {
-  // Fast path: single-segment names don't need splitting
-  // Stryker disable next-line ConditionalExpression,StringLiteral,BlockStatement: equivalent — the fast path is a pure optimization; for a dotless name the general path below yields the identical result (`name.split(".")` → `[name]`, a one-iteration `children.get(name)`). (BooleanLiteral stays live: dropping the `!` runs the fast path for a dotted name → `children.get("a.b")` is undefined = killed.)
-  if (!fullName.includes(".")) {
-    return rootNode.children.get(fullName);
-  }
-
-  let current: RouteTree | undefined = rootNode;
-
-  for (const segment of fullName.split(".")) {
-    current = current.children.get(segment);
-
-    if (!current) {
-      return undefined;
-    }
-  }
-
-  return current;
-}
-
-/**
- * Checks for duplicate route name in existing tree.
- *
- * @param rootNode - Root node to search in
- * @param fullName - Full route name (dot-notation)
- * @param methodName - Calling method for error context
- * @throws {Error} If route name already exists
- */
-function checkTreeNameDuplicate(
-  rootNode: RouteTree,
-  fullName: string,
-  methodName: string,
-): void {
-  if (findNodeByFullName(rootNode, fullName)) {
-    const at = raiser("router", methodName);
-
-    throw at.plain`Route "${fullName}" already exists`;
-  }
-}
-
-/**
- * Checks for duplicate route name in current batch.
- *
- * @param seenNames - Set of names already seen in batch
- * @param fullName - Full route name to check
- * @param methodName - Calling method for error context
- * @throws {Error} If duplicate name in batch
- */
-function checkBatchNameDuplicate(
-  seenNames: Set<string>,
-  fullName: string,
-  methodName: string,
-): void {
-  if (seenNames.has(fullName)) {
-    const at = raiser("router", methodName);
-
-    throw at.plain`Duplicate route "${fullName}" in batch`;
-  }
-
-  seenNames.add(fullName);
-}
-
-/**
- * Checks for duplicate path in existing tree at same parent level.
- *
- * @param rootNode - Root node to search in
- * @param parentName - Parent route name (empty string for root level)
- * @param routePath - Path to check for duplicates
- * @throws {Error} If path already exists at this level
- */
-function checkTreePathDuplicate(
-  rootNode: RouteTree,
-  parentName: string,
-  routePath: string,
-  methodName: string,
-): void {
-  const parentNode =
-    parentName === "" ? rootNode : findNodeByFullName(rootNode, parentName);
-
-  if (!parentNode) {
-    return; // Parent doesn't exist, so no duplicate
-  }
-
-  for (const child of parentNode.children.values()) {
-    // The tree keeps an absolute path without its `~`, and its URL does not start
-    // from the parent: the same text is another path. Where the two URLs do meet,
-    // registration refuses the pair.
-    if (!child.absolute && child.path === routePath) {
-      const at = raiser("router", methodName);
-
-      throw at.plain`Path "${routePath}" is already defined`;
-    }
-  }
-}
-
-/**
- * Checks for duplicate path in current batch at same parent level.
- *
- * @param seenPathsByParent - Map of paths by parent name
- * @param parentName - Parent route name (empty string for root level)
- * @param routePath - Path to check for duplicates
- * @throws {Error} If path already exists at this level in batch
- */
-function checkBatchPathDuplicate(
-  seenPathsByParent: Map<string, Set<string>>,
-  parentName: string,
-  routePath: string,
-  methodName: string,
-): void {
-  const pathsAtLevel = seenPathsByParent.get(parentName);
-
-  if (pathsAtLevel?.has(routePath)) {
-    const at = raiser("router", methodName);
-
-    throw at.plain`Path "${routePath}" is already defined`;
-  }
-
-  if (pathsAtLevel) {
-    pathsAtLevel.add(routePath);
-  } else {
-    seenPathsByParent.set(parentName, new Set([routePath]));
-  }
-}
-
-/**
- * Validates route structure for add operations.
- *
- * Performs comprehensive validation including:
- * - Type check (must be object)
- * - Name validation
- * - Path validation
- * - Duplicate name detection (in tree and batch)
- * - Duplicate path detection (in tree and batch)
- * - Recursive children validation
+ * ⚠ What the route meets in its batch or in the table is not asked here:
+ * registration refuses a name or a URL taken twice.
  *
  * @param route - Route to validate
  * @param methodName - Calling method for error context
- * @param rootNode - Optional root node for duplicate checking
- * @param parentName - Parent route name for building full path (used in recursion)
- * @param seenNames - Set of names already seen in this batch
- * @param seenPathsByParent - Map of paths by parent for path duplicate detection
- * @throws {TypeError} If route structure is invalid
- * @throws {Error} If route already exists (duplicate)
- * @throws {Error} If path already defined (duplicate)
- *
- * @example
- * ```typescript
- * const seenNames = new Set<string>();
- * const seenPaths = new Map<string, Set<string>>();
- *
- * // Validate routes before adding
- * for (const route of routes) {
- *   validateRoute(route, "add", rootNode, "", seenNames, seenPaths);
- * }
- * ```
+ * @param parentName - Full name of the route this one is nested in, for messages
+ * @throws {TypeError} If the definition is invalid
  */
 export function validateRoute(
   route: unknown,
   methodName: string,
-  rootNode?: RouteTree,
   parentName = "",
-  seenNames?: Set<string>,
-  seenPathsByParent?: Map<string, Set<string>>,
 ): asserts route is RouteDefinition {
   validateRouteType(route, methodName);
 
@@ -435,34 +276,6 @@ export function validateRoute(
   validateCodec("encodeParams", routeDef.encodeParams, fullName, methodName);
   validateCodec("decodeParams", routeDef.decodeParams, fullName, methodName);
 
-  // Check for duplicate name in existing tree
-  if (rootNode && fullName) {
-    checkTreeNameDuplicate(rootNode, fullName, methodName);
-  }
-
-  // Check for duplicate name in current batch
-  if (seenNames) {
-    checkBatchNameDuplicate(seenNames, fullName, methodName);
-  }
-
-  const routePath = routeDef.path;
-  const pathCheckParent = parentName;
-
-  // Check for duplicate path in existing tree
-  if (rootNode) {
-    checkTreePathDuplicate(rootNode, pathCheckParent, routePath, methodName);
-  }
-
-  // Check for duplicate path in current batch
-  if (seenPathsByParent) {
-    checkBatchPathDuplicate(
-      seenPathsByParent,
-      pathCheckParent,
-      routePath,
-      methodName,
-    );
-  }
-
   // Validate children recursively
   if (routeDef.children !== undefined) {
     if (!Array.isArray(routeDef.children)) {
@@ -472,14 +285,7 @@ export function validateRoute(
     }
 
     for (const child of routeDef.children) {
-      validateRoute(
-        child,
-        methodName,
-        rootNode,
-        fullName,
-        seenNames,
-        seenPathsByParent,
-      );
+      validateRoute(child, methodName, fullName);
     }
   }
 }

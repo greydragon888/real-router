@@ -4,7 +4,7 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { createRouter, resolveForwardChain } from "@real-router/core";
+import { createRouter } from "@real-router/core";
 import {
   cloneRouter,
   getDependenciesApi,
@@ -1644,200 +1644,6 @@ describe("how many times core reads the ROUTE's own default (#1847)", () => {
 });
 
 /**
- * The EXPORTED FREE FUNCTIONS, which this table never covered (#1882).
- *
- * Every row above goes through a router, so a door reachable only as a bare
- * import was invisible here — and `resolveForwardChain` is a root export
- * (`src/index.ts`) that takes a route name and uses it as a PROPERTY KEY.
- *
- * ⚠ It is also the one door of the family with no validator seam: it is a free
- * function, so `@real-router/validation-plugin` cannot gate it — and the plugin
- * is itself one of its consumers. The repo's posture (bare core degrades, the
- * opt-in validator diagnoses) has nowhere to live here, which is why the fix is
- * to make the coercion HAPPEN ONCE rather than to refuse a non-string. Refusing
- * is what #1881 tried on three neighbours and what #1891 reverted; the criterion
- * in `ARCHITECTURE.md` gates only where a STABLE non-string does damage, and a
- * stable one here answers exactly what its `toString` names.
- *
- * ⚠ A stable bag is therefore VACUOUS as a test: coerced once or twice, it gives
- * the same answer as the string. Only a DRIFTING name discriminates.
- */
-describe("how many times an exported free function reads a name (#1882)", () => {
-  const MAP: Record<string, string> = { alias: "users", other: "home" };
-
-  /** Answers "alias" for the first `flip` reads, then "other". */
-  const driftingName = (
-    flip: number,
-    log: string[],
-  ): { name: string; log: string[] } => {
-    let reads = 0;
-
-    const bag = {
-      toString() {
-        reads += 1;
-
-        const out = reads <= flip ? "alias" : "other";
-
-        log.push(out);
-
-        return out;
-      },
-    };
-
-    return { name: bag as unknown as string, log };
-  };
-
-  it("resolveForwardChain reads the name exactly once", () => {
-    const log: string[] = [];
-    const { name } = driftingName(1, log);
-
-    resolveForwardChain(name, MAP);
-
-    expect(
-      log,
-      "two reads of one question can disagree — the second indexed a route the first never named",
-    ).toHaveLength(1);
-  });
-
-  it("a name that changes between reads resolves to what its FIRST read named", () => {
-    const log: string[] = [];
-    const { name } = driftingName(1, log);
-
-    // Measured before the fix: `home` — the forward target of `other`, a route
-    // the first read never named. `while (forwardMap[current])` tested one
-    // coercion and `const next = forwardMap[current]` indexed another.
-    expect(resolveForwardChain(name, MAP)).toBe("users");
-  });
-
-  it("returns a STRING when the map has no entry for the name", () => {
-    // The `: string` return type was not true of the object arm: with nothing to
-    // forward to, the walk handed the caller's own object straight back.
-    const back = resolveForwardChain(
-      { toString: () => "nope" } as unknown as string,
-      MAP,
-    );
-
-    expect(typeof back).toBe("string");
-    expect(back).toBe("nope");
-  });
-
-  it("CONTROL — a string caller is unaffected on every arm", () => {
-    expect(resolveForwardChain("alias", MAP)).toBe("users");
-    expect(resolveForwardChain("other", MAP)).toBe("home");
-    expect(resolveForwardChain("home", MAP)).toBe("home");
-    expect(resolveForwardChain("nowhere", MAP)).toBe("nowhere");
-  });
-
-  it("CONTROL — a chain of two hops still resolves to the end", () => {
-    expect(
-      resolveForwardChain("a", { a: "b", b: "c" }),
-      "the walk itself must be untouched by reading the entry name once",
-    ).toBe("c");
-  });
-
-  it("a HOP is read once too, not just the entry name", () => {
-    // The second argument's `Record<string, string>` has exactly the status
-    // `startRoute: string` has — a contract, not a runtime guarantee — and the
-    // walk asked the same two questions of a hop that it used to ask of the
-    // entry: the loop condition tested one value and the assignment took
-    // another, then handed the raw VALUE back to the top to be read as a key
-    // twice more. Measured before the fix: this resolved to `usersC`.
-    const reads: string[] = [];
-    let hopReads = 0;
-    const hop = {
-      toString() {
-        hopReads += 1;
-
-        const out = hopReads <= 1 ? "b" : "c";
-
-        reads.push(out);
-
-        return out;
-      },
-    } as unknown as string;
-
-    expect(
-      resolveForwardChain("a", { a: hop, b: "usersB", c: "usersC" }),
-      "a hop resolves as its FIRST read names, exactly as the entry does",
-    ).toBe("usersB");
-    expect(reads).toHaveLength(1);
-  });
-
-  it("a TERMINAL hop comes back as a string, not as the map's own value", () => {
-    // The mirror of the entry's `: string` arm, and the cell the first draft of
-    // the hop fix did NOT have: with the hop naming a route that forwards
-    // nowhere, the walk RETURNS it. One map read per iteration is not enough
-    // there — it stops the double question but still hands the caller's object
-    // straight back, so the coercion is what makes the declared `: string` true.
-    // Found by mutation: removing `String(raw)` alone left the other hop cell
-    // green.
-    let reads = 0;
-    const hop = {
-      toString() {
-        reads += 1;
-
-        return "terminal";
-      },
-    } as unknown as string;
-
-    const out = resolveForwardChain("a", { a: hop });
-
-    expect(typeof out).toBe("string");
-    expect(out).toBe("terminal");
-    expect(reads).toBe(1);
-  });
-
-  it("the MAP is read once per hop, not twice", () => {
-    // A third axis, and the one the other two cells do NOT cover: the CONTAINER
-    // rather than the key. `while (forwardMap[current])` tested one value and
-    // `const next = forwardMap[current]` took another, so an accessor- or
-    // Proxy-backed map — which a caller of this free export may hand it —
-    // answered the test with one route and the walk with a different one. Found
-    // by mutation: restoring the double read left both hop cells green.
-    let reads = 0;
-    // ⚠ The annotation lives on the VARIABLE, not as an assertion on the object
-    // literal. Written as `{...} as Record<string, string>`, `lint --fix` strips
-    // the assertion — the rule judges by the `resolveForwardChain` parameter the
-    // value ends up in, not by the `target[key]` index below — and the file then
-    // stops type-checking.
-    const base: Record<string, string> = {
-      a: "b",
-      b: "usersB",
-      c: "usersC",
-    };
-    const map = new Proxy(base, {
-      get(target, key: string): string | undefined {
-        if (key === "a") {
-          reads += 1;
-
-          return reads <= 1 ? "b" : "c";
-        }
-
-        return target[key];
-      },
-    });
-
-    expect(resolveForwardChain("a", map)).toBe("usersB");
-    expect(reads, "one read of the map per hop, not two").toBe(1);
-  });
-
-  it("CONTROL — the walk's four other arms are untouched by the hop read", () => {
-    // One map read per iteration replaced two, so every exit of the loop is
-    // re-pinned: the cycle throw, the depth throw, the no-entry arm and the
-    // FALSY-value arm, which is the one an `if (!raw) break` could silently
-    // change.
-    expect(() => resolveForwardChain("a", { a: "b", b: "a" })).toThrow(
-      "Circular forwardTo: a → b → a",
-    );
-    expect(() =>
-      resolveForwardChain("a", { a: "b", b: "c", c: "d", d: "e" }, 2),
-    ).toThrow("exceeds maximum depth (2)");
-    expect(resolveForwardChain("zzz", { a: "b" })).toBe("zzz");
-    expect(resolveForwardChain("a", { a: "" })).toBe("a");
-  });
-});
-
-/**
  * The dependency NAME, used as a property key (#1843).
  *
  * The table above counts reads of the dependency BAG — the value side, which
@@ -2119,11 +1925,9 @@ describe("the public door inventory (#1901)", () => {
     "getPluginApi.getDeclaredQueryNames",
     "getPluginApi.getDependencyKeys",
     "getPluginApi.getExternalGuardNames",
-    "getPluginApi.getForwardMap",
     "getPluginApi.getRootPath",
     "getPluginApi.getRouteConfig",
     "getPluginApi.getTree",
-    "getPluginApi.getUrlParams",
     "getPluginApi.makeState",
     "getPluginApi.matchPath",
     "getPluginApi.navigateToState",

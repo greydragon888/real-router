@@ -3167,6 +3167,42 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
+    it.each([
+      ["below the splat", "files.edit", "/files/edit"],
+      ["on a `~` path below it", "files.raw", "/raw"],
+    ])(
+      "a splat's value on a route whose URL has none (#2578): the undeclared-key diagnostic reports it: %s",
+      async (_label, name, url) => {
+        const decodeParams: Codec = (channels) => channels;
+        const { router, warnings } = await started([
+          HOME,
+          {
+            name: "files",
+            path: "/files/*path",
+            children: [
+              { name: "edit", path: "/edit", decodeParams },
+              { name: "raw", path: "~/raw", decodeParams },
+            ],
+          },
+        ]);
+
+        const state = await router.navigate(name, { path: "a/b" });
+
+        // No codec lost the value: the URL never held it.
+        expect(state.path).toBe(url);
+        expect(warnings).toStrictEqual([
+          [
+            "router",
+            expect.stringContaining(
+              `Param "path" is declared nowhere on route "${name}" `,
+            ),
+          ],
+        ]);
+
+        router.stop();
+      },
+    );
+
     it("an encoder answer that is not a pair of bags", async () => {
       const { router, warnings } = await started([
         HOME,

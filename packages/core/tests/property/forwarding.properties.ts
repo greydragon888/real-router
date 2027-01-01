@@ -238,11 +238,12 @@ function forwardingRoutes(
   return rows.map(({ tail, query, startsOver, defaults, forwards }, i) => {
     const target = forwards > 0 && i + forwards < rows.length;
     const next = `r${i + forwards}`;
-    // A default may not name a query param of its own route, and the root path
-    // declares its own for every route.
+    // A default may not name a query param of its own route that its URL holds in
+    // no slot, and the root path declares its own for every route.
     const queryNames = `${query}${rootPath.split("?", 2)[1] ?? ""}`;
+    const inPath: readonly string[] = TAILS[tail];
     const own = Object.entries(defaults).filter(
-      ([key]) => !queryNames.includes(key) || tail.includes(key),
+      ([key]) => !queryNames.includes(key) || inPath.includes(key),
     );
 
     return {

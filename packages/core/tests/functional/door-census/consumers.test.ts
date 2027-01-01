@@ -568,10 +568,9 @@ describe("consumer census (#2303)", () => {
      * The member a reach is recorded FOR — both spellings of a literal name.
      *
      * ⚠ **`obj["member"]` is the same reach as `obj.member`, and reading only
-     * the first makes a live member look unreached.** Measured on a member with
-     * one shipped site: rewriting its `api.getUrlParams(name)` into
-     * `api["getUrlParams"](name)` made the clause cell below report it as having
-     * NO shipped caller, which is a wrong verdict presented as a derivation.
+     * the first makes a live member look unreached.** A member whose one shipped
+     * site spells it `api["member"](…)` would come out of the clause cell below
+     * as having NO shipped caller, a wrong verdict presented as a derivation.
      * `seam-census-authority-2090` counts both spellings for the same reason.
      */
     const memberNameOf = (node: ts.Node): string | undefined => {
@@ -685,13 +684,11 @@ describe("consumer census (#2303)", () => {
         "getDeclaredQueryNames",
         "getDependencyKeys",
         "getExternalGuardNames",
-        "getForwardMap",
         "getOptions",
         "getResolvedLimits",
         "getRootPath",
         "getRouteConfig",
         "getTree",
-        "getUrlParams",
         "logger",
         "makeState",
         "matchPath",
@@ -758,9 +755,8 @@ describe("consumer census (#2303)", () => {
     // absence (#2343).** It is syntactic: it follows a value while the value
     // stays in the expression. A value that LEAVES — passed whole into a
     // function — is invisible on the far side: `validationPlugin` hands what
-    // `getRoutesApi.get()` and `getPluginApi.getForwardMap()` return to
-    // `validators/retrospective.ts`, which reads route fields and map entries
-    // there. An empty or missing `src` for either means "no reach this
+    // `getRoutesApi.get()` returns to `validators/retrospective.ts`, which reads
+    // route fields there. An empty or missing `src` for it means "no reach this
     // instrument can see", not "no reach".
     //
     // ⚠ The `getPluginApi.logger` row is not the logger's whole reach.

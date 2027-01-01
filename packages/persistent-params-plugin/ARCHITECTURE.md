@@ -211,8 +211,9 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
         │         commits what it carries, as in bare core:
         │           absent from safeSearch,
         │           undefined in safeParams,
-        │           and no path slot of the
-        │           route holds the name?       → drop ours; a removal spelled in the
+        │           and the route gives the
+        │           name no default as a path
+        │           param (makeState)?          → drop ours; a removal spelled in the
         │                                            path bag, which core reads as a
         │                                            channel error only with a VALUE
         │

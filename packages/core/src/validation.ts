@@ -12,11 +12,10 @@
 
 // Route-tree surface the validation plugin needs, re-exported so the plugin
 // depends only on @real-router/core — core stays the sole consumer of the
-// routing engine (#1301). `validateRoute` is a pure batch validator with no
-// equivalent on the runtime matcher; `RouteTree` is the node type of the tree
-// the plugin's validators walk through `PluginApi.getTree()`, and `Matcher` is
-// re-exported beside it. Kept on this plugin-facing subpath, off the main
-// public index.
+// routing engine (#1301). `validateRoute` judges the shape of one route and of
+// the routes nested in it; `RouteTree` is the node type of the tree the plugin
+// walks through `PluginApi.getTree()`, and `Matcher` is re-exported beside it.
+// Kept on this plugin-facing subpath, off the main public index.
 // The channel predicate, re-exported for the same reason as the route-tree
 // surface above: the plugin reports the retired single-bag spelling (#2238) and a
 // second copy of the rule would drift from this one. Its three carve-outs are the
@@ -34,10 +33,6 @@ export { findMisChanneledKey } from "./channels";
 export { areParamValuesEqual } from "./helpers";
 
 export { validateRoute } from "./engine";
-
-// The params a path declares. The subpath carries it because plugin releases
-// already published import it, and their peer ranges admit this core.
-export { buildParamMeta } from "./engine";
 
 // Which values the query build prints as no key, asked of the build itself
 // (#3037). The plugin's codec diagnostic tells the format's loss from the

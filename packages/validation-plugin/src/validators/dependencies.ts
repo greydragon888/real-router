@@ -10,6 +10,7 @@ import type { RouterLogger } from "@real-router/core";
 const atCloneRouter = raiser("cloneRouter");
 const atGetDependency = raiser("router", "getDependency");
 const atSetDependency = raiser("router", "setDependency");
+const atSetDependencies = raiser("router", "setDependencies");
 
 /**
  * Captured at module load, mirroring `core/src/guards.ts`. A validator is only
@@ -123,62 +124,6 @@ export function validateDependenciesObject(
   }
 }
 
-/**
- * The batch form of the limit, run BEFORE the ingest pass (#2253).
- *
- * ⚑ {@link validateDependencyLimit} asks about the store as it stands, and the
- * ingest loop asks it once per NEW key — so the key that trips the limit
- * arrives after its predecessors are already stored, and a caught `RangeError`
- * describes a call that moved the store. This one answers the same question for
- * the whole batch, from the pre-flight position, so the refusal is atomic.
- *
- * ⚠ Only keys the store does not already hold count: an overwrite leaves the
- * total unchanged, which is the rule the ingest loop follows by checking on its
- * new-key branch alone. A batch of pure overwrites is therefore legal at the
- * limit — `held + 0 > max` is false there, so nothing short-circuits on
- * `added === 0`. Such a short-circuit would be equivalent rather than
- * protective: a store ALREADY over the limit never reaches this function,
- * because `validateLimitsConsistency` refuses the registration that would
- * install it.
- *
- * ⚠ It does NOT carry the advisory thresholds. Those fire as the store grows and
- * belong to the per-key call the loop keeps making; a projection cannot say
- * which of them a batch would cross without replaying it.
- *
- * The shape is `RouteLifecycleNamespace.preflightHandlerLimit`'s, which moved the
- * handler limit out of a post-commit tear for the same reason.
- */
-export function validateDependencyBatchLimit(
-  deps: Record<string, unknown>,
-  heldKeys: readonly string[],
-  maxDependencies: number,
-  methodName: string,
-): void {
-  if (maxDependencies === 0) {
-    return;
-  }
-
-  // ⚑ The size and the membership test come from the SAME list (#1815 /
-  // #2064) — `PluginApi.getDependencyKeys()`, one `Object.keys` of core's
-  // record — so they cannot disagree on a key the count refuses to see.
-  const held = new Set(heldKeys);
-  let added = 0;
-
-  for (const key of objectKeys(deps)) {
-    if (!held.has(key)) {
-      added += 1;
-    }
-  }
-
-  const currentCount = heldKeys.length;
-
-  if (currentCount + added > maxDependencies) {
-    const at = raiser("router", methodName);
-
-    throw at.range`Dependency limit exceeded (${maxDependencies}). Current: ${currentCount}, this batch adds ${added}.`;
-  }
-}
-
 export function validateDependencyExists(
   value: unknown,
   dependencyName: PropertyKey,
@@ -189,30 +134,49 @@ export function validateDependencyExists(
 }
 
 /**
- * The per-key limit: a NEW key at the limit is refused. Registered at the count
- * positions; {@link reportDependencyCount} is the same count's report half.
+ * The limit at `set`: a NEW key at the limit is refused.
+ * {@link reportDependencyCount} is the same count's report half.
  */
 export function validateDependencyLimit(
   currentCount: number,
   maxDependencies: number,
-  methodName: string,
 ): void {
-  if (maxDependencies === 0) {
-    return;
+  if (isAtLimit(currentCount, maxDependencies)) {
+    throw atSetDependency.range`Dependency limit exceeded (${maxDependencies}). Current: ${currentCount}.`;
   }
+}
 
-  if (currentCount >= maxDependencies) {
-    const at = raiser("router", methodName);
+/**
+ * The limit at `setAll`, asked about each key the call adds before core stores
+ * the first of them: `count` is what the record would hold by then.
+ *
+ * ⚠ `count` is not what the record holds, so the message asks `readHeld` for
+ * that. How many keys the call adds in all it cannot say: core stops asking at
+ * the refusal.
+ */
+export function validateDependenciesLimit(
+  count: number,
+  maxDependencies: number,
+  readHeld: () => number,
+): void {
+  if (isAtLimit(count, maxDependencies)) {
+    const held = readHeld();
 
-    throw at.range`Dependency limit exceeded (${maxDependencies}). Current: ${currentCount}.`;
+    throw atSetDependencies.range`Dependency limit exceeded (${maxDependencies}). Current: ${held}, this batch adds at least ${count - held + 1}.`;
   }
+}
+
+/** Whether a record of `count` keys takes no more; a limit of `0` is none. */
+function isAtLimit(count: number, maxDependencies: number): boolean {
+  return maxDependencies !== 0 && count >= maxDependencies;
 }
 
 /**
  * The advisory thresholds of the same count, logged as the record grows.
  *
  * ⚠ It never meets a count at the limit: core asks the count position first,
- * and {@link validateDependencyLimit} refuses there.
+ * and {@link validateDependencyLimit} or {@link validateDependenciesLimit}
+ * refuses there.
  */
 export function reportDependencyCount(
   currentCount: number,

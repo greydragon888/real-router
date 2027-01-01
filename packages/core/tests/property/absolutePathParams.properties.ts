@@ -178,6 +178,21 @@ function lostBy(
   );
 }
 
+const sorted = (names: readonly string[]): string[] =>
+  names.toSorted((a, b) => a.localeCompare(b));
+
+/** The names of the params the URL of `whole` carries, as the one route of a router. */
+function carriedBy(whole: string, values: Params): string[] {
+  const router = createRouter([{ name: "only", path: whole }]);
+  const state = getPluginApi(router).matchPath(
+    router.buildPath("only", values),
+  );
+
+  expect(state?.name).toBe("only");
+
+  return sorted(Object.keys(state?.params ?? {}));
+}
+
 interface Dropping {
   readonly route: Spelled;
   readonly lost: readonly string[];
@@ -247,6 +262,67 @@ describe("a route's URL carries every param bound above it (#2570)", () => {
 
       for (const { name, above } of routes) {
         expect(lostBy(router, name, above, values)).toStrictEqual([]);
+      }
+    },
+  );
+
+  test.prop([tableArbitrary], { numRuns: NUM_RUNS.thorough })(
+    "the codec report lists the params each route's URL carries, each once (#2578)",
+    (table) => {
+      const routes = spell(table);
+
+      fc.pre(droppedBy(routes).length === 0);
+
+      const router = register(table, routes);
+      const api = getPluginApi(router);
+      const values = valuesOf(routes);
+      const listed: string[][] = [];
+
+      api.subscribeDiagnostic("CODEC_ROUND_TRIP", (_state, _codec, slots) => {
+        listed.push(sorted(slots));
+      });
+
+      for (const { name } of routes) {
+        getRoutesApi(router).update(name, {
+          decodeParams: (channels) => channels,
+        });
+        api.buildNavigationState(name, values);
+      }
+
+      expect(listed).toStrictEqual(
+        routes.map(({ whole }) => carriedBy(whole, values)),
+      );
+    },
+  );
+
+  test.prop([tableArbitrary], { numRuns: NUM_RUNS.thorough })(
+    "two states of a route differ, by default, in a param its URL carries and in no other, but for the root path's (#2578)",
+    (table) => {
+      const routes = spell(table);
+
+      fc.pre(droppedBy(routes).length === 0);
+
+      const router = register(table, routes);
+      const { makeState } = getPluginApi(router);
+      const values = valuesOf(routes);
+
+      for (const [i, { name, whole }] of routes.entries()) {
+        const startsOver = table.levels
+          .slice(0, i + 1)
+          .some(({ absolute }) => absolute);
+        const decisive = Object.keys(values).filter(
+          (param) =>
+            !router.areStatesEqual(
+              makeState(name, values),
+              makeState(name, { ...values, [param]: "other" }),
+            ),
+        );
+
+        expect(sorted(decisive)).toStrictEqual(
+          carriedBy(whole, values).filter(
+            (param) => startsOver || param !== "r",
+          ),
+        );
       }
     },
   );

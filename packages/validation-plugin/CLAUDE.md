@@ -257,22 +257,23 @@ look for a factory an earlier call registered;
 `tests/functional/integration/plugin-lifecycle.test.ts` holds a repeat it lets
 through.
 
-⚑ **One count, two halves.** `validateDependencyLimit` and
-`validatePluginLimit` refuse at the count positions, and
-`reportDependencyCount` and `validatePluginCountThresholds` log the `warn` /
-`error` thresholds from the count kinds. Core asks the count position before it
-raises the count kind, so a write or call the limit refuses reports nothing.
+⚑ **One count, two halves.** `validateDependencyLimit`,
+`validateDependenciesLimit` and `validatePluginLimit` refuse at the count
+positions, and `reportDependencyCount` and `validatePluginCountThresholds` log
+the `warn` / `error` thresholds from the count kinds. Core asks the count
+position before it raises the count kind, so a write or call the limit refuses
+reports nothing.
 
 ⚠ **A `usePlugin` call refused once a factory has run has reported its count.**
 `USE_PLUGIN_COUNT` is raised after the count and entry checks pass and before
 the first factory, so a refusal at `usePlugin:plugin`, or a factory that throws,
 follows the report.
 
-⚠ **The per-key refusal of `setAll` fires only on an exotic call.**
-`validateDependencyBatchLimit` refuses, before core writes a key, every bag
-whose keys would cross the limit. Past it, `setDependencies:count` refuses only
-when the record or the bag changes between that limit and core's walk — a
-`Proxy` whose `ownKeys` answers one key longer on each call, for one.
+⚑ **`setAll` asks `setDependencies:count` about every new key before it stores
+one (#3279).** So `validateDependenciesLimit` judges one count and refuses the
+whole bag, and this plugin counts no bag of its own. The count is how many keys
+the record would hold by then, and the message reads `getDependencyKeys()` for
+what it holds now.
 
 ### The guard doors and the event bus refuse and report on the channels (#2388)
 
@@ -386,11 +387,9 @@ Callbacks are intentionally **not** probed at registration time — their return
 
 ### Reaches the engine only through `@real-router/core` (#1301)
 
-The plugin does **not** import core's routing engine (`packages/core/src/engine/`) directly. `validateRoute` (the batch route/path validator — no matcher equivalent) comes from the `@real-router/core/validation` subpath; the route validators ask existence by walking `PluginApi.getTree()` (a `RouteLookup`, threaded into `validateRoutes` → `validateForwardToTargets`), and the retrospective pass reads the same answer from that lookup. A batch route is not in the table yet, so its name comes from its definition, below the parent it joins. The codec diagnostic asks `printsNoQueryKey`, from the same subpath, whether the query format prints a key for the value an encoder leaves (#3037). The async checks at `add`, `replace`, `update` and in the retrospective pass ask `isAsyncFunction`, from the same subpath, whether a callback is async — the predicate core's own `forwardTo` check calls (#2398). The `RouteTree` type comes from core. This keeps core the sole consumer of the routing engine. `tests/functional/engine-boundary-1301.test.ts` resolves every import in `src/` and fails on one that reaches `packages/core/` other than through a subpath core's `exports` publishes.
+The plugin does **not** import core's routing engine (`packages/core/src/engine/`) directly. `validateRoute` (it judges one route definition and the routes nested in it) comes from the `@real-router/core/validation` subpath; whether the table holds the `{ parent }` of a batch or the route of an `update` is asked by walking `PluginApi.getTree()` (a `RouteLookup`), and the retrospective pass reads the same answer from that lookup. The codec diagnostic asks `printsNoQueryKey`, from the same subpath, whether the query format prints a key for the value an encoder leaves (#3037). The async checks at `add`, `replace`, `update` and in the retrospective pass ask `isAsyncFunction`, from the same subpath, whether a callback is async — the predicate core's own `forwardTo` check calls (#2398). This keeps core the sole consumer of the routing engine. `tests/functional/engine-boundary-1301.test.ts` resolves every import in `src/` and fails on one that reaches `packages/core/` other than through a subpath core's `exports` publishes.
 
-⚠ Those answers describe the registered table, which is what an `add` batch joins. A `replace` batch discards it, so `EMPTY_TABLE` hands the same route validators no route (#2562) — judged against the registered table, a batch that keeps a route is refused as a duplicate.
-
-⚠ **This plugin asks of a static `forwardTo` that its target exists and that no chain closes a cycle; whether a navigation can follow it is core's question alone (#2572).** Core judges a chain's params at every registration door and at `start()`, off the table it has prepared. A copy of the rule here refuses a table core takes as soon as the two part. `tests/property/route-table-oracle.properties.ts` holds the plugin and bare core to one verdict at one call.
+⚠ **What a route meets in its batch or in the table is core's question alone (#2577):** a name or a URL taken twice, and a static `forwardTo` that names no route, closes a cycle or cannot be followed. Core judges it at every registration door, off the table it has prepared, and its refusal reads the same with this plugin and without it. A copy of the rule here refuses a table core takes as soon as the two part. `tests/property/route-table-oracle.properties.ts` holds the plugin and bare core to one verdict at one call, in the same words.
 
 ### A message names a door that can reach it, and a walk says so (#2457)
 
@@ -448,15 +447,12 @@ say — is `preflightHandlerLimit`: core may own the PROJECTION and the call sit
 plugin owns the VERDICT. Moving a limit's enforcement into bare core would be a different
 product, not a bug fix.
 
-⚑ **`setDependencies` is the worked example (#2253).** Its limit is asked by
-`validateDependencyBatchLimit`, registered at `setDependencies:entry` beside
-`validateDependenciesObject` — the position core asks once, before it writes a key, so a
-refusal there leaves the record as it was.
-`PluginApi.getDependencyKeys()` plus `getResolvedLimits()` give it what it needs to
-project (#2382). The per-key count stays too. Its report on `SET_DEPENDENCIES_COUNT`
-logs the advisory `warn` / `error` thresholds as the store grows, which a projection
-cannot place without replaying the batch. Its check at `setDependencies:count` refuses
-only the exotic call described under _The dependency doors, `cloneRouter` and `usePlugin` refuse and report on the channels_.
+⚑ **`setDependencies` is the worked example (#2253, #3279).** Core asks
+`setDependencies:count` about every key the batch adds, each with the count the
+record would hold by then, before it stores the first one: that is the projection.
+`validateDependenciesLimit` gives the verdict, and a refusal leaves the record as
+it was. The report on `SET_DEPENDENCIES_COUNT` logs the advisory `warn` / `error`
+thresholds as the store grows.
 
 ⚠ A limit core owns and `LIMIT_BOUNDS` does not is not a missing check — `validateLimits` rejects it as `unknown limit`, the `plugin ⊇ core` false-reject of #1224 / #1225. That is why the bounds table is keyed by core's type and not by its own literals.
 

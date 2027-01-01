@@ -4,7 +4,6 @@
  * DX-only validator functions for RoutesNamespace.
  */
 
-import { resolveForwardChain } from "@real-router/core";
 import { raiser } from "@real-router/core/utils";
 import {
   findMisChanneledKey,
@@ -20,23 +19,17 @@ import {
   getTypeDescription,
   PARAM_VALUE_KINDS,
 } from "../type-guards";
-import {
-  nameInTable,
-  validateForwardToTargets,
-  validateRouteProperties,
-} from "./forwardTo";
+import { nameInTable, validateRouteProperties } from "./forwardTo";
 import { validateNavigateParamsShape } from "./navigation";
 
 import type { RouteLookup } from "./forwardTo";
 import type {
-  ForwardToCallback,
   Params,
   Route,
   RouteConfigUpdate,
   DefaultDependencies,
   RouterLogger,
 } from "@real-router/core";
-import type { RouteTree } from "@real-router/core/validation";
 
 const atUpdateRoute = raiser("router", "updateRoute");
 const atAddRoute = raiser("router", "addRoute");
@@ -138,10 +131,7 @@ export function guardNoAsyncCallbacks(route: unknown, fullName: unknown): void {
   }
 }
 
-/**
- * Validates addRoute arguments (route structure and properties).
- * State-dependent validation (duplicates, tree) happens in instance method.
- */
+/** Checks the properties of every route of a batch, its children included. */
 export function validateAddRouteArgs(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- accepts any Route type
   routes: readonly Route<any>[],
@@ -340,7 +330,7 @@ export function validateUpdateRoutePropertyTypes(updates: object): void {
     throw atUpdateRoute.type({ cause: error })`updates cannot be read`;
   }
 
-  // Validate forwardTo type (existence check is done by instance method)
+  // The type alone: whether the table holds the target is core's question.
   if (forwardTo !== undefined && forwardTo !== null) {
     if (typeof forwardTo !== "string" && typeof forwardTo !== "function") {
       throw atUpdateRoute.type`forwardTo must be a string, function, or null, got ${getTypeDescription(forwardTo)}`;
@@ -477,107 +467,28 @@ export function validateShouldUpdateNodeArgs(
 }
 
 /**
- * Validates a batch against the table it joins.
- * Checks duplicates and forwardTo targets/cycles.
+ * Judges each route of a batch by itself, and the routes nested in it.
  *
- * The table is the registered one for `add`, and none for `replace`, which
- * discards it (#2562) — `validationPlugin.ts` picks it per door.
- *
- * @param routes - Routes to validate
- * @param tree - The tree of the table the batch joins, if it joins one
- * @param lookup - Existence of that table's routes
- * @param forwardMap - That table's ONE-HOP forward map
- * @param parentName - Optional parent route fullName for nesting via `add(routes, { parent })`
+ * ⚑ What a route meets in the batch or in the table — its name or its URL taken
+ * twice, a forward that leads nowhere or back — is core's question alone (#2577).
+ * A copy of it here refuses a table core takes as soon as the two part.
  */
 export function validateRoutes<Dependencies extends DefaultDependencies>(
   routes: Route<Dependencies>[],
-  tree: RouteTree | undefined,
-  lookup: RouteLookup,
-  forwardMap: Readonly<Record<string, string>>,
   parentName?: string,
 ): void {
-  // ⚑ The parent exists: the check at the batch position refuses one the
-  // table does not hold before this walk runs.
-
-  // Tracking sets for duplicate detection
-  const seenNames = new Set<string>();
-  const seenPathsByParent = new Map<string, Set<string>>();
-
   for (const route of routes) {
-    validateRoute(
-      route,
-      "addRoute",
-      tree,
-      parentName ?? "",
-      seenNames,
-      seenPathsByParent,
-    );
+    validateRoute(route, "addRoute", parentName);
   }
-
-  validateForwardToTargets(routes, forwardMap, lookup, parentName);
 }
 
 // ============================================================================
 // Instance-level validators (moved from routesCrud.ts)
 // ============================================================================
 
-/**
- * Validates that adding forwardTo doesn't create a cycle.
- * Creates a test map with the new entry and uses resolveForwardChain
- * to detect cycles before any mutation happens.
- *
- * @param sourceName - Source route name
- * @param targetName - Target route name
- * @param forwardMap - The ONE-HOP forward map (never the resolved one)
- */
-export function validateForwardToCycle(
-  sourceName: string,
-  targetName: string,
-  forwardMap: Readonly<Record<string, string>>,
-): void {
-  // Create a test map with the new entry to validate BEFORE mutation
-  const testMap = {
-    ...forwardMap,
-    [sourceName]: targetName,
-  };
-
-  // resolveForwardChain will throw if cycle is detected or max depth exceeded
-  resolveForwardChain(sourceName, testMap);
-}
-
-/**
- * Validates updateRoute instance-level constraints (route existence, forwardTo).
- *
- * @param name - Route name (already validated by static method)
- * @param forwardTo - Cached forwardTo value
- * @param lookup - Existence of the table's routes
- * @param forwardMap - The ONE-HOP forward map
- */
-export function validateUpdateRoute<
-  Dependencies extends DefaultDependencies = DefaultDependencies,
->(
-  name: string,
-  forwardTo: string | ForwardToCallback<Dependencies> | null | undefined,
-  lookup: RouteLookup,
-  forwardMap: Readonly<Record<string, string>>,
-): void {
-  // Validate route exists
+/** Refuses the update of a route the table does not hold. */
+export function validateUpdateRoute(name: string, lookup: RouteLookup): void {
   if (!lookup.hasRoute(name)) {
     throw atUpdateRoute.ref`route "${name}" does not exist`;
-  }
-
-  // Validate forwardTo target exists and is valid (only for string forwardTo)
-  if (
-    forwardTo !== undefined &&
-    forwardTo !== null &&
-    typeof forwardTo === "string"
-  ) {
-    // As core refuses it, below this check (#3063).
-    if (!lookup.hasRoute(forwardTo)) {
-      throw atUpdateRoute.plain`forwardTo target "${forwardTo}" does not exist for route "${name}"`;
-    }
-
-    // Check for cycle detection
-    validateForwardToCycle(name, forwardTo, forwardMap);
   }
 }

@@ -238,7 +238,7 @@ describe("#2786 — the logger's callback is a window of its own", () => {
     expect(log).toStrictEqual([]);
   });
 
-  it("refuses a navigation from a warning replace() logs before its revalidation window", async () => {
+  it("refuses a navigation from a warning replace() logs", async () => {
     const { router, hooks, log } = createFixture();
     let nested: string | undefined;
 

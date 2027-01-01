@@ -316,14 +316,13 @@ export function assertExtensionsShape(extensions: unknown): void {
  * admit the one that lies on its first answer. Deleting the "duplicate" would
  * lose that; `dependency-door-parity-1860.test.ts` reds if it goes.
  *
- * `install` receives only keys that passed the ban and values that are not
- * `undefined` — `set(name, undefined)` is a documented no-op (INVARIANTS
- * "getDependenciesApi (CRUD)" #8) and the batch doors have always agreed.
+ * It lists only keys that passed the ban and values that are not `undefined` —
+ * `set(name, undefined)` is a documented no-op (INVARIANTS "getDependenciesApi
+ * (CRUD)" #8) and the batch doors have always agreed.
  */
-export function ingestDependencies(
+export function stageDependencies(
   source: unknown,
-  install: (key: string, value: unknown) => void,
-): void {
+): readonly (readonly [key: string, value: unknown])[] {
   guardDependencyShape(source);
 
   const bag = source as Record<string, unknown>;
@@ -352,7 +351,18 @@ export function ingestDependencies(
     }
   }
 
-  for (const [key, value] of staged) {
+  return staged;
+}
+
+/**
+ * {@link stageDependencies}, then `install` for each pair it lists. `setAll`
+ * stages on its own: it asks the count checks between the two (#3279).
+ */
+export function ingestDependencies(
+  source: unknown,
+  install: (key: string, value: unknown) => void,
+): void {
+  for (const [key, value] of stageDependencies(source)) {
     install(key, value);
   }
 }

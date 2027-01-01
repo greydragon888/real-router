@@ -867,7 +867,7 @@ describe("core/routes/removeRoute", () => {
         expect(getPluginApi(router).matchPath("/final")?.name).toBe("final");
       });
 
-      it("should clear forwardMap when source route is removed", async () => {
+      it("should drop the forward of a removed route: added again without one, it opens itself", () => {
         routesApi.add({ name: "keepTarget", path: "/keep-target" });
         routesApi.add({
           name: "removeSource",
@@ -888,6 +888,12 @@ describe("core/routes/removeRoute", () => {
         // Target should still exist
         expect(getPluginApi(router).matchPath("/keep-target")?.name).toBe(
           "keepTarget",
+        );
+
+        routesApi.add({ name: "removeSource", path: "/remove-source" });
+
+        expect(getPluginApi(router).forwardState("removeSource", {}).name).toBe(
+          "removeSource",
         );
       });
     });

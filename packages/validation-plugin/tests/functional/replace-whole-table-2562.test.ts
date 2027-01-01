@@ -19,7 +19,7 @@ import type { Route, Router } from "@real-router/core";
  * ⚑ **A cell pins all three verdicts, not only the replace one.** Without the
  * plugin, the reference and the replace verdict agree on every row below, so a
  * cell that compared only those two would pass on a plugin that never ran. The
- * refusals below that bare core words otherwise are what prove it ran.
+ * refusal below that bare core does not make is what proves it ran.
  */
 
 const ACCEPTED = "accepted";
@@ -134,7 +134,7 @@ const ROWS: readonly Row[] = [
       { name: "target", path: "/target" },
     ],
     batch: [{ name: "x", path: "/x", forwardTo: "target" }],
-    plugin: `[router.addRoute] forwardTo target "target" does not exist for route "x"`,
+    plugin: `[router] forwardTo target "target" does not exist for route "x"`,
     bare: `[router] forwardTo target "target" does not exist for route "x"`,
   },
   {
@@ -147,7 +147,7 @@ const ROWS: readonly Row[] = [
       },
     ],
     batch: [{ name: "x", path: "/x/:id", forwardTo: "users.view" }],
-    plugin: `[router.addRoute] forwardTo target "users.view" does not exist for route "x"`,
+    plugin: `[router] forwardTo target "users.view" does not exist for route "x"`,
     bare: `[router] forwardTo target "users.view" does not exist for route "x"`,
   },
   {
@@ -191,6 +191,13 @@ const ROWS: readonly Row[] = [
     ],
     plugin: `[router.addRoute] Duplicate route "a" in batch`,
     bare: `[router.addRoute] Duplicate route "a" in batch`,
+  },
+  {
+    what: "declares a defaultParams that is not an object",
+    before: [{ name: "home", path: "/" }],
+    batch: [{ name: "x", path: "/x", defaultParams: [] as never }],
+    plugin: `[router.addRoute] defaultParams must be an object for route "x", got array[0]`,
+    bare: ACCEPTED,
   },
 ];
 
@@ -250,9 +257,9 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
  *
  * ⚑ The plugin's check runs application code before that: it reads a route
  * function's `constructor` to tell an async one apart, so a getter of the
- * application's own runs inside the check. Read before that code, the table can
- * be one the router no longer holds. Core reads the root path, and refuses the
- * `~` path that drops its param; the plugin reads the routes.
+ * application's own runs inside the check. Core judges the batch after the
+ * check, so what it reads — the root path and the routes — is what that code
+ * left.
  */
 describe("a batch door reads the table when it judges the batch (#2562)", () => {
   /** A codec that runs `act` when the check reads what kind of function it is. */
@@ -305,11 +312,12 @@ describe("a batch door reads the table when it judges the batch (#2562)", () => 
       }
     });
 
-    // The plugin's words: core refuses the same batch as a "Duplicate route path".
     expect(
       verdict(() => {
         routes.add({ name: "x", path: "/x", decodeParams });
       }),
-    ).toBe(`[router.addRoute] Path "/x" is already defined`);
+    ).toBe(
+      `[router] Duplicate route path: routes "taken" and "x" resolve to the same URL, and only one of them would open. Give them distinct paths.`,
+    );
   });
 });

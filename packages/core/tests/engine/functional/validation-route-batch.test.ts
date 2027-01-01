@@ -2,9 +2,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { createRouteTree, validateRoute } from "../../../src/engine";
-// eslint-disable-next-line vitest/no-mocks-import -- intentional: using mock factory, not vi.mock
-import { createMockRouteNode } from "../__mocks__/route-tree-mock";
+import { validateRoute } from "../../../src/engine";
 
 describe("validateRoute", () => {
   const methodName = "add";
@@ -298,201 +296,33 @@ describe("validateRoute", () => {
     });
   });
 
-  describe("tree duplicate detection", () => {
-    it("should throw when route name exists in tree", () => {
-      const rootNode = createMockRouteNode("", "", [
-        { name: "users", path: "/users" },
-      ]);
+  describe("one route at a time, its neighbours not compared", () => {
+    const USERS = {
+      name: "users",
+      path: "/users",
+      children: [{ name: "profile", path: "/profile" }],
+    };
+
+    it("accepts two children of one name, and two at one path", () => {
+      const child = { name: "profile", path: "/profile" };
 
       expect(() => {
-        validateRoute({ name: "users", path: "/u" }, methodName, rootNode);
-      }).toThrow('[router.add] Route "users" already exists');
-    });
-
-    it("should throw when nested route name exists", () => {
-      const rootNode = createMockRouteNode("", "", [
-        {
-          name: "users",
-          path: "/users",
-          children: [{ name: "profile", path: "/profile" }],
-        },
-      ]);
-
-      expect(() => {
-        validateRoute(
-          { name: "profile", path: "/p" },
-          methodName,
-          rootNode,
-          "users",
-        );
-      }).toThrow('[router.add] Route "users.profile" already exists');
-    });
-
-    it("should throw when path exists in tree", () => {
-      const rootNode = createMockRouteNode("", "", [
-        { name: "users", path: "/users" },
-      ]);
-
-      expect(() => {
-        validateRoute({ name: "people", path: "/users" }, methodName, rootNode);
-      }).toThrow('[router.add] Path "/users" is already defined');
-    });
-
-    it("should not take an absolute path in the tree for the same path without `~`", () => {
-      // Under a parent with a path, or a root path, the two are different URLs.
-      // Where they are one, registration refuses the pair.
-      const rootNode = createRouteTree("", "", [
-        {
-          name: "users",
-          path: "/users",
-          children: [{ name: "login", path: "~/login" }],
-        },
-      ]);
-
-      expect(() => {
-        validateRoute(
-          { name: "signin", path: "/login" },
-          methodName,
-          rootNode,
-          "users",
-        );
+        validateRoute({ ...USERS, children: [child, child] }, methodName);
       }).not.toThrow();
     });
 
-    it("should not throw when route does not exist", () => {
-      const rootNode = createMockRouteNode("", "", [
-        { name: "users", path: "/users" },
-      ]);
+    it("names a route in full: under the parent given third, and under the route it is nested in", () => {
+      const edit = { name: "edit", path: "/edit", encodeParams: 5 };
 
       expect(() => {
         validateRoute(
-          { name: "settings", path: "/settings" },
+          { name: "profile", path: "/profile", children: [edit] },
           methodName,
-          rootNode,
-        );
-      }).not.toThrow();
-    });
-
-    it("should throw when path exists at nested level", () => {
-      const rootNode = createMockRouteNode("", "", [
-        {
-          name: "users",
-          path: "/users",
-          children: [{ name: "profile", path: "/profile" }],
-        },
-      ]);
-
-      expect(() => {
-        validateRoute(
-          { name: "settings", path: "/profile" },
-          methodName,
-          rootNode,
           "users",
         );
-      }).toThrow('[router.add] Path "/profile" is already defined');
-    });
-
-    it("should not throw when parent does not exist for path check", () => {
-      const rootNode = createMockRouteNode("", "", [
-        { name: "users", path: "/users" },
-      ]);
-
-      // When validating children, parent "nonexistent" won't be found
-      // This covers the branch where parentNode is undefined
-      expect(() => {
-        validateRoute(
-          { name: "test", path: "/test" },
-          methodName,
-          rootNode,
-          "nonexistent",
-        );
-      }).not.toThrow();
-    });
-  });
-
-  describe("batch duplicate detection", () => {
-    it("should throw when route name exists in batch", () => {
-      const seenNames = new Set(["users"]);
-
-      expect(() => {
-        validateRoute(
-          { name: "users", path: "/u" },
-          methodName,
-          undefined,
-          "",
-          seenNames,
-        );
-      }).toThrow('[router.add] Duplicate route "users" in batch');
-    });
-
-    it("should add name to seenNames set", () => {
-      const seenNames = new Set<string>();
-
-      validateRoute(
-        { name: "users", path: "/users" },
-        methodName,
-        undefined,
-        "",
-        seenNames,
+      }).toThrow(
+        '[router.add] Route "users.profile.edit" encodeParams must be a function',
       );
-
-      expect(seenNames.has("users")).toBe(true);
-    });
-
-    it("should throw when path exists in batch", () => {
-      const seenPaths = new Map<string, Set<string>>([
-        ["", new Set(["/users"])],
-      ]);
-
-      expect(() => {
-        validateRoute(
-          { name: "people", path: "/users" },
-          methodName,
-          undefined,
-          "",
-          undefined,
-          seenPaths,
-        );
-      }).toThrow('[router.add] Path "/users" is already defined');
-    });
-
-    it("should add path to seenPaths map", () => {
-      const seenPaths = new Map<string, Set<string>>();
-
-      validateRoute(
-        { name: "users", path: "/users" },
-        methodName,
-        undefined,
-        "",
-        undefined,
-        seenPaths,
-      );
-
-      expect(seenPaths.get("")?.has("/users")).toBe(true);
-    });
-
-    it("should add multiple paths to same level", () => {
-      const seenPaths = new Map<string, Set<string>>();
-
-      validateRoute(
-        { name: "users", path: "/users" },
-        methodName,
-        undefined,
-        "",
-        undefined,
-        seenPaths,
-      );
-      validateRoute(
-        { name: "settings", path: "/settings" },
-        methodName,
-        undefined,
-        "",
-        undefined,
-        seenPaths,
-      );
-
-      expect(seenPaths.get("")?.has("/users")).toBe(true);
-      expect(seenPaths.get("")?.has("/settings")).toBe(true);
     });
   });
 
@@ -563,79 +393,6 @@ describe("validateRoute", () => {
           methodName,
         );
       }).not.toThrow();
-    });
-
-    it("should detect duplicate names in nested children", () => {
-      const seenNames = new Set<string>();
-
-      expect(() => {
-        validateRoute(
-          {
-            name: "parent",
-            path: "/parent",
-            children: [
-              { name: "child", path: "/child1" },
-              { name: "child", path: "/child2" },
-            ],
-          },
-          methodName,
-          undefined,
-          "",
-          seenNames,
-        );
-      }).toThrow('[router.add] Duplicate route "parent.child" in batch');
-    });
-
-    it("should detect duplicate paths in nested children", () => {
-      const seenPaths = new Map<string, Set<string>>();
-
-      expect(() => {
-        validateRoute(
-          {
-            name: "parent",
-            path: "/parent",
-            children: [
-              { name: "child1", path: "/same" },
-              { name: "child2", path: "/same" },
-            ],
-          },
-          methodName,
-          undefined,
-          "",
-          undefined,
-          seenPaths,
-        );
-      }).toThrow('[router.add] Path "/same" is already defined');
-    });
-  });
-
-  describe("full name building", () => {
-    it("should build full name with parent", () => {
-      const seenNames = new Set<string>();
-
-      validateRoute(
-        { name: "profile", path: "/profile" },
-        methodName,
-        undefined,
-        "users",
-        seenNames,
-      );
-
-      expect(seenNames.has("users.profile")).toBe(true);
-    });
-
-    it("should use simple name when no parent", () => {
-      const seenNames = new Set<string>();
-
-      validateRoute(
-        { name: "users", path: "/users" },
-        methodName,
-        undefined,
-        "",
-        seenNames,
-      );
-
-      expect(seenNames.has("users")).toBe(true);
     });
   });
 

@@ -605,7 +605,9 @@ describe("core/without validation plugin", () => {
           { name: "dupPathA", path: "/dup-path" },
           { name: "dupPathB", path: "/dup-path" },
         ]);
-      }).toThrow('[router.addRoute] Path "/dup-path" is already defined');
+      }).toThrow(
+        '[router] Duplicate route path: routes "dupPathA" and "dupPathB" resolve to the same URL, and only one of them would open. Give them distinct paths.',
+      );
 
       router.stop();
     });
@@ -629,7 +631,9 @@ describe("core/without validation plugin", () => {
             },
           ],
         });
-      }).toThrow('[router.addRoute] Path "/kid" is already defined');
+      }).toThrow(
+        '[router] Duplicate route path: routes "gp.mid.kidA" and "gp.mid.kidB" resolve to the same URL, and only one of them would open. Give them distinct paths.',
+      );
 
       router.stop();
     });
@@ -670,7 +674,9 @@ describe("core/without validation plugin", () => {
           { name: "a", path: "/dup" },
           { name: "b", path: "/dup" },
         ]);
-      }).toThrow('[router.addRoute] Path "/dup" is already defined');
+      }).toThrow(
+        '[router] Duplicate route path: routes "a" and "b" resolve to the same URL, and only one of them would open. Give them distinct paths.',
+      );
 
       router.stop();
     });

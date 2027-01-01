@@ -25,7 +25,6 @@ import {
   adoptRouteArtifacts,
   assertAddable,
   assertNoDuplicateNamesInBatch,
-  assertNoDuplicatePathsInBatch,
   assertNoDottedNamesInBatch,
   assertNonEmptyNamesInBatch,
   assertNoInternalNamesInBatch,
@@ -34,6 +33,7 @@ import {
   buildReplaceArtifacts,
   commitRouteUpdate,
   compileArtifactGuards,
+  logForwardWarnings,
   rebuildTreeInPlace,
   refreshForwardMap,
   registeredCodec,
@@ -56,7 +56,6 @@ import type {
   ParamsSearch,
   SearchParams,
   Router,
-  RouterLogger,
   State,
   TransitionMeta,
   TreeChangedEvent,
@@ -458,7 +457,8 @@ function buildStructuralPatch<
 // ============================================================================
 
 /**
- * Adds one or more routes to the router.
+ * Adds one or more routes to the router, and returns what the build found to
+ * warn of: the door logs it.
  *
  * Takes the SNAPSHOT, not the caller's array, so every guard below this
  * validates what registration stores.
@@ -469,9 +469,8 @@ function addRoutes<
   store: RoutesStore<Dependencies>,
   batch: readonly Route<Dependencies>[],
   parentName: string | undefined,
-  logger: RouterLogger,
   isActive: boolean,
-): void {
+): readonly string[] {
   // Prepare-then-commit (issue #698): reject the silent-corruption cases
   // up front (dup name vs existing, missing parent), build the merged tree /
   // config into locals (a forwardTo that is async, circular or names no route
@@ -479,7 +478,7 @@ function addRoutes<
   // rejected add leaves the store untouched.
   assertAddable(store, batch, parentName);
 
-  const artifacts = buildAddArtifacts(store, batch, parentName, logger);
+  const artifacts = buildAddArtifacts(store, batch, parentName);
 
   // Config-time channel check on the PREPARED artifacts, in PREPARE — the same
   // position `replace` gives it, and for the same reason (a throw must precede
@@ -512,6 +511,8 @@ function addRoutes<
   );
 
   adoptRouteArtifacts(store, artifacts);
+
+  return artifacts.forwardWarnings;
 }
 
 /**
@@ -588,23 +589,20 @@ function replaceRoutes<
 ): void {
   // Reject the silent-corruption cases `assertAddable` catches for `add`, BEFORE
   // building/swapping, so bare-core parity is symmetric (#1047): within-batch
-  // duplicate names (#968), reserved "@@" names (#954), and within-batch
-  // duplicate paths (#955), which the matcher refuses too, in words of its own.
-  // methodName is "addRoute" to match validation-plugin (which reports "addRoute"
-  // for replace batches too), so the no-plugin error is identical to the
-  // with-plugin one.
+  // duplicate names (#968) and reserved "@@" names (#954). Two routes at one URL
+  // are the matcher's to refuse, in the build below. methodName is "addRoute" to
+  // match validation-plugin (which reports "addRoute" for replace batches too),
+  // so the no-plugin error is identical to the with-plugin one.
   assertNoInternalNamesInBatch(batch, "addRoute");
   assertNonEmptyNamesInBatch(batch, "addRoute");
   assertNoDottedNamesInBatch(batch, "addRoute");
   assertNoDuplicateNamesInBatch(batch, "", "addRoute");
-  assertNoDuplicatePathsInBatch(batch, "", "addRoute");
 
   // Build the whole new set BEFORE touching the store.
   const artifacts = buildReplaceArtifacts(
     batch,
     store.rootPath,
     store.matcherOptions,
-    ctx.logger,
   );
 
   // Config-time channel check BEFORE clearDefinitionGuards mutates. Inside
@@ -826,6 +824,9 @@ function replaceRoutes<
   } finally {
     store.revalidating = false;
   }
+
+  // Last, as in `add`: the page is settled by now.
+  logForwardWarnings(artifacts.forwardWarnings, ctx.logger);
 }
 
 /**
@@ -957,7 +958,12 @@ export function getRoutesApi<
 
       runChecks(ctx.checks, POSITION["addRoute:batch"], batch, parentName);
 
-      addRoutes(store, batch, parentName, ctx.logger, router.isActive());
+      const forwardWarnings = addRoutes(
+        store,
+        batch,
+        parentName,
+        router.isActive(),
+      );
 
       // ⚑ Again, between the write and the announcement (#1859). The batch
       // check, the guard checks and reports and the guard factories run
@@ -982,6 +988,11 @@ export function getRoutesApi<
             : { op: "add", added, parent: parentName },
         );
       }
+
+      // ⚑ What the door itself reports comes last. The line goes to the
+      // application (`logger.callback`) and to a console that a test set-up may
+      // make throw, and either of them finds the call done.
+      logForwardWarnings(forwardWarnings, ctx.logger);
     },
 
     remove: (name) => {
@@ -1006,6 +1017,8 @@ export function getRoutesApi<
         return;
       }
 
+      // Asked before the announcement: a change listener may start a navigation.
+      const isMidNavigation = ctx.isTransitioning();
       const wantSubtree = store.treeChanged.listenerCount() > 0;
       // The payload is built INSIDE, between the splice and the commits — the
       // one moment the removed-name set, the old tree and the config coexist
@@ -1026,15 +1039,15 @@ export function getRoutesApi<
         return;
       }
 
-      // Below the existence check on purpose (#1756): everything this reports
-      // is a consequence of a route leaving the tree, so it has no subject
-      // until one has.
-      if (ctx.isTransitioning()) {
-        warnRemovalDuringNavigation(name, ctx.logger);
-      }
-
       if (wantSubtree) {
         emitChange({ op: "remove", name, removedSubtree });
+      }
+
+      // Last, as in `add`, and below the existence check on purpose (#1756):
+      // everything this reports is a consequence of a route leaving the tree, so
+      // it has no subject until one has.
+      if (isMidNavigation) {
+        warnRemovalDuringNavigation(name, ctx.logger);
       }
     },
 
@@ -1062,24 +1075,15 @@ export function getRoutesApi<
         return;
       }
 
-      // Below the existence check, for the same reason the removal report is
-      // (#1756): it names an action, and `update("nope")` performs none. From
-      // above it logged an ERROR announcing an update that never happened, and
-      // — unlike `remove()`, which at least contradicts itself out loud one
-      // line later — said nothing afterwards.
-      if (ctx.isTransitioning()) {
-        ctx.logger.error(
-          "router.updateRoute",
-          `Updating route "${name}" while navigation is in progress. This may cause unexpected behavior.`,
-        );
-      }
-
       // Field-patch commit core (NO_TREE_REBUILD) — co-located in routesStore.ts
       // beside the add/replace (adoptRouteArtifacts) and clear (resetStore)
       // cores. Returns the structural fields for the conditional emit below
       // (each user getter read once inside).
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- guaranteed set after wiring
       const lifecycle = store.lifecycleNamespace!;
+      // Asked before the patch runs its guard factories, and before the
+      // announcement: both are application code, which may start a navigation.
+      const isMidNavigation = ctx.isTransitioning();
       const structural = commitRouteUpdate(
         store,
         lifecycle,
@@ -1099,6 +1103,15 @@ export function getRoutesApi<
         if (objectKeys(patch).length > 0) {
           emitChange({ op: "update", name, patch });
         }
+      }
+
+      // Last, as in `add`. It names an action, and neither `update("nope")` nor
+      // an update core refuses performs one (#1756).
+      if (isMidNavigation) {
+        ctx.logger.error(
+          "router.updateRoute",
+          `Updating route "${name}" while navigation is in progress. This may cause unexpected behavior.`,
+        );
       }
     },
 

@@ -117,21 +117,25 @@ export class PersistentParamsPlugin {
     // to an array, and code may pass a `Date` — commits as it does in bare
     // core; `#onTransitionSuccess` decides what is stored. The path bag is the
     // route's (#2939): it is consulted only for a removal marker, under a name
-    // the query bag does not carry and the route holds no path slot for.
+    // the query bag does not carry and the route gives no default as a path
+    // param. A state made of nothing holds those defaults: it is given a path,
+    // so no URL is printed and no callback of the route runs. What the root path
+    // declares has no say in it (#3165).
     for (const key of this.#paramNamesSet) {
       if (
         !hasOwn(safeSearch, key) &&
         hasOwn(safeParams, key) &&
         safeParams[key] === undefined &&
-        !this.#api.getUrlParams(routeName).includes(key)
+        !hasOwn(this.#api.makeState(routeName, {}, {}, "/").params, key)
       ) {
         // A removal spelled in the PATH bag. Core does not read an
         // undefined-valued key as a channel error — it refuses a declared query
         // name there only when it carries a VALUE — so the request is honoured
         // as the request it is, and the injected twin stands down for this
         // transition. `mergeParams` has already applied the same marker when it
-        // arrives in the query bag. On a route with a path slot under the name,
-        // the `undefined` is the caller's word about that slot (#2939).
+        // arrives in the query bag. Where the route has a default for the name,
+        // the `undefined` asks for that default (#2939); a path slot that has
+        // none fails the build of the URL whatever this answers.
         delete merged[key];
       }
     }

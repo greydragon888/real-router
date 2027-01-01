@@ -161,7 +161,7 @@ export interface RouteResolver {
    * key in the caller's bag as "declared nowhere on route X" for a route X that
    * has no declarations only because it has no existence. That blames the params
    * for a typo in the ROUTE name, which is the most misleading direction
-   * available. The matcher already knows the difference (`getSegmentsByName`
+   * available. The matcher already knows the difference (`getBuildParams`
    * answers `undefined`), so this member carries it rather than flattening it
    * to `[]`.
    *

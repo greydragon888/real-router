@@ -18,8 +18,7 @@ import type { RouteDefinition, RouteTree } from "../../../src/engine/types";
  *  - NO wall-clock timing assertions: the build is structurally O(n) with no
  *    quadratic-prone hot spot. A 100M-op O(n²) regression injected into buildTree
  *    stayed UNDER a 1 s ceiling at 10k routes, so any non-flaky timing bound here
- *    would be theatre. (The one genuine anti-quadratic timing guard lives in
- *    validate-scale.stress.ts, where dup detection has a real Set-vs-array target.)
+ *    would be theatre.
  *
  * The discriminating signal here is structural correctness at scale (no dropped
  * or corrupted nodes) plus recursion-depth robustness (no premature overflow).

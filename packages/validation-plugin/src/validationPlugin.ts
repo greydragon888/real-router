@@ -10,7 +10,7 @@ import {
   validateDependencyName,
   validateSetDependencyArgs,
   validateDependenciesObject,
-  validateDependencyBatchLimit,
+  validateDependenciesLimit,
   validateDependencyExists,
   validateDependencyLimit,
   reportDependencyCount,
@@ -95,7 +95,6 @@ import type {
   Route,
   RoutesApi,
 } from "@real-router/core";
-import type { RouteTree } from "@real-router/core/validation";
 
 const atValidationPlugin = raiser("validation-plugin");
 const atAddRoute = raiser("router", "addRoute");
@@ -128,8 +127,7 @@ interface TreeNode {
 function createRouteLookup(api: PluginApi): RouteLookup {
   // ⚑ Existence WALKS the published tree rather than asking the matcher:
   // `getRoutesApi.has` would do the lookup too, but it runs `validateRouteName`
-  // first and would rename a malformed `forwardTo` target's refusal to
-  // `[router.hasRoute]`.
+  // first and would refuse a malformed `{ parent }` as `[router.hasRoute]`.
   //
   // ⚠ The walk answers what `matcher.hasRoute` answers except after
   // `children.set` on a handed-out tree — the Map shell-freeze exception
@@ -150,25 +148,6 @@ function createRouteLookup(api: PluginApi): RouteLookup {
     },
   };
 }
-
-/** What the route validators read about the table a batch joins. */
-interface JoinedTable {
-  tree: RouteTree | undefined;
-  lookup: RouteLookup;
-  forwardMap: Readonly<Record<string, string>>;
-}
-
-/**
- * The table a `replace()` batch joins (#2562): it holds no route. `add` extends
- * the registered table and `replace` discards it, so the route checks judge a
- * replace batch as they judge the same batch added to an empty router —
- * `replace-batch.properties.ts` holds the two doors to that.
- */
-const EMPTY_TABLE: JoinedTable = {
-  tree: undefined,
-  lookup: { hasRoute: () => false },
-  forwardMap: {},
-};
 
 /**
  * Every top-level route, nested, as `RoutesApi.get` reports it — the config
@@ -366,7 +345,6 @@ export function validationPlugin<
       batch: readonly Route[],
       caller: "addRoute" | "replaceRoutes",
       parentName: string | undefined,
-      readTable: () => JoinedTable,
     ): void => {
       // ⚠ The parent option is judged below the walk, so the walk joins it to
       // a name only once the table holds it: joined to an option about to be
@@ -388,47 +366,20 @@ export function validationPlugin<
 
       throwIfInternalRouteInArray(batch, caller);
       validateAddRouteArgs(batch, parentName);
-
-      // ⚠ Read HERE, not at the door: the walk and the argument checks above
-      // run application code (an accessor a route function carries as its
-      // `constructor`), and a table read before it can be one the router no
-      // longer holds.
-      const table = readTable();
-
-      validateRoutes(
-        batch as Route[],
-        table.tree,
-        table.lookup,
-        table.forwardMap,
-        parentName,
-      );
+      validateRoutes(batch as Route[], parentName);
     };
 
     const removeAddRouteCheck = api.addCheck(
       "addRoute:batch",
       (batch, parentName) => {
-        checkRouteBatch(
-          batch as readonly Route[],
-          "addRoute",
-          parentName,
-          () => ({
-            tree: api.getTree(),
-            lookup,
-            forwardMap: api.getForwardMap(),
-          }),
-        );
+        checkRouteBatch(batch as readonly Route[], "addRoute", parentName);
       },
     );
 
     const removeReplaceRoutesCheck = api.addCheck(
       "replaceRoutes:batch",
       (batch) => {
-        checkRouteBatch(
-          batch as readonly Route[],
-          "replaceRoutes",
-          undefined,
-          () => EMPTY_TABLE,
-        );
+        checkRouteBatch(batch as readonly Route[], "replaceRoutes", undefined);
       },
     );
 
@@ -445,13 +396,7 @@ export function validationPlugin<
         validateUpdateRouteBasicArgs(name, updates);
         throwIfInternalRoute(name, "updateRoute");
         validateUpdateRoutePropertyTypes(upd);
-        validateUpdateRoute(
-          name,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-          upd.forwardTo as any,
-          lookup,
-          api.getForwardMap(),
-        );
+        validateUpdateRoute(name, lookup);
       },
     );
 
@@ -538,7 +483,7 @@ export function validationPlugin<
     const removeSetDependencyCountCheck = api.addCheck(
       "setDependency:count",
       (currentCount, maxDependencies) => {
-        validateDependencyLimit(currentCount, maxDependencies, "setDependency");
+        validateDependencyLimit(currentCount, maxDependencies);
       },
     );
 
@@ -546,29 +491,18 @@ export function validationPlugin<
       "setDependencies:entry",
       (deps) => {
         validateDependenciesObject(deps, "setDependencies");
-        // ⚑ The limit, asked here rather than from inside the ingest loop
-        // (#2253). Core asks this position once, before it writes a key, so a
-        // refusal here leaves the record as it was. The shape check above runs
-        // first: a bag that is not a plain object, or carries a getter, is
-        // refused for what it IS before it is measured.
-        validateDependencyBatchLimit(
-          deps,
-          api.getDependencyKeys(),
-          api.getResolvedLimits().maxDependencies,
-          "setDependencies",
-        );
       },
     );
 
-    // ⚠ Behind the batch limit above, this refusal fires only when the record
-    // or the bag changes between that limit and core's walk.
+    // ⚑ Core asks this about every key the call adds before it stores the first
+    // one, so the refusal is atomic (#2253) without a count of this plugin's own.
     const removeSetDependenciesCountCheck = api.addCheck(
       "setDependencies:count",
-      (currentCount, maxDependencies) => {
-        validateDependencyLimit(
-          currentCount,
+      (count, maxDependencies) => {
+        validateDependenciesLimit(
+          count,
           maxDependencies,
-          "setDependencies",
+          () => api.getDependencyKeys().length,
         );
       },
     );

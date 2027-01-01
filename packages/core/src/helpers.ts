@@ -32,8 +32,8 @@ const hasOwn = Object.hasOwn;
 // here than for either: this is the OWN-NESS gate for both channels (#1854),
 // so an application that re-points `Object.keys` after boot would be re-pointing
 // the guard itself. The dependency door reads through a capture too, held by
-// `ingestDependencies` in `guards.ts` — `dependenciesStore` delegates to it and
-// captures nothing of its own.
+// `stageDependencies` in `guards.ts` — `dependenciesStore` reaches it through
+// `ingestDependencies` and captures nothing of its own.
 const objectKeys = Object.keys;
 const getPrototypeOf = Object.getPrototypeOf;
 // ⚑ Captured for the same reason as the four above, and it is the only one of

@@ -17,11 +17,10 @@ import type { Route, Router } from "@real-router/core";
  * table rather than discarding one. Whatever the plugin says there, it says on
  * `replace` whatever the table being replaced holds.
  *
- * ⚑ The pools are small on purpose. The replaced table reached the verdict
- * through its tree, its lookup and its forward map, and a batch meets them only
- * by colliding with the table — re-declaring its routes, forwarding to a route
- * it drops, reversing a forward it holds, among others. Three names make
- * collisions common, and the reach anchor at the bottom counts those three.
+ * ⚑ The pools are small on purpose. A batch meets the table it replaces only by
+ * colliding with it — re-declaring its routes, forwarding to a route it drops,
+ * reversing a forward it holds, among others. Three names make collisions
+ * common, and the reach anchor at the bottom counts those three.
  */
 
 const ACCEPTED = "accepted";
@@ -180,24 +179,23 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
 
   // ⚑ The two anchors below hold the property's own inputs. Without the plugin
   // both doors are bare core's, which answer alike, so the property passes on
-  // a router the plugin never ran on; and a generator that stopped reaching the
-  // three ways the replaced table reached the verdict passes as well.
+  // a router the plugin never ran on; and a generator that stopped colliding
+  // with the replaced table in those three ways passes as well.
 
   it("the routers under test carry the plugin", () => {
-    // A forward to no route: the plugin's refusal names the door, bare core's
-    // does not.
+    // A default bag that is no object: the plugin refuses it, bare core does not.
     expect(
       verdict(() => {
         getRoutesApi(guardedRouter([], undefined)!).add([
-          { name: "x", path: "/x", forwardTo: "ghost" },
+          { name: "x", path: "/x", defaultParams: [] as never },
         ]);
       }),
     ).toBe(
-      `[router.addRoute] forwardTo target "ghost" does not exist for route "x"`,
+      `[router.addRoute] defaultParams must be an object for route "x", got array[0]`,
     );
   });
 
-  it("the generator reaches each way the replaced table reached the verdict", async () => {
+  it("the generator collides with the replaced table in each of the three ways", async () => {
     const SAMPLES = 500;
     const reached = { redeclares: 0, forwardsToDropped: 0, reversesForward: 0 };
 

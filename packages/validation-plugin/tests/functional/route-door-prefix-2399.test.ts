@@ -36,13 +36,10 @@ import type { RoutesApi } from "@real-router/core/api";
  * - **the retrospective pass reports `[validation-plugin]`** — no public method
  *   was called, and the package's wiki page documents that spelling.
  *
- * ⚠ `Circular forwardTo: …` reports the bare `[router]`, and its cell registers
- * that: core raises it from `forwardChain.ts` on the map this plugin hands it
- * with the pending edge spliced in, so both the wording and the prefix are
- * core's, and core has no door name to give — the raiser is a root export
- * reached from four doors (#2456). Registering it says who owns the message, the
- * same cross-package reading `bare-core-message-parity.test.ts` already does
- * here.
+ * ⚠ Two refusals of a static `forwardTo` report the bare `[router]`, and their
+ * cells register that: `Circular forwardTo: …` and a target the table does not
+ * hold. Both are core's, asked of the table it has built, and the raiser serves
+ * every registration door, so it has no door name to give (#2456).
  *
  * ⚠ No cell reaches `prefixOf`'s `<no prefix>` answer any more, and it stays:
  * it is what makes a message that LOSES its prefix fail with a readable
@@ -78,8 +75,9 @@ interface Cell {
 const CELLS: readonly Cell[] = [
   {
     door: "addRoute",
-    what: "forwardTo target does not exist",
+    what: "forwardTo target does not exist — core's message, core's prefix",
     says: /forwardTo target "ghost" does not exist/,
+    registered: "[router]",
     trigger: (routes) => {
       routes.add([{ name: "x", path: "/x", forwardTo: "ghost" }]);
     },
@@ -102,9 +100,9 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "replaceRoutes",
-    what: "forwardTo target does not exist",
+    what: "forwardTo target does not exist — core's message, core's prefix",
     says: /forwardTo target "ghost" does not exist/,
-    registered: "[router.addRoute]",
+    registered: "[router]",
     trigger: (routes) => {
       routes.replace([{ name: "x", path: "/x", forwardTo: "ghost" }]);
     },
@@ -122,10 +120,6 @@ const CELLS: readonly Cell[] = [
     },
   },
   {
-    // The batch doors reach core's raiser through `validateForwardToTargets`,
-    // which calls `resolveForwardChain` UNWRAPPED — so the prefix here is core's
-    // (#2456), not this plugin's, and it is a different code path from the
-    // `update` cell below.
     door: "addRoute",
     what: "the added batch closes a cycle — core's message, core's prefix",
     says: /Circular forwardTo: p → q → p/,
@@ -151,8 +145,9 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "updateRoute",
-    what: "forwardTo target does not exist",
+    what: "forwardTo target does not exist — core's message, core's prefix",
     says: /forwardTo target "ghost" does not exist/,
+    registered: "[router]",
     trigger: (routes) => {
       routes.update("plain", { forwardTo: "ghost" });
     },
@@ -167,8 +162,8 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "updateRoute",
-    what: "the forwardTo closes a cycle — core's message, core's prefix rule",
-    says: /Circular forwardTo: home → plain → home/,
+    what: "the forwardTo closes a cycle — core's message, core's prefix",
+    says: /Circular forwardTo: plain → home → plain/,
     registered: "[router]",
     trigger: (routes) => {
       routes.update("plain", { forwardTo: "home" });

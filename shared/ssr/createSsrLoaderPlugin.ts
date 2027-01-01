@@ -294,8 +294,8 @@ function payloadOf(hydration: HydrationPayload): HydrationPayload {
 /**
  * Whether the payload answers for the state `completeHydration()` moves the
  * router to (#3234): the same route, the same params, the same value for each
- * query key the route declares and each key named like one of its path slots,
- * and an answer for `namespace`. Any other query key decides nothing.
+ * query key the route declares and each key named like one of the params, and an
+ * answer for `namespace`. Any other query key decides nothing.
  */
 function answersCompletion(
   api: PluginApi,
@@ -309,14 +309,17 @@ function answersCompletion(
     return false;
   }
 
-  const counted = new Set([
-    ...api.getDeclaredQueryNames(name),
-    ...api.getUrlParams(name),
-  ]);
+  // Core leaves a query key out of these names when a path slot of the route has
+  // its name (`/items/:id?id`), so the params speak for that one.
+  const declared = api.getDeclaredQueryNames(name);
   const { context } = payload;
 
   return (
-    channelAgrees(payload.search, state.search, (key) => counted.has(key)) &&
+    channelAgrees(
+      payload.search,
+      state.search,
+      (key) => declared.includes(key) || hasOwn(state.params, key),
+    ) &&
     typeof context === "object" &&
     context !== null &&
     hasOwn(context, namespace)

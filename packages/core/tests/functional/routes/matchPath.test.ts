@@ -19,7 +19,7 @@ let routesApi: RoutesApi;
 /** Both values of `rewritePathOnMatch`. */
 const REWRITES = [true, false];
 
-describe("core/routes/routePath/matchPath", () => {
+describe("core/routes/matchPath", () => {
   beforeEach(async () => {
     router = createTestRouter();
     routesApi = getRoutesApi(router);

@@ -238,14 +238,13 @@ describe("add(batch, { parent }) judges the batch in the table's name space (#25
   // the name space passes as well.
 
   it("the routers under test carry the plugin", () => {
-    // A forward to no route: the plugin's refusal names the door, bare core's
-    // does not.
+    // A default bag that is no object: the plugin refuses it, bare core does not.
     expect(
       underParent(guardedRouter([{ name: "p", path: "/p" }], undefined)!, [
-        { name: "c", path: "/c", forwardTo: "p.ghost" },
+        { name: "c", path: "/c", defaultParams: [] as never },
       ]),
     ).toBe(
-      `[router.addRoute] forwardTo target "p.ghost" does not exist for route "p.c"`,
+      `[router.addRoute] defaultParams must be an object for route "p.c", got array[0]`,
     );
   });
 

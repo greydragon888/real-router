@@ -595,7 +595,7 @@ describe("validateDependencyLimit — property-based", () => {
     { numRuns: NUM_RUNS.standard },
   )("count within limit never throws", (current, headroom) => {
     expect(() => {
-      validateDependencyLimit(current, current + headroom, "setDependency");
+      validateDependencyLimit(current, current + headroom);
     }).not.toThrow();
   });
 
@@ -604,7 +604,7 @@ describe("validateDependencyLimit — property-based", () => {
     { numRuns: NUM_RUNS.standard },
   )("count meeting limit always throws RangeError", (max, excess) => {
     expect(() => {
-      validateDependencyLimit(max + excess, max, "setDependency");
+      validateDependencyLimit(max + excess, max);
     }).toThrow(RangeError);
   });
 
@@ -612,13 +612,13 @@ describe("validateDependencyLimit — property-based", () => {
   // this cell meets it on every run.
   test("a count exactly at the limit throws RangeError", () => {
     expect(() => {
-      validateDependencyLimit(5, 5, "setDependency");
+      validateDependencyLimit(5, 5);
     }).toThrow(RangeError);
   });
 
   test("maxDependencies=0 disables limit (never throws)", () => {
     expect(() => {
-      validateDependencyLimit(9999, 0, "setDependency");
+      validateDependencyLimit(9999, 0);
     }).not.toThrow();
   });
 });

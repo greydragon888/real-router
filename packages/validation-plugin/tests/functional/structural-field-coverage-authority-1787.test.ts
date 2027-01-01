@@ -48,8 +48,7 @@ describe("structural-field coverage, classified per cell (#1787)", () => {
    * the list above".
    *
    * ⚠ `forwardTo: ""` is a `string`, so it is type-VALID here and the table says
-   * so. Refusing an empty forward target is a SEMANTIC rule, not this issue's,
-   * and core already drops it at registration (#1797).
+   * so. Every door takes it, and core stores no forward for it (#1797).
    */
   const typeValid: Record<string, (v: unknown) => boolean> = {
     forwardTo: (v) => typeof v === "string" || typeof v === "function",
@@ -289,11 +288,11 @@ describe("structural-field coverage, classified per cell (#1787)", () => {
       // bags: `forwardTo` (#2394), both codecs (#2397) and both guard
       // factories.
       core: 40,
-      plugin: 98,
+      plugin: 97,
       // Every falsy value at the constructor but `forwardTo: ""`.
       unreachable: 27,
-      // `forwardTo: ""` at the three doors that admit a string — see `typeValid`.
-      valid: 3,
+      // `forwardTo: ""` at all four doors — see `typeValid`.
+      valid: 4,
     });
 
     // Anti-vacuity: the four buckets must account for every cell, so a

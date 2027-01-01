@@ -342,6 +342,9 @@ asks the compiler what each receiver IS, so the idiom a surface arrives by — a
 local, a typed parameter, a class field, a field of a dependency bag — stops
 deciding whether its reach is seen. The cell owns the verdict for `PluginApi`.
 
+A member that loses its last shipped caller goes, also when a published release
+of a plugin still calls it: before 1.0 that keeps none (#2577, #2578).
+
 ⚠ **Two columns in that file answer different questions, and only one is the
 clause.** The reverse column is `src ∪ tests`, so a member only a test reaches
 counts as reached there; the clause asks about shipped code alone. And the
@@ -485,7 +488,8 @@ Query params live in `state.search`; `ignoreQueryParams` (default `true`) contro
 whether that channel participates. `state.params` participates on both arms — but
 ⚠ the DEFAULT arm compares the route's declared SLOTS, not the whole bag, so an
 own key the route declares nowhere is invisible there and visible only with
-`ignoreQueryParams: false`. `areStatesEqual.test.ts` owns both arms.
+`ignoreQueryParams: false`. So is the value of a splat above the route, whose URL
+does not hold it (#2578). `areStatesEqual.test.ts` owns both arms.
 
 ⚑ **Both arms decide from the key LIST `Object.keys` returned** (#1815) — the
 READ rule above, applied to a comparison. Not `key in bag`, not

@@ -12,7 +12,7 @@ import type { RoutesApi } from "@real-router/core/api";
 let router: Router;
 let routesApi: RoutesApi;
 
-describe("core/routes/routePath/buildPath", () => {
+describe("core/routes/buildPath", () => {
   beforeEach(async () => {
     router = createTestRouter();
     routesApi = getRoutesApi(router);
