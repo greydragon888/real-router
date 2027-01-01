@@ -37,27 +37,22 @@ interface Disposable {
 }
 
 /**
- * Create a toggleable utility (announcer / scroll-restorer / scroll-spy /
- * view-transitions), and create it again when one of its sources changes. The
- * factory returns `undefined` to mean "feature disabled" — no utility is
- * created and no cleanup is wired. When a utility IS returned, its `destroy()`
- * is registered via `onCleanup`, so flipping any source (incl. the feature
- * flag) tears down the previous instance before constructing the next.
+ * Makes a utility (announcer / scroll-restorer / scroll-spy / view-transitions) in
+ * `setup`, and again for another router. `create` answers `undefined` for a feature
+ * that is off.
  *
- * One source per value, never one getter for them all: Vue compares each source
- * of a list with its last value, but a tuple is a new array each time a getter
- * returns it. An app that writes its options inline can give a new object at
- * each render, and a utility created again for it has not heard the navigation
- * that the last one was to announce or to scroll in a later frame.
+ * No option is a source here: a utility made again for a new one has not heard the
+ * navigation that the last one was to scroll for, or to announce, in a later frame
+ * (#3353).
  */
-function watchToggleableUtility<V extends unknown[]>(
-  sources: { [K in keyof V]: () => V[K] },
-  factory: (current: V) => Disposable | undefined,
+function watchRouter(
+  getRouter: () => Router,
+  create: (router: Router) => Disposable | undefined,
 ): void {
   watch(
-    sources,
-    (current, _prev, onCleanup) => {
-      const utility = factory(current as V);
+    getRouter,
+    (router, _prev, onCleanup) => {
+      const utility = create(router);
 
       if (utility) {
         onCleanup(() => {
@@ -92,21 +87,19 @@ export const RouterProvider = defineComponent({
     },
   },
   setup(props, { slots }) {
-    // Reactive announceNavigation: setting prop true/false at runtime
-    // creates/destroys the announcer accordingly.
+    const getRouter = () => props.router;
+
     // `announceNavigation` accepts `true` (default announcer) or a
     // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
-    // custom announcement text. `false` / `undefined` disables it. The utility
-    // asks for the options at each announcement (#3335).
-    watchToggleableUtility(
-      [() => props.router, () => props.announceNavigation !== false],
-      ([router, enabled]) =>
-        enabled
-          ? createRouteAnnouncer(
-              skipPageLoadCommits(router),
-              () => props.announceNavigation,
-            )
-          : undefined,
+    // custom announcement text. The utility asks for the options at each
+    // announcement (#3335).
+    watchRouter(getRouter, (router) =>
+      props.announceNavigation
+        ? createRouteAnnouncer(
+            skipPageLoadCommits(router),
+            () => props.announceNavigation,
+          )
+        : undefined,
     );
 
     // The container's function: the first one as the utility is created, and a
@@ -127,63 +120,46 @@ export const RouterProvider = defineComponent({
       },
     );
 
-    watchToggleableUtility(
-      [
-        () => props.router,
-        () => props.scrollRestoration !== undefined,
-        () => props.scrollRestoration?.mode,
-        () => props.scrollRestoration?.anchorScrolling,
-        () => props.scrollRestoration?.behavior,
-        () => props.scrollRestoration?.storageKey,
-      ],
-      ([router, enabled, mode, anchorScrolling, behavior, storageKey]) => {
-        if (!enabled) {
-          return;
-        }
+    watchRouter(getRouter, (router) => {
+      const given = props.scrollRestoration;
 
-        srContainer ??= props.scrollRestoration?.scrollContainer;
+      if (!given) {
+        return;
+      }
 
-        return createScrollRestoration(router, {
-          mode,
-          anchorScrolling,
-          behavior,
-          storageKey,
-          get scrollContainer() {
-            return srContainer;
-          },
-        });
-      },
-    );
+      srContainer = given.scrollContainer;
+
+      return createScrollRestoration(router, {
+        mode: given.mode,
+        anchorScrolling: given.anchorScrolling,
+        behavior: given.behavior,
+        storageKey: given.storageKey,
+        get scrollContainer() {
+          return srContainer;
+        },
+      });
+    });
 
     let spy: ScrollSpy | undefined;
 
-    watchToggleableUtility(
-      [
-        () => props.router,
-        () => props.scrollSpy?.selector,
-        () => props.scrollSpy?.rootMargin,
-      ],
-      ([router, selector, rootMargin]) => {
-        // The one before would keep the page that it has seen last.
-        spy = undefined;
+    watchRouter(getRouter, (router) => {
+      const given = props.scrollSpy;
 
-        if (!selector) {
-          return;
-        }
+      // The last one would keep the page that it has seen last.
+      spy = given?.selector
+        ? createScrollSpy(router, {
+            selector: given.selector,
+            rootMargin: given.rootMargin,
+            // The spy asks in frames and events of its own, when Vue has patched
+            // the page.
+            get scrollContainer() {
+              return props.scrollSpy?.scrollContainer;
+            },
+          })
+        : undefined;
 
-        spy = createScrollSpy(router, {
-          selector,
-          rootMargin,
-          // The spy asks in frames and events of its own, when Vue has patched the
-          // page.
-          get scrollContainer() {
-            return props.scrollSpy?.scrollContainer;
-          },
-        });
-
-        return spy;
-      },
-    );
+      return spy;
+    });
 
     // Other options may name another container, with the same function too.
     watch(
@@ -193,13 +169,10 @@ export const RouterProvider = defineComponent({
       },
     );
 
-    // Reactive viewTransitions: toggling prop creates/destroys the utility.
-    watchToggleableUtility(
-      [() => props.router, () => props.viewTransitions],
-      ([router, enabled]) =>
-        enabled
-          ? createViewTransitions(skipPageLoadCommits(router))
-          : undefined,
+    watchRouter(getRouter, (router) =>
+      props.viewTransitions
+        ? createViewTransitions(skipPageLoadCommits(router))
+        : undefined,
     );
 
     // Vue calls the hook before a `v-link` below mounts, and never on a server.

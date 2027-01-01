@@ -198,35 +198,6 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(250);
   });
 
-  // The utility subscribes to the router as it is created. srMode stays
-  // "restore" with a new object of the same fields → $derived returns the same
-  // primitive → the $effect does not run again.
-  it("replacing the options ref with same fields — does NOT re-create the utility", () => {
-    const { component } = render(RouterProviderReplacedOptions, {
-      props: {
-        router,
-        options: (step) => ({
-          scrollRestoration: { mode: step === 2 ? "top" : "restore" },
-        }),
-      },
-    });
-
-    flushSync();
-    const subscribe = vi.spyOn(router, "subscribe");
-
-    component.next();
-    flushSync();
-    const withSameFields = subscribe.mock.calls.length;
-
-    component.next();
-    flushSync();
-
-    expect({
-      withSameFields,
-      withAnotherMode: subscribe.mock.calls.length,
-    }).toStrictEqual({ withSameFields: 0, withAnotherMode: 1 });
-  });
-
   // ── mode branches ─────────────────────────────────────────────────────────
 
   it("mode 'native' — no flip, no scroll on navigation", async () => {

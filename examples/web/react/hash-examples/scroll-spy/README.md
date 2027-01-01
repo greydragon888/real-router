@@ -25,16 +25,14 @@ Open `/article`, scroll through 12 sections — the URL bar tracks the active he
 
 See §13 "Out of scope" of `.claude/rfc-scroll-spy-utility-short.md`, a local file git does not track, for the full architectural rationale.
 
-## Plugin & spy mode selectors
+## Plugin selector
 
-The example bundles **both** `@real-router/browser-plugin` and `@real-router/navigation-plugin` and selects one at startup via `?plugin=` query. The spy can be wired either through the `RouterProvider scrollSpy` prop (default) or via a route-aware dynamic selector (`?spy=per-route`).
+The example bundles **both** `@real-router/browser-plugin` and `@real-router/navigation-plugin` and selects one at startup via `?plugin=` query. The spy is wired through the `RouterProvider scrollSpy` prop.
 
-| URL | Plugin | Spy mode | Demonstrates |
-| --- | --- | --- | --- |
-| `/` (default) | `navigation-plugin` | `provider` | Default mode — global selector `[id]:is(h2,h3)` applies on all routes |
-| `?plugin=browser` | `browser-plugin` | `provider` | Foundation RFC §10.7 — spy-emit with `replace: true` skips `scrollToHashOrTop` under browser-plugin via portable `state.transition.replace`; no magnetic snap |
-| `?plugin=navigation` (default) | `navigation-plugin` | `provider` | Richer signals (direction/traverse) via `state.context.navigation` |
-| `?spy=per-route` | (either URL plugin) | `per-route` | Dynamic selector per route — `/article`: `[id]:is(h2,h3)`, `/guide`: `[id]:is(h2):not(.no-spy)`, `/about`: no spy. RFC §11 promotion path dogfood |
+| URL | Plugin | Demonstrates |
+| --- | --- | --- |
+| `/` or `?plugin=navigation` (default) | `navigation-plugin` | Richer signals (direction/traverse) via `state.context.navigation` |
+| `?plugin=browser` | `browser-plugin` | Foundation RFC §10.7 — spy-emit with `replace: true` skips `scrollToHashOrTop` under browser-plugin via portable `state.transition.replace`; no magnetic snap |
 
 ## Behaviour matrix
 
@@ -55,27 +53,15 @@ The example bundles **both** `@real-router/browser-plugin` and `@real-router/nav
 
 Not bundled in this example (deferred per RFC §4 non-goals); see `LazyImage` recipe in [wiki Scroll-Spy page](https://github.com/greydragon888/real-router/wiki/Scroll-Spy). Key point: scroll-spy doesn't conflict with user-land IO — they're independent instances.
 
-### Recipe B — Per-route different selector (RFC §11 promotion path)
+### Recipe B — Different headings on different pages
 
-Activated via `?spy=per-route`. App.tsx computes the spy selector dynamically based on the active route, reusing the standard `RouterProvider scrollSpy` prop:
+The provider reads the selector once, as it mounts, and the spy looks for it on the page that is open. So one selector says what each page has:
 
 ```tsx
-const [routeName, setRouteName] = useState(() => router.getState()?.name ?? "");
-useEffect(() => router.subscribe(({ route }) => setRouteName(route.name)), [router]);
-
-const scrollSpyOptions =
-  spyMode === "provider"
-    ? { selector: "[id]:is(h2,h3)" }
-    : ((): { selector: string } | undefined => {
-        if (routeName === "article") return { selector: "[id]:is(h2,h3)" };
-        if (routeName === "guide") return { selector: "[id]:is(h2):not(.no-spy)" };
-        return undefined;
-      })();
-
-return <RouterProvider router={router} scrollSpy={scrollSpyOptions}>...
+<RouterProvider router={router} scrollSpy={{ selector: "h2[id]:not(.no-spy)" }}>
 ```
 
-No direct `createScrollSpy` import needed — `RouterProvider`'s `scrollSpy` prop is reactive via primitive-deps in `useEffect`. Source: `src/App.tsx`.
+On `/article` it finds every `<h2>` with an `id`, on `/guide` all but the one with the class `no-spy`, and on `/about` none. Source: `src/App.tsx`.
 
 ### Recipe C — TOC sidebar
 
@@ -101,8 +87,7 @@ The tests of [`e2e/scroll-spy.spec.ts`](e2e/scroll-spy.spec.ts):
 | 5 | TOC sidebar auto-highlight follows scroll | §8.3 #5 |
 | 11 | `?plugin=browser` — spy + scroll-restoration coexist (no magnetic snap) | Foundation RFC §10.7 |
 | 12 | `?plugin=browser` — Back and Forward return to the position each page was left at | — |
-| Bonus 6 | Invalid selector handling (silenced state) | RFC §7 |
-| Bonus 9 | `?spy=per-route` — per-route selector excludes `.no-spy` h2 on `/guide` | RFC §11 |
+| Bonus 9 | The selector leaves the `.no-spy` h2 of `/guide` out | — |
 | Bonus 10 | Route without `[id]` (`/about`) — no emits, hash preserved | RFC §7 |
 | Bonus 11 | Slow incremental scroll under `navigation-plugin` — `scrollY` only grows, no viewport jump on spy emits | — |
 | Bonus 12 | Every full scroll through a section produces exactly one transition — no stuck URL between sections | — |
@@ -121,7 +106,6 @@ The tests of [`e2e/scroll-spy.spec.ts`](e2e/scroll-spy.spec.ts):
 
 - **Initial hash auto-scroll** — `applyInitialAnchorScroll()` in `main.tsx` polls for the `#hash` element on cold load. `createScrollRestoration` subscribes to the router AFTER `router.start()`'s first `TRANSITION_SUCCESS` fires, so it doesn't see the initial route's hash. The userland fixup mirrors the [scroll-restoration sibling](../scroll-restoration/src/main.tsx)'s pattern.
 - **`window.__router` exposure** — `main.tsx` writes `globalThis.__router = router` for e2e instrumentation. Tests use `router.subscribe` in `page.evaluate` to log every transition — portable between URL plugins, unlike `history.replaceState` spy which only catches browser-plugin under History API.
-- **Spy mutex** — `<RouterProvider scrollSpy>` prop and `?spy=per-route` are mutually exclusive. In `per-route` mode App.tsx computes the prop reactively from current route name; in `provider` mode the prop is a static `{ selector: "[id]:is(h2,h3)" }`.
 - **Section height ~80vh** — `article__section { min-height: 80vh }` ensures `IntersectionObserver` reliably fires as the user scrolls between sections. The TOC sidebar is `position: sticky` so it stays visible during scroll.
 
 ## See also

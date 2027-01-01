@@ -43,26 +43,42 @@ export const RouterProvider: FC<RouteProviderProps> = ({
   scrollSpy,
   viewTransitions,
 }) => {
-  // What the app gives now, for the helpers below, which ask for it in a later
-  // frame or event (#3335). A page that opens in the same commit may navigate from
-  // its layout effect, ahead of this one: the position saved then is read from the
-  // box of the page before it.
-  const srContainer = scrollRestoration?.scrollContainer;
-  const spyContainer = scrollSpy?.scrollContainer;
-  const latestRef = useRef({ announceNavigation, srContainer, spyContainer });
+  // What the app gives now. For what may change, a text, a container or whether to
+  // announce at all, a helper asks here at each use (#3335).
+  const options = {
+    announceNavigation,
+    scrollRestoration,
+    scrollSpy,
+    viewTransitions,
+  };
+  const latestRef = useRef(options);
 
+  // A page that opens in the same commit may navigate from its layout effect, ahead of
+  // this one: the position saved then is read from the box of the page before it.
   useLayoutEffect(() => {
-    latestRef.current = { announceNavigation, srContainer, spyContainer };
+    latestRef.current = options;
   });
+
+  // What the app gave when these effects first ran for the router. Every helper below is
+  // made from it: one made for a newer option has not heard the navigation that the last
+  // one was to scroll for, or to announce, in a later frame (#3353). The effects run
+  // again, too, when an `<Activity>` around the provider shows it, and the app may have
+  // changed an option by then.
+  const keptRef = useRef(options);
+  const keptForRef = useRef<Router>(null);
+
+  useEffect(() => {
+    if (keptForRef.current !== router) {
+      keptForRef.current = router;
+      keptRef.current = latestRef.current;
+    }
+  }, [router]);
 
   // `announceNavigation` accepts `true` (default announcer) or a
   // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
-  // custom announcement text. `false` / `undefined` disables it.
-  const announceEnabled =
-    announceNavigation !== undefined && announceNavigation !== false;
-
+  // custom announcement text.
   useEffect(() => {
-    if (!announceEnabled) {
+    if (!keptRef.current.announceNavigation) {
       return;
     }
 
@@ -74,53 +90,44 @@ export const RouterProvider: FC<RouteProviderProps> = ({
     return () => {
       announcer.destroy();
     };
-  }, [router, announceEnabled]);
-
-  // Primitive deps so inline `{ mode: "restore" }` doesn't thrash on every
-  // render. `scrollContainer` is no dep: the utility reads it at every use.
-  const srMode = scrollRestoration?.mode;
-  const srAnchor = scrollRestoration?.anchorScrolling;
-  const srBehavior = scrollRestoration?.behavior;
-  const srStorageKey = scrollRestoration?.storageKey;
-  const srEnabled = scrollRestoration !== undefined;
+  }, [router]);
 
   useEffect(() => {
-    if (!srEnabled) {
+    const given = keptRef.current.scrollRestoration;
+
+    if (!given) {
       return;
     }
 
     const sr = createScrollRestoration(router, {
-      mode: srMode,
-      anchorScrolling: srAnchor,
-      behavior: srBehavior,
-      storageKey: srStorageKey,
+      mode: given.mode,
+      anchorScrolling: given.anchorScrolling,
+      behavior: given.behavior,
+      storageKey: given.storageKey,
       get scrollContainer() {
-        return latestRef.current.srContainer;
+        return latestRef.current.scrollRestoration?.scrollContainer;
       },
     });
 
     return () => {
       sr.destroy();
     };
-  }, [router, srEnabled, srMode, srAnchor, srBehavior, srStorageKey]);
-
-  const spySelector = scrollSpy?.selector;
-  const spyRootMargin = scrollSpy?.rootMargin;
-  const spyEnabled =
-    scrollSpy !== undefined && spySelector !== undefined && spySelector !== "";
+  }, [router]);
 
   const spyRef = useRef<ScrollSpy | null>(null);
 
   useEffect(() => {
-    if (!spyEnabled) {
+    const given = keptRef.current.scrollSpy;
+
+    if (!given?.selector) {
       return;
     }
 
     const spy = createScrollSpy(router, {
-      selector: spySelector,
-      rootMargin: spyRootMargin,
+      selector: given.selector,
+      rootMargin: given.rootMargin,
       get scrollContainer() {
-        return latestRef.current.spyContainer;
+        return latestRef.current.scrollSpy?.scrollContainer;
       },
     });
 
@@ -131,7 +138,7 @@ export const RouterProvider: FC<RouteProviderProps> = ({
       // It would keep the page that it has seen last.
       spyRef.current = null;
     };
-  }, [router, spyEnabled, spySelector, spyRootMargin]);
+  }, [router]);
 
   // Other options may name another container.
   useEffect(() => {
@@ -139,7 +146,7 @@ export const RouterProvider: FC<RouteProviderProps> = ({
   }, [scrollSpy]);
 
   useEffect(() => {
-    if (!viewTransitions) {
+    if (!keptRef.current.viewTransitions) {
       return;
     }
 
@@ -148,7 +155,7 @@ export const RouterProvider: FC<RouteProviderProps> = ({
     return () => {
       vt.destroy();
     };
-  }, [router, viewTransitions]);
+  }, [router]);
 
   // After the first render, and after the helpers above, which hear the commit
   // it makes: the router moves from the server's state to the one the address

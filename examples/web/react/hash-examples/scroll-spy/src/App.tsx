@@ -1,5 +1,4 @@
 import { Link, RouteView, RouterProvider } from "@real-router/react";
-import { useEffect, useState } from "react";
 
 import { HashIndicator } from "./components/HashIndicator";
 import { PluginBadge } from "./components/PluginBadge";
@@ -15,7 +14,6 @@ import type { JSX } from "react";
 interface AppProps {
   readonly router: Router;
   readonly pluginKind: "browser" | "navigation";
-  readonly spyMode: "provider" | "per-route";
 }
 
 const NAV_LINKS = [
@@ -24,17 +22,6 @@ const NAV_LINKS = [
   { routeName: "guide", label: "Guide" },
   { routeName: "about", label: "About" },
 ];
-
-function selectorForPerRouteMode(routeName: string): string | undefined {
-  if (routeName === "article") {
-    return "[id]:is(h2)";
-  }
-  if (routeName === "guide") {
-    return "[id]:is(h2):not(.no-spy)";
-  }
-
-  return undefined;
-}
 
 // rootMargin "0px 0px -20% 0px" sets the active zone to the upper 80% of the
 // viewport (the [0, 0.8·vh] band). With section min-height: 80vh, this gives
@@ -53,33 +40,19 @@ function selectorForPerRouteMode(routeName: string): string | undefined {
 // auto-scroll into anchors) should keep the narrower default.
 const SCROLL_SPY_ROOT_MARGIN = "0px 0px -20% 0px";
 
-export function App({ router, pluginKind, spyMode }: AppProps): JSX.Element {
-  const [routeName, setRouteName] = useState(
-    () => router.getState()?.name ?? "",
-  );
+// One selector for all the pages: the spy looks for it on the page that is open. /guide
+// keeps a heading out of the URL by the class `no-spy`, and /about has none to find.
+const SCROLL_SPY = {
+  selector: "h2[id]:not(.no-spy)",
+  rootMargin: SCROLL_SPY_ROOT_MARGIN,
+};
 
-  useEffect(() => {
-    return router.subscribe(({ route }) => {
-      setRouteName(route.name);
-    });
-  }, [router]);
-
-  const scrollSpyOptions =
-    spyMode === "provider"
-      ? { selector: "[id]:is(h2)", rootMargin: SCROLL_SPY_ROOT_MARGIN }
-      : ((): { selector: string; rootMargin: string } | undefined => {
-          const selector = selectorForPerRouteMode(routeName);
-
-          return selector
-            ? { selector, rootMargin: SCROLL_SPY_ROOT_MARGIN }
-            : undefined;
-        })();
-
+export function App({ router, pluginKind }: AppProps): JSX.Element {
   return (
     <RouterProvider
       router={router}
       scrollRestoration={{ mode: "restore", anchorScrolling: true }}
-      scrollSpy={scrollSpyOptions}
+      scrollSpy={SCROLL_SPY}
     >
       <div className="app">
         <header className="header" data-testid="header">
@@ -102,7 +75,7 @@ export function App({ router, pluginKind, spyMode }: AppProps): JSX.Element {
         <main className="content">
           <RouteView nodeName="">
             <RouteView.Match segment="home">
-              <Home pluginKind={pluginKind} spyMode={spyMode} />
+              <Home pluginKind={pluginKind} />
             </RouteView.Match>
             <RouteView.Match segment="article">
               <Article />

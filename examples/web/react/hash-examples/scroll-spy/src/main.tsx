@@ -15,9 +15,6 @@ const search = globalThis.location.search;
 const pluginKind: "browser" | "navigation" = search.includes("plugin=browser")
   ? "browser"
   : "navigation";
-const spyMode: "provider" | "per-route" = search.includes("spy=per-route")
-  ? "per-route"
-  : "provider";
 
 const router = createRouter(routes, {
   defaultRoute: "home",
@@ -76,7 +73,7 @@ const rootElement = document.querySelector("#root");
 
 if (rootElement) {
   createRoot(rootElement).render(
-    <App router={router} pluginKind={pluginKind} spyMode={spyMode} />,
+    <App router={router} pluginKind={pluginKind} />,
   );
 
   applyInitialAnchorScroll();
@@ -85,5 +82,3 @@ if (rootElement) {
 export { router };
 
 export type PluginKind = typeof pluginKind;
-
-export type SpyMode = typeof spyMode;

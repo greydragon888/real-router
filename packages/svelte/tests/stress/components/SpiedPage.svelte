@@ -7,7 +7,7 @@
   interface Props {
     router: Router;
     page: string;
-    scrollSpy: ScrollSpyOptions;
+    scrollSpy: ScrollSpyOptions | undefined;
   }
 
   let { router, page, scrollSpy }: Props = $props();

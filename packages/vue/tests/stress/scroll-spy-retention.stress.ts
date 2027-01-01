@@ -1,6 +1,6 @@
 /**
- * A spy that the app has switched off keeps no page: the provider lives on, and
- * holds what it needs for the next spy.
+ * A provider that goes on with another router keeps no page of the one before it,
+ * which a spy has watched.
  */
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,6 @@ import { RouterProvider } from "@real-router/vue";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import { countAlive } from "./helpers";
 
-import type { ScrollSpyOptions } from "../../src/dom-utils";
 import type { Router } from "@real-router/core";
 
 const PAGES = ["home", "about", "users"];
@@ -39,33 +38,36 @@ const nextFrame = (): Promise<unknown> =>
     requestAnimationFrame(resolve);
   });
 
-const spyOn = (page: string): ScrollSpyOptions => ({
-  selector: page === "home" ? "h2" : "",
-  scrollContainer: pageNow,
-});
+const scrollSpy = { selector: "h2", scrollContainer: pageNow };
 
-describe("a spy that the app has switched off", () => {
-  let router: Router;
+describe("a provider that goes on with another router", () => {
+  let watched: Router;
+  let other: Router;
 
   beforeEach(async () => {
     vi.stubGlobal("IntersectionObserver", SilentObserver);
-    router = createTestRouterWithADefaultRouter();
-    await router.start();
+    watched = createTestRouterWithADefaultRouter();
+    other = createTestRouterWithADefaultRouter();
+    await watched.start();
+    await other.start();
   });
 
   afterEach(() => {
-    router.stop();
+    watched.stop();
+    other.stop();
     vi.unstubAllGlobals();
   });
 
-  it("leaves the page that it has watched to the garbage collector", async () => {
+  it("leaves the page that a spy has watched to the garbage collector", async () => {
     // The wrapper keeps the element that it is mounted with.
     const page = ref("none yet");
     const wrapper = mount(
       () =>
         h(
           RouterProvider,
-          { router, scrollSpy: spyOn(page.value) },
+          page.value === "home"
+            ? { router: watched, scrollSpy }
+            : { router: other },
           {
             default: () =>
               h("main", { key: page.value }, h("h2", { id: page.value })),

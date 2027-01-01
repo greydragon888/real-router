@@ -246,50 +246,24 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(250);
   });
 
-  // The utility subscribes to the router as it is created.
-  it("replacing the options ref with same fields — does NOT re-create the utility", async () => {
-    const opts = ref<ScrollRestorationOptions>({ mode: "restore" });
-
-    mountShell(() => opts.value);
-    const subscribe = vi.spyOn(router, "subscribe");
-
-    opts.value = { mode: "restore" };
-    await nextTick();
-    const withSameFields = subscribe.mock.calls.length;
-
-    opts.value = { mode: "top" };
-    await nextTick();
-
-    // One that leaves gives the browser its mode back, so it leaves first.
-    expect({
-      withSameFields,
-      withAnotherMode: subscribe.mock.calls.length,
-      browser: history.scrollRestoration,
-    }).toStrictEqual({
-      withSameFields: 0,
-      withAnotherMode: 1,
-      browser: "manual",
-    });
-  });
-
-  it("works by the values that the app gives now", async () => {
+  it("works by the values that the app mounts it with", async () => {
     const anchor = Object.assign(document.createElement("div"), {
       id: "section-3",
       scrollIntoView: vi.fn(),
     });
     const scrollTo = vi.spyOn(globalThis, "scrollTo").mockReturnValue();
-    const options = ref<ScrollRestorationOptions>({ mode: "native" });
+    const options = ref<ScrollRestorationOptions>({
+      mode: "restore",
+      anchorScrolling: false,
+      behavior: "smooth",
+      storageKey: "mine",
+    });
 
     document.body.append(anchor);
     setScrollY(250);
     mountShell(() => options.value);
 
-    options.value = {
-      mode: "restore",
-      anchorScrolling: false,
-      behavior: "smooth",
-      storageKey: "mine",
-    };
+    options.value = { mode: "native" };
     await nextTick();
     await router.navigate("about", {}, undefined, { hash: "section-3" });
 
@@ -651,39 +625,30 @@ describe("RouterProvider — scrollRestoration", () => {
       expect(savedPositions()).toStrictEqual({ "/": 700, "/about": 11 });
     });
 
-    it.each<[names: string, next: ScrollRestorationOptions]>([
-      ["the next container", {}],
-      ["the next container and another mode", { mode: "top" }],
-    ])(
-      "the page navigates on the change that names %s",
-      async (_names, next) => {
-        const showsItem = ref(false);
+    it("the page navigates on the change that names the next container", async () => {
+      const showsItem = ref(false);
 
-        mountShell(
-          () =>
-            showsItem.value
-              ? { ...next, scrollContainer: () => item }
-              : { scrollContainer: showsList },
-          {
-            page: defineComponent({
-              setup: () => {
-                watch(showsItem, () => {
-                  void router.navigate("about");
-                });
+      mountShell(
+        () => ({ scrollContainer: showsItem.value ? () => item : showsList }),
+        {
+          page: defineComponent({
+            setup: () => {
+              watch(showsItem, () => {
+                void router.navigate("about");
+              });
 
-                return () => h("div");
-              },
-            }),
-          },
-        );
+              return () => h("div");
+            },
+          }),
+        },
+      );
 
-        showsItem.value = true;
-        await nextTick();
-        await router.navigate("test");
+      showsItem.value = true;
+      await nextTick();
+      await router.navigate("test");
 
-        expect(savedPositions()).toStrictEqual({ "/": 700, "/about": 11 });
-      },
-    );
+      expect(savedPositions()).toStrictEqual({ "/": 700, "/about": 11 });
+    });
 
     it("the next page navigates as it appears", async () => {
       const showsItem = ref(false);
@@ -710,30 +675,6 @@ describe("RouterProvider — scrollRestoration", () => {
       await nextTick();
 
       expect(savedPositions()).toStrictEqual({ "/": 11 });
-    });
-
-    it("the page navigates on the change that turns the restoration on", async () => {
-      const signedIn = ref(false);
-
-      mountShell(
-        () => (signedIn.value ? { scrollContainer: showsList } : undefined),
-        {
-          page: defineComponent({
-            setup: () => {
-              watch(signedIn, () => {
-                void router.navigate("about");
-              });
-
-              return () => h("div");
-            },
-          }),
-        },
-      );
-
-      signedIn.value = true;
-      await nextTick();
-
-      expect(savedPositions()).toStrictEqual({ "/": 700 });
     });
   });
 

@@ -409,17 +409,28 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
     router.usePlugin(browserPluginFactory());
     await startRouter();
 
-    const app = (content: ReactNode, spy?: SpyOptions, late?: ReactNode) => (
-      <RouterProvider
-        router={router}
-        scrollSpy={spy ?? { selector: "h2", ...scrollSpy }}
-        {...(scrollRestoration && { scrollRestoration })}
-      >
-        <Contents />
-        {content}
-        {late}
-      </RouterProvider>
-    );
+    // A provider keeps the options that it mounts with. The spy has one of its own,
+    // as a page with a spy has: another selector brings a new spy, and leaves the
+    // restoration as it is.
+    const app = (content: ReactNode, given?: SpyOptions, late?: ReactNode) => {
+      const spy = given ?? { selector: "h2", ...scrollSpy };
+
+      return (
+        <>
+          <RouterProvider
+            router={router}
+            {...(scrollRestoration && { scrollRestoration })}
+          >
+            <Contents />
+            {content}
+            {late}
+          </RouterProvider>
+          <RouterProvider key={spy.selector} router={router} scrollSpy={spy}>
+            {null}
+          </RouterProvider>
+        </>
+      );
+    };
     const view = render(app(children));
 
     rerender = (content, spy, late) => {
@@ -468,8 +479,8 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
     return hashes;
   }
 
-  /** From now on every navigation makes a new spy: Vue does so for options that a
-   * template writes in place. */
+  /** From now on every navigation makes a new spy, as it does when each page has a
+   * provider of its own. */
   function renewSpy(content: ReactNode = <Headings />): void {
     let selector = "h2";
 
@@ -1097,9 +1108,14 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
     it("keeps it when every render makes a new spy", async () => {
       await open("/guide", <Headings />, {});
       renewSpy();
+
+      const made = page.observers.size;
+
       await click("g3");
 
       expect(current()).toStrictEqual(at("/guide#g3"));
+      // `renewSpy` has made one, here and in the other cells that call it.
+      expect(page.observers.size).toBeGreaterThan(made);
     });
 
     it("keeps it when every render makes a new spy, and the one before has named the same section", async () => {
@@ -2883,8 +2899,6 @@ describe("RouterProvider — scrollSpy until the reader scrolls", () => {
       await click("g9");
 
       let selector = "h2";
-      // A bar that shows how much has been read, in the component that gives the
-      // options: Vue makes a new spy for each new object.
       const onScroll = () => {
         selector += ", h2";
         rerender(<Headings />, { selector });

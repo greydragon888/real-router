@@ -135,33 +135,6 @@ describe("RouterProvider — announceNavigation", () => {
     );
   });
 
-  it("announces once the option is turned on, and is gone once it is turned off", async () => {
-    const { component } = render(RouterProviderReplacedOptions, {
-      props: {
-        router,
-        options: (step: number) => ({ announceNavigation: step === 1 }),
-      },
-    });
-
-    flushSync();
-
-    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
-
-    component.next();
-    flushSync();
-    vi.advanceTimersByTime(100);
-    await router.navigate("about");
-
-    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
-      "Navigated to about",
-    );
-
-    component.next();
-    flushSync();
-
-    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
-  });
-
   it("falls back to default resolution when getAnnouncementText returns empty", async () => {
     render(RouterProviderAnnounceTest, {
       props: { router, announceNavigation: { getAnnouncementText: () => "" } },

@@ -86,6 +86,16 @@ describe("RouterProvider — announceNavigation", () => {
     expect(announcer()).toBeNull();
   });
 
+  it("announceNavigation={false} — no announcer element", () => {
+    render(
+      <RouterProvider router={router} announceNavigation={false}>
+        <div />
+      </RouterProvider>,
+    );
+
+    expect(announcer()).toBeNull();
+  });
+
   it("announceNavigation — element has aria-live='assertive' + aria-atomic='true'", () => {
     render(
       <RouterProvider router={router} announceNavigation>
@@ -107,34 +117,6 @@ describe("RouterProvider — announceNavigation", () => {
     expect(announcer()).not.toBeNull();
 
     unmount();
-
-    expect(announcer()).toBeNull();
-  });
-
-  it("announces once the option is turned on, and is gone once it is turned off", async () => {
-    const app = (on: boolean) => (
-      <RouterProvider router={router} announceNavigation={on}>
-        <div />
-      </RouterProvider>
-    );
-    const { rerender } = render(app(false));
-
-    expect(announcer()).toBeNull();
-
-    rerender(app(true));
-    void act(() => {
-      vi.advanceTimersByTime(SAFARI_READY_DELAY + 1);
-    });
-    await act(async () => {
-      await router.navigate("about");
-    });
-    void act(() => {
-      vi.advanceTimersByTime(10);
-    });
-
-    expect(announcer()?.textContent).toBe("Navigated to about");
-
-    rerender(app(false));
 
     expect(announcer()).toBeNull();
   });

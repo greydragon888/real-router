@@ -20078,6 +20078,8 @@ A reader gives the answer the failed operation would end in, and one line carrie
 
 > **Updated (2026-12-30, #3346).** The scroll spy asks for `scrollContainer` when it needs it as well, in all six adapters, so what is left of it below is gone. See "The scroll spy follows the box that the app names now".
 
+> **Superseded in part (2026-12-31, #3353).** Every adapter decides once whether there is a helper, as Solid does below. The effects of React and Preact read the options from a ref, so the lint finds none that they do not list. See "The provider keeps the options that it mounts with".
+
 **Problem.** A function that an app writes in the options of `RouterProvider` sees the state of the render that made it. A helper got the options once, as it was made, and went on calling the first function. After a language switch React and Preact announced every page in the old language, until a reload; Svelte, Solid and Angular did it too when the app gave another function, and Solid and Angular when it gave another `prefix`. `scrollContainer` of `scrollRestoration` had the same defect in React, Preact and Svelte. An element that a component keeps in its state is `null` in the first render, so in React and Preact the helper scrolled the window for good, and Back lost the position in the container. The `eslint-disable` comments of these effects said that the function may stay the first one.
 
 **Solution.** A helper asks when it needs the answer.
@@ -20176,6 +20178,8 @@ The tree held none of them.
 **To take the folders out.** Revert the commit of "The toolchain guard asks turbo what a task depends on and what it reads", then `50ed1a9e3`. In a clone on 2026-12-25 the first revert was clean and the second left four conflicts in three files: `ci.yml`, this file and `claim-census-ledger.json`. The root manifest then takes the versions that `toolchain/*` holds on that day, not the ones the revert brings back, and `pnpm install` writes the lockfile.
 
 ## The provider of Vue watches each option by itself, and an inline options object keeps the utility (#3336, 2026-12-25)
+
+> **Superseded in part (2026-12-31, #3353).** No option makes a utility again, so the router is the one source of each. `watchRouter` has the place of `watchToggleableUtility`, the `??=` is an `=`, the first item of "What it leaves" is gone, no option switches the restoration of the last one off and on, and `RouterProvider.options-3353.test.ts` counts the utilities. See "The provider keeps the options that it mounts with".
 
 **Problem.** The shell of an app shows something that changes with the page, and the options of `RouterProvider` stand inline in the same template. No page was announced, a new page opened where the last one had been scrolled to, a link to a section did not scroll to it if the shell showed the hash, and Back lost the position in a page that brings a container of its own. An options object that holds a function or a value of the app is new at each render of the shell. (One of constants alone is not: a compiled template does not hand it on again.) `RouterProvider` handed `watch` one getter that returned a tuple, and Vue compares what a getter returns by identity: a tuple is new at every call. So each render destroyed the announcer and the scroll restoration and made them again. An announcement comes two frames after the navigation and a scroll one frame after it, and the new instance had not heard that navigation. The comment above the call and the `CLAUDE.md` of the package said the opposite. The test that was to hold them read `history.scrollRestoration` after the unmount, where a rebuild leaves the same value.
 
@@ -20884,6 +20888,9 @@ To lower a dependency on purpose, change its range or add an override. Both chan
 - **On Solid the address counts from the frame that shows its page.** A page there can wait for its data while the router has committed ("On Solid the helpers of the provider follow the page, not the router"). So the place of the new address, and the wait for its scroll, begin in `onShown`, and what the spy has held back until then is asked for, as after a transition: an app that replaces the query as the reader stops would lose the reader's section otherwise.
 - **A click on a link to the address itself** names the place anew. The router refuses such a link with `SAME_STATES` and no subscriber hears of it, and the page goes there all the same: the browser takes it, or a handler of the app does. Hence the listener of `click`.
 - **A hash that the spy has written, or that the reader has left, names nothing.** `spent` keeps it for each router: an adapter makes the spy anew for new options, and React's StrictMode does at every mount.
+
+  > **Superseded in part (2026-12-31, #3353).** No adapter makes the spy anew for new options. StrictMode does, a provider that mounts again, and in React and Preact one that is shown again. See "The provider keeps the options that it mounts with".
+
 - **The commit that ends hydration belongs to the opening of the page** (#3234). Under navigation-plugin it reads as a link to another page otherwise.
 - **A hash that one spy writes is no navigation for another** of the same router: an app may have two providers on one page. `selfEmitting` is one for all of them.
 - **A scroll is one down or up.** A deck of slides that goes sideways, slides that a transform moves and a scroll inside a shadow tree, of which no event tells, count once the place has left the screen.
@@ -21445,7 +21452,7 @@ In the walks a page has to get the hashes that it gets when it is opened directl
 - Two dialogs open and close in any order, with a path of their own or without, over a page that is drawn anew, loads its data again and is led to a section by links. Whenever they are closed, the page has its hash.
 - A page beside a panel, scrolled or grown while the panel is open, gets the hash that it gets without the panel.
 
-The cells are in `RouterProvider.scroll-spy-container.test.tsx`, and each of the other adapters has such a file. `scroll-spy-retention.stress` holds in React, Preact, Svelte and Vue that a spy which has been turned off keeps no page, and in React `lifecycle-teardown.stress.tsx` counts the observers and the listeners.
+The cells are in `RouterProvider.scroll-spy-container.test.tsx`, and each of the other adapters has such a file. `scroll-spy-retention.stress` holds in React, Preact, Svelte and Vue that a spy which has been turned off keeps no page (since #3353, one whose provider has gone on with another router), and in React `lifecycle-teardown.stress.tsx` counts the observers and the listeners.
 
 ## The title of the release PR names the issues of the first lines (2026-12-30)
 
@@ -22107,3 +22114,66 @@ A package manager said nothing of all this. npm installed `@real-router/react` 0
 - The suites pass on React 19.2.0, 19.2.9, 19.3.0 and 19.3.1.
 - In Chromium 160 and WebKit 27.2, on an application built with esbuild from each package: Back leaves the list under a card that a listener closes at 1200, and with the release at 0. The redirect from the editor opens the list, and with the release it is refused.
 - On the code of the release five of the new cells are red, the one of the card and the one of the editor in four forms, and an example of the property. `useInsertionEffect` and `useEffectEvent` each turn the one of the card red. With `isLeft` behind the gate another example of the property is red, and no cell.
+
+## The provider keeps the options that it mounts with (#3353, 2026-12-31)
+
+### Problem
+
+A helper of `RouterProvider` acts later than the navigation that it hears: the scroll restoration scrolls in the next frame, the announcer speaks after two. In React, Preact, Vue and Svelte the provider made a helper again for a new option. An application that chooses its options by the page changes them right behind the commit that opens the page. The helper that had heard the navigation was gone before its frame, and the new one had not heard it.
+
+- **The pages around the one with options of its own lost their scroll.** Home is left at 700 and a chat with another `mode` at 500. The chat opened at 700, the page after it at 500, and Back returned to neither. In Preact the effects come after the frame, so a page was scrolled by the options of the page before it.
+- **The page after one with `announceNavigation` off was not announced.**
+- **In Svelte it took no other option.** An application that spreads its options, `<RouterProvider {router} {...options}>`, makes another object for each page, and with it every helper was made again.
+
+The wiki taught this shape, "Per-route scrollspy config", and called the options reactive.
+
+### Solution
+
+The options do not change while the provider is mounted (owner decision, 2026-12-31). It makes each helper from those that it mounts with, as the provider of Solid does. Another router brings its own, and Solid takes none. In Angular the options are those of the bootstrap. What a helper asks for at each use may still change: `prefix`, `getAnnouncementText` and whether to announce at all (#3335), and `scrollContainer` (#3335, #3346).
+
+- React and Preact: the first of the effects puts the options into `keptRef`, once for a router. The effects that make the helpers read it, and depend on the router alone. `latestRef` is for what a helper asks for at each use.
+- Vue: `watchRouter` has the router for its one source.
+- Svelte: `mountHelper` reads the router in its effect and the options under `untrack`. The router goes through `$derived`, which tells another router from another object with the same one in it.
+
+The recipe has left the wiki, and `?spy=per-route` the example `hash-examples/scroll-spy`.
+
+### Why
+
+- **Rejected: a helper that asks for every option at each use,** the direction of the issue. The restoration saves the page that leaves and scrolls the one that comes, so for each of them it would have to know whose options it has been given, and each view layer takes the new ones at another moment. For a page where the option is off it would have to hear everything and do nothing. This came up in the work on #3336, and no application is known to need it.
+- **Two of the other routers have a function for it.** Vue Router asks `scrollBehavior(to, from, savedPosition)` at each navigation, and `scrollRestoration` of TanStack Router may be a function of the location. Should pages need options of their own, that is the way, and nothing here is against it.
+- **A departure from TanStack Router.** Its `RouterProvider` takes new options from the state of the application, and the router reads them as it scrolls. A chat with a `scrollRestorationBehavior` or a `getScrollRestorationKey` of its own leaves the pages around it right: 0, 0, 500, 700 in the scene of the table below. The first item here is the reason not to follow it. In React Router a chat with a `getKey` of its own loses every place that Back goes to: 0, 0, 0, 0. Measured on 1.171.0 and 8.5.5, in the browsers of that table.
+- **Not the options of the first render.** React and Preact keep the instance of a provider that the provider of another router takes the place of. With the first options for good, that one would get what was meant for the router before it. A provider can also be rendered long before it is shown: in Preact under a `<Suspense>` while the first page loads, in React in an `<Activity>` that starts hidden. A setting that has come by the time the effects run counts.
+- **Not the options of the moment when the effects run.** They run again without a mount: in React as an `<Activity>` around the provider shows it, in Preact after a page has suspended under a `<Suspense>` around it. Announcements are off, such a page opens, they are on again: made from the option of that moment, there was no announcer, and none came until the provider mounted anew.
+- **Not a `key` on the provider that follows the page.** It brings the defect back: a provider that mounts with a page has not heard the navigation that opened it. A `key` is for a setting of the user, and the state of the whole tree goes with it.
+- **The clean-up of the spy keeps no reference.** A spy that is gone holds the page that it has seen last. The provider may go on with a router that has no spy, and it would keep that page for as long.
+
+### What it leaves
+
+- An option that is off as the provider mounts is off until it mounts again. One that comes in a later commit than the router that it is for is too late as well. So is what `useSyncExternalStore` gives in React and Preact once a page from the server is hydrated: its first answer is the server's. An application that opens on a page for which it gives no `scrollSpy` has no spy, and nothing is printed.
+- A page that scrolls itself in its effect, as a chat does to its last message, is taken to its top a frame later, as with one object for all pages. In `requestAnimationFrame` it stays, and so does one that scrolls a box of its own. In Preact `useEffect` comes after that frame.
+- `rootMargin` is one for all pages. The `selector` is as well, and can name what each page has.
+- An option that the application changes while React or Preact hides the provider is not taken up as it is shown. The helpers made again then have not heard what the router did in the meantime, as before.
+- Preact mounts the whole tree anew, and the state in it is lost, when something above the `<Suspense>` sets its state from a layout effect in the commit in which a page suspends. The provider takes the options of that moment, as at any mount.
+
+### Measured
+
+On Chromium 159, Firefox 159 and WebKit 27.2 (Playwright 1.65.2), the provider of `d68c26495` against this one: Home is left at 700, the chat at 500, the help at 1200, then Back twice. The four numbers are where the chat and the help open and where Back ends, and the three browsers agree but where two are named. Solid gives the last column before and after.
+
+| What the chat has of its own                  | React, Vue, before | Svelte, before     | Preact, before                                     | All four now    |
+| --------------------------------------------- | ------------------ | ------------------ | -------------------------------------------------- | --------------- |
+| nothing                                       | 0, 0, 500, 700     | 700, 500, 1200, 1200 | 0, 0, 500, 700                                   | 0, 0, 500, 700  |
+| `behavior` or `anchorScrolling`               | 700, 500, 1200, 1200 | 700, 500, 1200, 1200 | 0, 0, 500, 700                                 | 0, 0, 500, 700  |
+| `storageKey`                                  | 700, 500, 1200, 1200 | 700, 500, 1200, 1200 | 0, 0, 0, 0                                     | 0, 0, 500, 700  |
+| `mode: "top"`                                 | 700, 500, 1200, 1200 | 700, 500, 1200, 1200 | 0, 0, 500, 0                                   | 0, 0, 500, 700  |
+| `mode: "native"`, or no `scrollRestoration`   | 700, 500, 500, 500 | 700, 500, 500, 500 | 0, 500, 500, 500; Firefox and WebKit 0, 500, 0, 0  | 0, 0, 500, 700  |
+
+The Svelte application spreads its options, so the first row is wrong there too, and with `announceNavigation` on for every page it announced none. With the option off on the chat the help was announced nowhere, and now it is in all four, with the focus on its `<h1>`.
+
+Two scenes are right in part, in all three browsers:
+
+- **A box of its own.** Where the application scrolls a box that `scrollContainer` names, a chat without `scrollRestoration` names none. It opens where the page before it was scrolled to, and so does Back to it: 700, 0, 1200, 700, and 700, 500, 1200, 500 before. With `mode: "top"` and the same box the numbers are now those of the last column.
+- **A lazy page behind a silent one.** The help, under a `<Suspense>` around the provider, is announced neither in React nor in Preact, as before. In React the options that come with it are in force once it is shown. In Preact no such page is announced, whatever the options.
+
+### The guard
+
+`RouterProvider.options-3353.test` in the four adapters walks the table in jsdom, and counts what a provider subscribes and gives back as its options go on, go off and change every value: nothing after the mount. Another router has to get four helpers from the options that come with it. In React an `<Activity>` and in Preact a `<Suspense>` hides the provider while an option changes, and the same helpers have to come back. `scroll-spy-retention.stress` goes on with a router that has no spy, and the page that the spy has seen has to go.

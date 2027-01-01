@@ -9,11 +9,6 @@ export function About(): JSX.Element {
         finds no candidates → IO observe is empty → no emits → URL hash is
         preserved from the previous route.
       </p>
-      <p>
-        Under <code>?spy=per-route</code> the per-route logic returns no
-        selector for <code>/about</code> — the spy is not created on this route
-        at all.
-      </p>
     </article>
   );
 }
