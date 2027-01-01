@@ -87,7 +87,7 @@
     "preact-render-to-string": "~6.8.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.194.0",
+    "@real-router/core": "workspace:>=0.195.0",
     "preact": ">=11.3.0"
   }
 }
