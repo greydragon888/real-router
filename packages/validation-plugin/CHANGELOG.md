@@ -1,5 +1,46 @@
 # @real-router/validation-plugin
 
+## 0.50.0
+
+### Minor Changes
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave to core what a route meets in its batch and in the table ([#2577](https://github.com/greydragon888/real-router/issues/2577))
+
+  `@real-router/core` refuses a name or a URL taken twice and a `forwardTo` that leads nowhere, with this plugin and without it. This plugin judged them first, on a model of its own, and the two could part. It judges each route by itself now: the name, the path, the codecs and the types of the properties.
+
+  `update(name, { forwardTo: "" })` is accepted now, as `add` accepts it. Core takes an empty string for no `forwardTo` given, so the one that the route has stays. To remove it, pass `null`.
+
+  **Breaking Change:** the messages for these are the ones of core:
+
+  - A `forwardTo` that names no route: `[router] forwardTo target "x" does not exist for route "y"`. It began with `[router.addRoute]` or `[router.updateRoute]`.
+  - A path that the table has, or that the batch has twice: `[router] Duplicate route path: routes "list" and "people" resolve to the same URL, and only one of them would open. Give them distinct paths.` It was `[router.addRoute] Path "/users" is already defined`.
+  - A circle that `update` closes: the same message, begun at another route of the circle, `b → a → b` for `a → b → a`.
+
+  Where a batch has two defects, the error may name the other one.
+
+  Update core together with this plugin. Over an older core `add` under a `{ parent }` throws a `TypeError`.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Count for `maxDependencies` only what `setAll` stores ([#3279](https://github.com/greydragon888/real-router/issues/3279))
+
+  Core stores no key whose value is `undefined`. This plugin counted it, and refused a bag that fits:
+
+  ```ts
+  const router = createRouter(routes, { limits: { maxDependencies: 1 } });
+
+  router.usePlugin(validationPlugin());
+  getDependenciesApi(router).setAll({ api, cache: undefined });
+  // was: [router.setDependencies] Dependency limit exceeded (1). Current: 0, this batch adds 2.
+  ```
+
+  Now core asks about each new key before it stores the first one, and this plugin refuses the key that does not fit. A refused call stores nothing, as before. Update core together with this plugin: an older core asks one key at a time, and keeps the keys before the refused one.
+
+  **Breaking Change:** the message says `this batch adds at least 3` where it said `this batch adds 4`. The number counts the new keys up to the one that does not fit.
+
+### Patch Changes
+
+- Updated dependencies [[`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017)]:
+  - @real-router/core@0.196.0
+
 ## 0.49.0
 
 ### Minor Changes

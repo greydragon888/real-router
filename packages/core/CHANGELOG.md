@@ -1,5 +1,95 @@
 # @real-router/core
 
+## 0.196.0
+
+### Minor Changes
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove `getUrlParams` from `PluginApi` ([#2578](https://github.com/greydragon888/real-router/issues/2578))
+
+  **Breaking Change:** `getPluginApi(router).getUrlParams(name)` is gone. Update `@real-router/persistent-params-plugin`, `@real-router/ssr-data-plugin` and `@real-router/rsc-server-plugin` together with core. npm does not ask for that, because their released versions accept this core. Over it they throw `getUrlParams is not a function`:
+
+  - `persistent-params-plugin` in `navigate` and `buildPath`, on `{ lang: undefined }` in the path params. `canNavigateTo` answers `false` there.
+  - `ssr-data-plugin` and `rsc-server-plugin` in `completeHydration()`, where the address differs from the page of the server in the query alone.
+
+  A plugin of your own can ask `getDeclaredQueryNames(name)` which names the route takes in `search`. The default path params of the route are in `makeState(name, {}, {}, "/").params`.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove `getForwardMap`, `resolveForwardChain` and `buildParamMeta` ([#2577](https://github.com/greydragon888/real-router/issues/2577))
+
+  `@real-router/validation-plugin` alone used them. It does not any more, because core refuses by itself a `forwardTo` that names no route or closes a circle.
+
+  **Breaking Change:** these are gone:
+
+  - `getForwardMap()` of `PluginApi`. For the `forwardTo` of one route, call `getRoutesApi(router).get(name)`.
+  - `resolveForwardChain` of `@real-router/core`. For the route that a name leads to, call `getPluginApi(router).forwardState(name, {})`.
+  - `buildParamMeta` of `@real-router/core/validation`.
+
+  Update `@real-router/validation-plugin` together with core. npm does not ask for that, because its released versions accept this core. Over it their ES module does not load, and their CommonJS one throws `getForwardMap is not a function`: 0.49.0 in `add` and `update`, 0.48 in `usePlugin` already.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse one path written twice with the message for two routes at one URL ([#2577](https://github.com/greydragon888/real-router/issues/2577))
+
+  `add` and `replace` refused two routes with the same `path` under one parent with a message of their own. It is the message of `createRouter` now, which names both routes:
+
+  ```ts
+  getRoutesApi(router).add([
+    { name: "list", path: "/users" },
+    { name: "people", path: "/users" },
+  ]);
+  // was: [router.addRoute] Path "/users" is already defined
+  // now: [router] Duplicate route path: routes "list" and "people" resolve to the same URL, and only one of them would open. Give them distinct paths.
+  ```
+
+  **Breaking Change:**
+
+  - Code that matches the old message needs the new one. Where the batch has another defect too, the error may be about that one, and may be a `TypeError`.
+  - `validateRoute` of `@real-router/core/validation` judges one definition and the routes nested in it. It does not look for the same name or path in the tree or in the batch any more: registration refuses both. It takes `(route, methodName, parentName)`: the parameters `rootNode`, `seenNames` and `seenPathsByParent` are gone.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Log about the routes of a call once core has accepted it ([#2577](https://github.com/greydragon888/real-router/issues/2577))
+
+  Core logged two lines in the middle of a call, so a call that it then refused had logged them too:
+
+  - `createRouter`, `add` and `replace`: `Route "old" has both forwardTo and canActivate`, or `canDeactivate`.
+  - `update` during a navigation: `Updating route "old" while navigation is in progress`.
+
+  A call that core refuses logs neither of them now, with one exception. `createRouter` runs the guard factories after it has logged, so a factory that throws or makes no guard still leaves the line in the log.
+
+  **Breaking Change:** the line of `add`, `replace`, `update` and `remove` is the last thing that the call does. It follows the handlers of `subscribeChanges`, and in `replace` the page that the new table gives. It came before them. So a `logger.callback` finds the call done, and a test that expects the line before the event needs the other order.
+
+### Patch Changes
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Ask the next check too when one removes itself ([#2577](https://github.com/greydragon888/real-router/issues/2577))
+
+  `addCheck` returns a function that removes the check. A check that called it while core was asking hid the next check of its position from that call. With `@real-router/validation-plugin` registered after such a check, `add({ name: "a b", path: "/x" })` was accepted.
+
+  Core asks every check that stands when it comes to the position. So one that another check removes meanwhile is still asked by that call.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Read the path params of a route off the URL it prints ([#2578](https://github.com/greydragon888/real-router/issues/2578))
+
+  Core collected them from the path of the route and the paths above it. So it counted the splat of a parent route, which the URL of a child does not hold: under `/files/*path` the URL of the child `/view` is `/files/view`.
+
+  - **A query param named like that splat is a query param.** With a child `/edit?path`, `navigate("files.edit", { path: "x" })` opened `/files/edit` and lost the value. It throws a `TypeError` now, as it does for any other query param of a route given in `params`. Pass it in `search`. For the same reason core refuses a table where `defaultParams` of that child hold `path`, or where a route `/old/*path` has a `forwardTo` to it.
+  - `areStatesEqual` does not compare the value of the splat by default. So `isActiveRoute("files.view")` is `true` on the page that `navigate("files.view", { path: "x" })` opens. It was `false`, although the link leads to the same URL.
+  - `getDeclaredQueryNames` of `PluginApi` names a query param once when two levels of the route declare it.
+  - `@real-router/validation-plugin` warned that the codec of such a route drops the value of the splat. It says now that the route does not declare the param.
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Store nothing of a `setAll` that a check refuses ([#3279](https://github.com/greydragon888/real-router/issues/3279))
+
+  Core asks the checks at `setDependencies:count` about each new key of the bag. It asked just before it stored the key, so a refusal left the keys before that one in the record. Now it asks about all of them first:
+
+  ```ts
+  getPluginApi(router).addCheck("setDependencies:count", (count) => {
+    if (count >= 1) {
+      throw new RangeError("one dependency at most");
+    }
+  });
+
+  const dependencies = getDependenciesApi(router);
+
+  dependencies.setAll({ a: 1, b: 2 }); // throws the RangeError
+  dependencies.getAll(); // was { a: 1 }, now {}
+  ```
+
+  The first argument is the same number as before: the keys of the record once every key before this one is stored. A check that counts `getAll()` instead finds the record as it was before the call, at each key, and lets the later ones pass. Read the argument.
+
 ## 0.195.0
 
 ### Minor Changes

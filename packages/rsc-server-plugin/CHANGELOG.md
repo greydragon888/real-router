@@ -1,5 +1,20 @@
 # @real-router/rsc-server-plugin
 
+## 0.9.0
+
+### Minor Changes
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Work with a core that has no `getUrlParams` ([#2578](https://github.com/greydragon888/real-router/issues/2578))
+
+  Update this plugin together with `@real-router/core`: the released one calls that method in `completeHydration()`.
+
+  **Breaking Change:** `completeHydration()` keeps the nodes of the server's page where the route, its `params` and the query keys that count are the same. A key counts when the route declares it, or when it is named like a param of the state. It was a param of the path. For a route whose `decodeParams` moves a path param into `search`, leave the param in `params` as well.
+
+### Patch Changes
+
+- Updated dependencies [[`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017)]:
+  - @real-router/core@0.196.0
+
 ## 0.8.4
 
 ### Patch Changes
