@@ -45,6 +45,8 @@ export interface RouterLifecycleDependencies {
   bootToRefusal: (refusal: Promise<never>) => State | Promise<State>;
   navigateToNotFound: (path: string) => State;
   matchPath: <P extends Params = Params>(path: string) => State<P> | undefined;
+  /** Throws when a route's URL cannot open the target of its static `forwardTo` (#2572). */
+  assertForwardsFollowable: () => void;
   /** Is the route in the tree? Read when the boot navigation has failed. */
   hasRoute: (name: string) => boolean;
   /** The exit of a failed navigation, for an address that shows no page (#3088). */

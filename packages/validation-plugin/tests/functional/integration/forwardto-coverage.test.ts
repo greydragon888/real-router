@@ -79,8 +79,6 @@ describe("forwardTo validators — coverage via router.addRoute", () => {
       [
         { name: "home", path: "/home" },
         { name: "about", path: "/about" },
-        { name: "items", path: "/items/:id" },
-        { name: "wildcard", path: "/files/*path" },
       ],
       { defaultRoute: "home" },
     );
@@ -92,26 +90,10 @@ describe("forwardTo validators — coverage via router.addRoute", () => {
     router.stop();
   });
 
-  it("add forwardTo to existing route — covers validateSingleForward success path", () => {
+  it("a forward to a route of the table passes", () => {
     expect(() => {
       routes.add([{ name: "oldpath", path: "/oldpath", forwardTo: "home" }]);
     }).not.toThrow();
-  });
-
-  it("add route with params forwarding to param route — its own path holds the param", () => {
-    expect(() => {
-      routes.add([
-        { name: "newItems", path: "/new-items/:id", forwardTo: "items" },
-      ]);
-    }).not.toThrow();
-  });
-
-  it("forwardTo to existing route with param mismatch throws Error", () => {
-    expect(() => {
-      routes.add([
-        { name: "noParams", path: "/no-params", forwardTo: "items" },
-      ]);
-    }).toThrow(/params/i);
   });
 
   it("adding route batch where forwardTo target is in same batch — covers in-batch target path", () => {
@@ -161,14 +143,6 @@ describe("forwardTo validators — coverage via router.addRoute", () => {
             },
           ],
         },
-      ]);
-    }).not.toThrow();
-  });
-
-  it("forwardTo splat route — a splat name reaches getRequiredParams via urlParams", () => {
-    expect(() => {
-      routes.add([
-        { name: "srcFiles", path: "/src/*path", forwardTo: "wildcard" },
       ]);
     }).not.toThrow();
   });

@@ -493,27 +493,33 @@ export function queryParamsOf<Dependencies extends DefaultDependencies>(
 }
 
 /**
+ * {@link queryParamsFor} for one attempt at a registration door, with caches of
+ * its own.
+ *
+ * ⚑ Not the store's: a door judges PREPARED artifacts, before any swap, and the
+ * store's caches answer about the tree that stands.
+ */
+export function queryParamsReader(
+  matcher: Matcher,
+): (name: string) => readonly string[] {
+  const urlCache = new Map<string, readonly string[]>();
+  const queryCache = new Map<string, readonly string[]>();
+
+  return (name) => queryParamsFor(matcher, name, urlCache, queryCache);
+}
+
+/**
  * Store-layer adapter for {@link assertRouteDefaultChannels}: supplies the
  * declared-query accessor the pure rule takes as data.
- *
- * The caches are LOCAL to the attempt, not the store's, and that is the whole
- * reason this adapter exists rather than the four entry points each building the
- * closure. Every caller runs on PREPARED artifacts, before any swap: validating
- * against the store's caches would answer about a tree the rejected batch has
- * not installed — and the guard would then be checking the wrong config while
- * claiming to protect the right one.
  */
 export function assertRouteDefaultChannelsFor(
   matcher: Matcher,
   config: RouteConfig,
   method: string,
 ): void {
-  const urlCache = new Map<string, readonly string[]>();
-  const queryCache = new Map<string, readonly string[]>();
-
   assertRouteDefaultChannels(
     config.defaultParams,
-    (name) => queryParamsFor(matcher, name, urlCache, queryCache),
+    queryParamsReader(matcher),
     method,
   );
 }

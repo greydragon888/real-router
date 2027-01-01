@@ -1510,6 +1510,52 @@ describe("SegmentMatcher", () => {
   });
 
   // ===========================================================================
+  // getBuildParams
+  // ===========================================================================
+
+  describe("getBuildParams", () => {
+    it("should return the params the URL of the route is built of", () => {
+      const matcher = createTestMatcher();
+      const rawNode = createInputNode({
+        name: "raw",
+        path: "/raw",
+        fullName: "files.raw",
+      });
+      const filesNode = createInputNode({
+        name: "files",
+        path: "/files/:dir/*rest",
+        fullName: "files",
+        children: new Map([["raw", rawNode]]),
+      });
+      const rootNode = createInputNode({
+        name: "",
+        path: "/:lang",
+        fullName: "",
+        children: new Map([["files", filesNode]]),
+      });
+
+      matcher.registerTree(rootNode);
+
+      expect([...matcher.getBuildParams("files")!]).toStrictEqual([
+        "lang",
+        "dir",
+        "rest",
+      ]);
+      // A splat is in the URL only as its last segment.
+      expect([...matcher.getBuildParams("files.raw")!]).toStrictEqual([
+        "lang",
+        "dir",
+      ]);
+    });
+
+    it("should return undefined for unregistered route", () => {
+      const matcher = createTestMatcher();
+
+      expect(matcher.getBuildParams("unknown")).toBeUndefined();
+    });
+  });
+
+  // ===========================================================================
   // getMetaByName
   // ===========================================================================
 

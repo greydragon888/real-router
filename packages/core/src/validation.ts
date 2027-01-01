@@ -35,9 +35,8 @@ export { areParamValuesEqual } from "./helpers";
 
 export { validateRoute } from "./engine";
 
-// The params a path declares. Core builds a registered route's `paramMeta` with
-// it, from the path with a leading `~` removed; the plugin reads the paths of a
-// forward's two ends with it, so both are read alike wherever each is (#2569).
+// The params a path declares. The subpath carries it because plugin releases
+// already published import it, and their peer ranges admit this core.
 export { buildParamMeta } from "./engine";
 
 // Which values the query build prints as no key, asked of the build itself

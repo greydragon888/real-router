@@ -969,10 +969,10 @@ describe("core/routes/routePath/matchPath", () => {
         refusal: /^\[router\.buildPath\] Missing required param 'id'$/,
       },
       {
-        state: "its forward leads to a route with a param the source lacks",
+        state: "a callback forwards it to a route with a param it lacks",
         url: "/legacy",
         routes: [
-          { name: "legacy", path: "/legacy", forwardTo: "user" },
+          { name: "legacy", path: "/legacy", forwardTo: () => "user" },
           { name: "user", path: "/user/:id" },
         ],
         refusal: /^\[router\.buildPath\] Missing required param 'id'$/,

@@ -24,6 +24,10 @@ import type { Route, Router } from "@real-router/core";
 
 const ACCEPTED = "accepted";
 
+/** Core's refusal of a forward from `p.c` to a target that needs `id` (#2572). */
+const needsId = (target: string): string =>
+  `[router.addRoute] forwardTo target "${target}" requires params [id] that are not available in source route "p.c". Add them to its path, give them a value in its \`defaultParams\`, or return them from its \`decodeParams\`.`;
+
 const P: Route = { name: "p", path: "/p" };
 
 /** Top-level routes `${prefix}0 → … → ${prefix}${length - 1}`, then `last`. */
@@ -157,15 +161,15 @@ const ROWS: readonly Row[] = [
       { name: "c", path: "/c", forwardTo: "p.d" },
       { name: "d", path: "/d/:id" },
     ],
-    plugin: `[router.addRoute] forwardTo target "p.d" requires params [id] that are not available in source route "p.c"`,
-    bare: ACCEPTED,
+    plugin: needsId("p.d"),
+    bare: needsId("p.d"),
   },
   {
     what: "forwards to a table route that needs a param the source lacks",
     table: [P, { name: "q", path: "/q/:id" }],
     batch: [{ name: "c", path: "/c", forwardTo: "q" }],
-    plugin: `[router.addRoute] forwardTo target "q" requires params [id] that are not available in source route "p.c"`,
-    bare: ACCEPTED,
+    plugin: needsId("q"),
+    bare: needsId("q"),
   },
   {
     what: "forwards to no route",

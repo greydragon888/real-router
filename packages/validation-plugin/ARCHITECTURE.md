@@ -23,10 +23,9 @@ src/
 └── validators/
     ├── routes.ts             — RoutesNamespace: buildPath, matchPath, isActiveRoute,
     │                           shouldUpdateNode, addRoute, removeRoute, updateRoute,
-    │                           forwardTo param compat + cycle detection, internal prefix guard
-    ├── forwardTo.ts          — forwardTo helpers: target existence, param compatibility,
-    │                           the property shapes of a batch route (used by routes.ts;
-    │                           retrospective.ts takes the param check)
+    │                           forwardTo cycle detection, internal prefix guard
+    ├── forwardTo.ts          — what routes.ts asks of a batch: the targets and cycles of its
+    │                           forwards, the property shapes of its routes
     ├── options.ts            — OptionsNamespace: limits object shape, individual limit values
     ├── dependencies.ts       — getDependenciesApi + the store: name format, setDependency args,
     │                           full object structure, getter rejection
@@ -46,8 +45,8 @@ src/
     │                           bag mutated after createRouter, reported once per slot
     │                           on the NAVIGATE_TO_DEFAULT kind
     └── retrospective.ts      — Retrospective validators: run once at usePlugin() time
-                                (existing routes, forwardTo consistency, route properties,
-                                 resolved limit values, limits consistency)
+                                (route properties, resolved limit values, limits
+                                 consistency, the configured defaultRoute)
 ```
 
 ## Validator Data Flow
@@ -67,7 +66,6 @@ router.usePlugin(validationPlugin())
     ├── INSTALLED.add(router)  ← the installation's mark
     │
     ├── Retrospective pass (try/catch with rollback)
-    │       ├── retroV.validateForwardToConsistency(forwardMap, lookup)
     │       ├── retroV.validateRoutePropertiesStore(routes)
     │       ├── retroV.validateDependenciesStructure(limits)
     │       ├── retroV.validateLimitsConsistency(dependencyCount, maxDependencies)
@@ -94,11 +92,11 @@ getRoutesApi(router).add(routes)
 
 The plugin registers after `createRouter()` returns, so routes and dependencies are already in the store. The retrospective pass validates the existing state before the router starts.
 
-This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, a forwardTo to a route the table lacks, a forwardTo cycle, a chain past core's depth — the pass does not judge again.
+This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, a forwardTo to a route the table lacks, a forwardTo cycle, a chain past core's depth, a forwardTo whose target needs a param nothing on the way fills or declares one as a query param — the pass does not judge again.
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 
-Retrospective validators receive facts read from the published surface — routes as `RoutesApi.get` reports them, `PluginApi.getForwardMap()`, `getResolvedLimits()`, `getDependencyKeys()`, `getExternalGuardNames()` — never a core store.
+Retrospective validators receive facts read from the published surface — routes as `RoutesApi.get` reports them, `PluginApi.getResolvedLimits()`, `getDependencyKeys()`, `getExternalGuardNames()` — never a core store.
 
 ## Plugin Lifecycle
 
@@ -130,7 +128,7 @@ Core asks a check position or raises a kind; a position with no check registered
 
 ### Retrospective validators take facts, not stores
 
-Retrospective functions take values whose types core publishes — `Route`, `LimitsConfig`, a one-hop forward map, a `RouteLookup` — so no local mirror of a core store type exists to drift. A field core adds to `Route` reaches this pass through the type, and a store refactor inside core does not reach it at all.
+Retrospective functions take values whose types core publishes — `Route`, `LimitsConfig`, a `RouteLookup` — so no local mirror of a core store type exists to drift. A field core adds to `Route` reaches this pass through the type, and a store refactor inside core does not reach it at all.
 
 ### Rollback on retrospective failure
 
@@ -207,7 +205,7 @@ A params bag that is a plain object, refused for one of its values, is a `TypeEr
 Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time. (The forward-chain checks are a third case: they call core's `resolveForwardChain`, so the refusal is core's and says `[router]`.)
 
 ```
-[validation-plugin] validateForwardToConsistency: forwardTo target "b" requires params [id] not available in source route "a"
+[validation-plugin] validateRoutePropertiesStore: route "a" defaultParams must be a plain object, got array
 ```
 
 ## See Also

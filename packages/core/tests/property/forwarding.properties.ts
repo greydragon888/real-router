@@ -181,3 +181,262 @@ describe("forwardState cycle detection over generative cycles (#4)", () => {
     },
   );
 });
+
+// =============================================================================
+// A table is refused exactly when a route's URL cannot open the target of its
+// static forwardTo (#2572)
+//
+// The oracle is the navigation itself, over the same table with each `forwardTo`
+// spelled as a callback: registration does not judge a callback, and a
+// navigation folds the same `defaultParams` along a chain of either kind. So the
+// twin says which URLs of the table fail, and the property holds the refusal to
+// that — one too many, one too few and one that names a healthy forward alike.
+//
+// The root path arrives after the table, as it has to in an application, and the
+// router is started last: a param only the root path can bind is judged there.
+// =============================================================================
+
+/** What a route's path holds after its first segment, and the slots of its URL. */
+const TAILS = {
+  "": [],
+  "/:x": ["x"],
+  "/:x/:y": ["x", "y"],
+  "/*y": ["y"],
+  // A splat with a segment after it is in no URL.
+  "/*x/tail": [],
+} as const;
+
+const arbForwardingRoute = fc.record({
+  tail: fc.constantFrom(...(Object.keys(TAILS) as (keyof typeof TAILS)[])),
+  query: fc.constantFrom("", "?x", "?y", "?x&y"),
+  /** A `~` path starts the URL over, so it repeats the root path's param. */
+  startsOver: fc.boolean(),
+  defaults: fc.record(
+    {
+      x: fc.constantFrom("7", 0, false, "", null, undefined),
+      y: fc.constantFrom("7", 0, false, "", null, undefined),
+    },
+    { requiredKeys: [] },
+  ),
+  /** How far down the table the forward leads, if it leads anywhere. */
+  forwards: fc.constantFrom(0, 1, 1, 2),
+});
+
+const arbForwardingTable = fc.record({
+  rows: fc.array(arbForwardingRoute, { minLength: 3, maxLength: 5 }),
+  rootPath: fc.constantFrom("", "/:lang", "?x&y", "/:lang?y"),
+});
+
+type ForwardingTable =
+  typeof arbForwardingTable extends fc.Arbitrary<infer T> ? T : never;
+
+/** The table, each forward a name or a callback answering it. */
+function forwardingRoutes(
+  { rows, rootPath }: ForwardingTable,
+  kind: Hop,
+): (Route & { slots: readonly string[] })[] {
+  return rows.map(({ tail, query, startsOver, defaults, forwards }, i) => {
+    const target = forwards > 0 && i + forwards < rows.length;
+    const next = `r${i + forwards}`;
+    // A default may not name a query param of its own route, and the root path
+    // declares its own for every route.
+    const queryNames = `${query}${rootPath.split("?", 2)[1] ?? ""}`;
+    const own = Object.entries(defaults).filter(
+      ([key]) => !queryNames.includes(key) || tail.includes(key),
+    );
+
+    return {
+      name: `r${i}`,
+      path: startsOver
+        ? `~/r${i}/:lang${tail}${query}`
+        : `/r${i}${tail}${query}`,
+      slots: startsOver ? ["lang", ...TAILS[tail]] : TAILS[tail],
+      defaultParams: Object.fromEntries(own),
+      ...(target && { forwardTo: kind === "static" ? next : () => next }),
+    };
+  });
+}
+
+/** The routes a navigation enters by their own URL and cannot follow. */
+function unfollowed(table: ForwardingTable): string[] {
+  const routes = forwardingRoutes(table, "dynamic");
+  const router = createRouter(
+    routes.map(({ slots: _slots, ...route }) => route),
+  );
+  const api = getPluginApi(router);
+
+  api.setRootPath(table.rootPath);
+
+  return routes
+    .filter(({ name, slots, forwardTo }) => {
+      if (forwardTo === undefined) {
+        return false;
+      }
+
+      const params = Object.fromEntries(
+        ["lang", ...slots].map((slot) => [slot, "5"]),
+      );
+
+      try {
+        return api.matchPath(router.buildPath(name, params)) === undefined;
+      } catch {
+        return true;
+      }
+    })
+    .map(({ name }) => name);
+}
+
+interface TableRefusal {
+  readonly door: "createRouter" | "setRootPath" | "start";
+  readonly message: string;
+}
+
+/** What refuses the table on its way to a running router, if anything does. */
+async function tableRefusal(
+  table: ForwardingTable,
+): Promise<TableRefusal | undefined> {
+  let door: TableRefusal["door"] = "createRouter";
+
+  try {
+    const router = createRouter(
+      forwardingRoutes(table, "static").map(
+        ({ slots: _slots, ...route }) => route,
+      ),
+      { allowNotFound: true, logger: { level: "none" } },
+    );
+
+    door = "setRootPath";
+    getPluginApi(router).setRootPath(table.rootPath);
+    door = "start";
+    await router.start("/none-of-the-table");
+    router.dispose();
+
+    return undefined;
+  } catch (error) {
+    return { door, message: (error as Error).message };
+  }
+}
+
+/** The route a refusal calls the source of what stops the navigation. */
+const blamedBy = (message: string): string | undefined =>
+  /source route "(r\d)"|of route "(r\d)", whose `forwardTo`/u
+    .exec(message)
+    ?.slice(1)
+    .find((name) => name !== undefined);
+
+/**
+ * Whether the root path could still fill the forward of `name`: it leads from a
+ * route without `~` to one with it. The doors leave no other forward to `start()`.
+ */
+function isOpenToRootPath(table: ForwardingTable, name: string): boolean {
+  const routes = new Map(
+    forwardingRoutes(table, "static").map((route) => [route.name, route]),
+  );
+  const source = routes.get(name)!;
+  let end = source;
+
+  while (end.forwardTo !== undefined) {
+    end = routes.get(end.forwardTo as string)!;
+  }
+
+  return !source.path.startsWith("~") && end.path.startsWith("~");
+}
+
+const SAMPLES = 1000;
+
+/** How many of the samples meet each refusal, and each way a forward is filled. */
+const reached = {
+  "createRouter: unfilled": 0,
+  "createRouter: misplaced": 0,
+  "setRootPath: misplaced": 0,
+  "start: unfilled": 0,
+  "misplaced: a param of the URL": 0,
+  "misplaced: a default": 0,
+  "followed: through a default": 0,
+  "followed: through the root path": 0,
+  "followed: past a route on the way": 0,
+};
+
+type Reached = keyof typeof reached;
+
+function refusedAs({ door, message }: TableRefusal): Reached[] {
+  if (message.includes("requires params")) {
+    return [`${door}: unfilled` as Reached];
+  }
+
+  return [
+    `${door}: misplaced` as Reached,
+    message.includes("given in the URL")
+      ? "misplaced: a param of the URL"
+      : "misplaced: a default",
+  ];
+}
+
+/** What a table that is followed would lose without, one part at a time. */
+function followedThrough(table: ForwardingTable): Reached[] {
+  const withoutDefaults = {
+    ...table,
+    rows: table.rows.map((row) => ({ ...row, defaults: {} })),
+  };
+  const routes = forwardingRoutes(table, "static");
+  const forwarding = new Set(
+    routes
+      .filter(({ forwardTo }) => forwardTo !== undefined)
+      .map(({ name }) => name),
+  );
+  const ways: [Reached, boolean][] = [
+    ["followed: through a default", unfollowed(withoutDefaults).length > 0],
+    [
+      "followed: through the root path",
+      unfollowed({ ...table, rootPath: "" }).length > 0,
+    ],
+    [
+      "followed: past a route on the way",
+      routes.some(({ forwardTo }) => forwarding.has(forwardTo as string)),
+    ],
+  ];
+
+  return ways.filter(([, met]) => met).map(([way]) => way);
+}
+
+describe("registration judges a static forward as the navigation will (#2572)", () => {
+  test.prop([arbForwardingTable], { numRuns: NUM_RUNS.thorough })(
+    "a table is refused exactly when a route's URL cannot open the target of its static forwardTo",
+    async (table) => {
+      const broken = unfollowed(table);
+      const refusal = await tableRefusal(table);
+      const blamed = blamedBy(refusal?.message ?? "");
+
+      if (broken.length === 0) {
+        expect(refusal).toBeUndefined();
+      } else {
+        expect(broken).toContain(blamed);
+        expect(
+          refusal?.door !== "start" || isOpenToRootPath(table, blamed!),
+        ).toBe(true);
+      }
+    },
+  );
+
+  it("the tables meet each refusal at each door, and each way a forward is filled", async () => {
+    for (const table of await fc.sample(arbForwardingTable, {
+      numRuns: SAMPLES,
+      seed: 2572,
+    })) {
+      const refusal = await tableRefusal(table);
+
+      for (const met of refusal === undefined
+        ? followedThrough(table)
+        : refusedAs(refusal)) {
+        reached[met]++;
+      }
+    }
+
+    for (const [kind, count] of Object.entries(reached)) {
+      expect({ kind, met: count >= SAMPLES / 100 }).toStrictEqual({
+        kind,
+        met: true,
+      });
+    }
+  });
+});

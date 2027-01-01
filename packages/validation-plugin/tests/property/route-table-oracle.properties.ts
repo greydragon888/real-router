@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
@@ -10,27 +12,21 @@ import { NUM_RUNS } from "./helpers";
 import type { Params, Route, Router } from "@real-router/core";
 
 /**
- * The plugin's verdict on a route table, held to bare core's runtime (#2577).
+ * The plugin's verdict on a route table, held to bare core's (#2577).
  *
- * A case builds a table under a root path, runs one operation at one of five
- * doors, and runs it twice: on a router with the plugin and on one without. Bare
- * core's resulting table is healthy when every route builds through
- * `buildNavigationState` with its own params, and the path it builds matches back
- * to the same route with the same ones. A route's own params are the `:param`s
- * bound on the way to it and the splat its URL ends with. The plugin owes a
- * refusal exactly when that table is not healthy.
+ * A case builds a table under a root path, runs one operation at one of seven
+ * doors and starts the router, once with the plugin and once without. Three
+ * things are owed:
  *
- * ⚑ `KNOWN_DIVERGENCES` lists the ways the plugin still answers otherwise, each
- * with the issue that removes it. A divergence of any other kind fails the
- * property. A row that nothing in the anchor's sample reaches fails the anchor,
- * so a fix deletes its row and the list only shrinks.
+ * - the two routers give one verdict, at the same call;
+ * - a table they take works: every route builds through `buildNavigationState`
+ *   with its own params, and the path it builds matches back to the same route
+ *   with the same ones. A route's own params are the `:param`s bound on the way
+ *   to it and the splat its URL ends with;
+ * - a table they refuse does not. Registration judges no callback, so the same
+ *   table with each `forwardTo` a callback answering the same name is refused
+ *   for something else, or it holds a route that does not work.
  */
-const KNOWN_DIVERGENCES: Readonly<Record<string, `#${number}`>> = {
-  "refuses: the forward's target is itself a forward": "#2577",
-  "refuses: defaultParams fill the param": "#2572",
-  "accepts: a path param is forwarded into a name the target declares as query":
-    "#2577",
-};
 
 // =============================================================================
 // Generator
@@ -40,9 +36,8 @@ const PARAMS = ["id", "user-id", "ид", "1d"] as const;
 
 type Param = (typeof PARAMS)[number];
 
-const ROOT_PATHS = ["", "/app", "/:lang"] as const;
-
-type RootPath = (typeof ROOT_PATHS)[number];
+/** The root paths; `*` stands for the first of the two names of the case. */
+const ROOTS = ["", "/app", "/:lang", "/:lang?*", "?*"] as const;
 
 type PathKind =
   | "static"
@@ -53,15 +48,21 @@ type PathKind =
   | "absolute"
   | "absoluteParam";
 
+type Codec = "decodeParams" | "encodeParams";
+
+/** One of the two param names a case is drawn with, so that its routes meet. */
+type NamePick = 0 | 1;
+
 interface Shape {
   readonly kind: PathKind;
-  readonly param: Param;
+  readonly param: NamePick;
   /** Whether an absolute path repeats the param of a root path that binds one. */
   readonly repeatsRoot: boolean;
   readonly defaults: {
-    readonly key: Param;
-    readonly value: string | undefined;
+    readonly key: NamePick;
+    readonly value: string | null | undefined;
   } | null;
+  readonly codec: Codec | null;
   readonly children: readonly Shape[];
 }
 
@@ -70,35 +71,59 @@ interface ForwardPick {
   readonly short: boolean;
 }
 
-const DOORS = [
-  "createRouter",
+interface PatchShape {
+  readonly route: number;
+  /** Whether the patch sets the route's forward, takes it away or leaves it. */
+  readonly forward: "set" | "clear" | "leave";
+  readonly target: number;
+  readonly defaults: NamePick | null;
+  /** The codec the patch takes away, or gives to a route without it. */
+  readonly codec: Codec | null;
+}
+
+/** The doors a whole table comes through, and those that change one. */
+const TABLE_DOORS = ["createRouter", "setRootPath"] as const;
+const CHANGE_DOORS = [
   "add",
   "addUnderParent",
   "replace",
   "update",
+  "remove",
 ] as const;
 
-type Door = (typeof DOORS)[number];
+type Door = (typeof TABLE_DOORS | typeof CHANGE_DOORS)[number];
 
 interface CaseInput {
   readonly door: Door;
-  readonly rootPath: RootPath;
+  readonly root: (typeof ROOTS)[number];
+  readonly names: readonly Param[];
   readonly table: readonly Shape[];
   readonly batch: readonly Shape[];
   readonly forwards: readonly (ForwardPick | null)[];
-  readonly parentPick: number;
-  readonly updatePick: readonly [number, number];
-  readonly patchDefaults: Param | null;
+  /** The parent of `addUnderParent`, and the route of `remove`. */
+  readonly routePick: number;
+  readonly patch: PatchShape;
 }
 
-const paramArbitrary = fc.constantFrom(...PARAMS);
+const namePickArbitrary = fc.constantFrom<NamePick[]>(0, 1);
+
+const codecArbitrary = fc.constantFrom<(Codec | null)[]>(
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  "decodeParams",
+  "encodeParams",
+);
 
 const defaultsArbitrary = fc.oneof(
   { arbitrary: fc.constant(null), weight: 3 },
   {
     arbitrary: fc.record({
-      key: paramArbitrary,
-      value: fc.constantFrom("7", "7", "7", "7", "7", "7", undefined),
+      key: namePickArbitrary,
+      value: fc.constantFrom("7", "7", "7", "7", "", null, undefined),
     }),
     weight: 1,
   },
@@ -110,9 +135,10 @@ const shapeArbitrary = (
 ): fc.Arbitrary<Shape> =>
   fc.record({
     kind: fc.constantFrom(...kinds),
-    param: paramArbitrary,
+    param: namePickArbitrary,
     repeatsRoot: fc.constantFrom(true, true, true, false),
     defaults: defaultsArbitrary,
+    codec: codecArbitrary,
     children,
   });
 
@@ -143,17 +169,26 @@ const topShapeArbitrary = shapeArbitrary(
   ),
 );
 
+const pickArbitrary = fc.nat({ max: 30 });
+
 const caseArbitrary: fc.Arbitrary<CaseInput> = fc.record({
-  door: fc.constantFrom(...DOORS),
-  rootPath: fc.constantFrom(...ROOT_PATHS),
+  // Twice the weight for a door that changes a table: the cases whose table is
+  // refused before the change judge nothing there.
+  door: fc.constantFrom<Door[]>(
+    ...TABLE_DOORS,
+    ...CHANGE_DOORS,
+    ...CHANGE_DOORS,
+  ),
+  root: fc.constantFrom(...ROOTS),
+  names: fc.shuffledSubarray([...PARAMS], { minLength: 2, maxLength: 2 }),
   table: fc.array(topShapeArbitrary, { minLength: 2, maxLength: 3 }),
   batch: fc.array(topShapeArbitrary, { minLength: 1, maxLength: 2 }),
   forwards: fc.array(
     fc.oneof(
-      { arbitrary: fc.constant(null), weight: 2 },
+      { arbitrary: fc.constant(null), weight: 1 },
       {
         arbitrary: fc.record({
-          target: fc.nat({ max: 30 }),
+          target: pickArbitrary,
           short: fc.constantFrom(false, false, false, true),
         }),
         weight: 1,
@@ -161,43 +196,58 @@ const caseArbitrary: fc.Arbitrary<CaseInput> = fc.record({
     ),
     { minLength: 16, maxLength: 16 },
   ),
-  parentPick: fc.nat({ max: 30 }),
-  updatePick: fc.tuple(fc.nat({ max: 30 }), fc.nat({ max: 30 })),
-  patchDefaults: fc.option(paramArbitrary, { nil: null }),
+  routePick: pickArbitrary,
+  patch: fc.record({
+    route: pickArbitrary,
+    forward: fc.constantFrom("set", "set", "clear", "leave"),
+    target: pickArbitrary,
+    defaults: fc.option(namePickArbitrary, { nil: null }),
+    codec: codecArbitrary,
+  }),
 });
 
 // =============================================================================
 // A case, made concrete
 // =============================================================================
 
+/** Stands for a codec, so that a case stays data until a router takes it. */
+const CODEC = "codec";
+
 interface RouteDef {
   name: string;
   path: string;
-  forwardTo?: string;
-  defaultParams?: Params;
+  forwardTo?: string | undefined;
+  defaultParams?: Params | undefined;
+  decodeParams?: typeof CODEC | undefined;
+  encodeParams?: typeof CODEC | undefined;
   children?: RouteDef[];
 }
 
+/** What `update` writes to a route; `null` takes the field away. */
+type Patch = {
+  [K in "forwardTo" | "defaultParams" | Codec]?: NonNullable<
+    RouteDef[K]
+  > | null;
+};
+
 type Operation =
-  | { readonly door: "createRouter" }
+  | { readonly door: "createRouter" | "setRootPath" }
   | { readonly door: "add" | "replace"; readonly batch: RouteDef[] }
   | {
       readonly door: "addUnderParent";
       readonly batch: RouteDef[];
       readonly parent: string;
     }
-  | {
-      readonly door: "update";
-      readonly name: string;
-      readonly patch: { forwardTo: string; defaultParams?: Params };
-    };
+  | { readonly door: "update"; readonly name: string; readonly patch: Patch }
+  | { readonly door: "remove"; readonly name: string };
 
 interface Case {
-  readonly rootPath: RootPath;
+  readonly rootPath: string;
   readonly table: RouteDef[];
   readonly operation: Operation;
 }
 
+/** The page a table starts with, and the plainest target of a forward. */
 const HOME: RouteDef = { name: "home", path: "/" };
 const TABLE_NAMES = ["a", "b", "c"] as const;
 const BATCH_NAMES = ["m", "n"] as const;
@@ -205,55 +255,69 @@ const BATCH_NAMES = ["m", "n"] as const;
 const BATCH_NAMES_UNDER_PARENT = ["m", "a"] as const;
 const CHILD_NAMES = ["x", "y"] as const;
 
-function pathOf(name: string, shape: Shape, rootPath: RootPath): string {
-  const repeated = rootPath === "/:lang" && shape.repeatsRoot ? rootPath : "";
+/** What every route of a case is drawn against. */
+type Scope = Pick<CaseInput, "root" | "names">;
 
-  switch (shape.kind) {
+function pathOf(
+  name: string,
+  { kind, param: pick, repeatsRoot }: Shape,
+  { root, names }: Scope,
+): string {
+  const param = names[pick];
+  const repeated = root.startsWith("/:lang") && repeatsRoot ? "/:lang" : "";
+
+  switch (kind) {
     case "static": {
       return `/${name}`;
     }
     case "param": {
-      return `/${name}/:${shape.param}`;
+      return `/${name}/:${param}`;
     }
     case "splat": {
-      return `/${name}/*${shape.param}`;
+      return `/${name}/*${param}`;
     }
     case "query": {
-      return `/${name}?${shape.param}`;
+      return `/${name}?${param}`;
     }
     case "markedQuery": {
-      return `/${name}?:${shape.param}`;
+      return `/${name}?:${param}`;
     }
     case "absolute": {
       return `~/${name}${repeated}`;
     }
     case "absoluteParam": {
-      return `~/${name}${repeated}/:${shape.param}`;
+      return `~/${name}${repeated}/:${param}`;
     }
   }
 }
 
-function routeOf(name: string, shape: Shape, rootPath: RootPath): RouteDef {
-  const route: RouteDef = { name, path: pathOf(name, shape, rootPath) };
+function routeOf(name: string, shape: Shape, scope: Scope): RouteDef {
+  const route: RouteDef = { name, path: pathOf(name, shape, scope) };
 
   if (shape.defaults !== null) {
-    route.defaultParams = { [shape.defaults.key]: shape.defaults.value };
+    route.defaultParams = {
+      [scope.names[shape.defaults.key]]: shape.defaults.value,
+    };
+  }
+
+  if (shape.codec !== null) {
+    route[shape.codec] = CODEC;
   }
 
   if (shape.children.length > 0) {
-    route.children = shape.children.map((child, i) =>
-      routeOf(CHILD_NAMES[i], child, rootPath),
-    );
+    route.children = routesOf(shape.children, CHILD_NAMES, scope);
   }
 
   return route;
 }
 
-const routesOf = (
+function routesOf(
   shapes: readonly Shape[],
   names: readonly string[],
-  rootPath: RootPath,
-): RouteDef[] => shapes.map((shape, i) => routeOf(names[i], shape, rootPath));
+  scope: Scope,
+): RouteDef[] {
+  return shapes.map((shape, i) => routeOf(names[i], shape, scope));
+}
 
 function walk(
   routes: readonly RouteDef[],
@@ -268,36 +332,40 @@ function walk(
   }
 }
 
-function fullNamesOf(routes: readonly RouteDef[], prefix = ""): string[] {
-  const names: string[] = [];
-
-  walk(routes, prefix, (_route, fullName) => {
-    names.push(fullName);
-  });
-
-  return names;
-}
-
-interface Forwards {
-  readonly picks: CaseInput["forwards"];
-  /** Whether a pick may name its target by the short name. */
-  readonly shortNames: boolean;
-}
-
-/**
- * Gives the routes static forwards, one pick per route in walk order, starting
- * at pick `from`. Returns the next pick.
- */
-function assignForwards(
+/** Every route by its full name, a top-level one named under `prefix`. */
+function byName(
   routes: readonly RouteDef[],
-  prefix: string,
-  targets: readonly string[],
-  { picks, shortNames }: Forwards,
-  from: number,
-): number {
-  let next = from;
+  prefix = "",
+): Map<string, RouteDef> {
+  const found = new Map<string, RouteDef>();
 
   walk(routes, prefix, (route, fullName) => {
+    found.set(fullName, route);
+  });
+
+  return found;
+}
+
+const fullNamesOf = (routes: readonly RouteDef[], prefix = ""): string[] => [
+  ...byName(routes, prefix).keys(),
+];
+
+/**
+ * Gives the routes static forwards among `names` and the home page, one pick per
+ * route in walk order, starting at pick `from`. Returns the next pick. Under a
+ * parent a pick may name its target by the short name.
+ */
+function assignForwards(
+  picks: CaseInput["forwards"],
+  from: number,
+  routes: readonly RouteDef[],
+  names: readonly string[],
+  parent = "",
+): number {
+  const targets = [HOME.name, ...names];
+  let next = from;
+
+  walk(routes, parent, (route, fullName) => {
     const pick = picks[next % picks.length];
 
     next++;
@@ -310,7 +378,7 @@ function assignForwards(
 
     if (target !== fullName) {
       route.forwardTo =
-        shortNames && pick.short
+        parent !== "" && pick.short
           ? target.slice(target.lastIndexOf(".") + 1)
           : target;
     }
@@ -319,120 +387,287 @@ function assignForwards(
   return next;
 }
 
-function caseOf(input: CaseInput): Case {
-  const { rootPath } = input;
-  const table = routesOf(input.table, TABLE_NAMES, rootPath);
-  const tableNames = fullNamesOf(table);
-  const fullNamed: Forwards = { picks: input.forwards, shortNames: false };
+/** The `update` of a case, against the routes of its table. */
+function updateOf(
+  routes: ReadonlyMap<string, RouteDef>,
+  { patch: shape, names }: CaseInput,
+): Operation {
+  const routeNames = [...routes.keys()];
+  const name = routeNames[shape.route % routeNames.length];
+  const patch: Patch = {};
 
-  switch (input.door) {
-    case "createRouter": {
-      assignForwards(table, "", tableNames, fullNamed, 0);
+  if (shape.forward === "set") {
+    const others = [HOME.name, ...routeNames].filter((other) => other !== name);
 
-      return { rootPath, table, operation: { door: "createRouter" } };
+    patch.forwardTo = others[shape.target % others.length];
+  } else if (shape.forward === "clear") {
+    patch.forwardTo = null;
+  }
+
+  if (shape.defaults !== null) {
+    patch.defaultParams = { [names[shape.defaults]]: "7" };
+  }
+
+  if (shape.codec !== null) {
+    patch[shape.codec] =
+      routes.get(name)?.[shape.codec] === undefined ? CODEC : null;
+  }
+
+  return { door: "update", name, patch };
+}
+
+/** The operation of a case, on a table that holds `drawn` besides the home page. */
+function operationOf(
+  input: CaseInput,
+  drawn: readonly RouteDef[],
+  firstPick: number,
+): Operation {
+  const { door, forwards: picks, routePick } = input;
+  const routes = byName(drawn);
+  const tableNames = [...routes.keys()];
+
+  switch (door) {
+    case "createRouter":
+    case "setRootPath": {
+      return { door };
     }
-    case "update": {
-      assignForwards(table, "", tableNames, fullNamed, 0);
-
-      const name = tableNames[input.updatePick[0] % tableNames.length];
-      const others = tableNames.filter((other) => other !== name);
-      const forwardTo = others[input.updatePick[1] % others.length];
-      const patch: { forwardTo: string; defaultParams?: Params } = {
-        forwardTo,
-      };
-
-      if (input.patchDefaults !== null) {
-        patch.defaultParams = { [input.patchDefaults]: "7" };
-      }
-
-      return { rootPath, table, operation: { door: "update", name, patch } };
-    }
+    case "add":
     case "replace": {
-      const batch = routesOf(input.batch, BATCH_NAMES, rootPath);
+      const batch = routesOf(input.batch, BATCH_NAMES, input);
+      const own = fullNamesOf(batch);
+      const names = door === "add" ? [...tableNames, ...own] : own;
 
-      assignForwards(batch, "", fullNamesOf(batch), fullNamed, 0);
+      assignForwards(picks, firstPick, batch, names);
 
-      return { rootPath, table, operation: { door: "replace", batch } };
-    }
-    case "add": {
-      const batch = routesOf(input.batch, BATCH_NAMES, rootPath);
-      const targets = [...tableNames, ...fullNamesOf(batch)];
-      const next = assignForwards(table, "", tableNames, fullNamed, 0);
-
-      assignForwards(batch, "", targets, fullNamed, next);
-
-      return { rootPath, table, operation: { door: "add", batch } };
+      return { door, batch: door === "add" ? batch : [HOME, ...batch] };
     }
     case "addUnderParent": {
-      const parent = tableNames[input.parentPick % tableNames.length];
-      const batch = routesOf(input.batch, BATCH_NAMES_UNDER_PARENT, rootPath);
-      const targets = [...tableNames, ...fullNamesOf(batch, parent)];
-      const next = assignForwards(table, "", tableNames, fullNamed, 0);
+      const parent = tableNames[routePick % tableNames.length];
+      const batch = routesOf(input.batch, BATCH_NAMES_UNDER_PARENT, input);
+      const names = [...tableNames, ...fullNamesOf(batch, parent)];
 
-      assignForwards(
-        batch,
-        parent,
-        targets,
-        { picks: input.forwards, shortNames: true },
-        next,
+      assignForwards(picks, firstPick, batch, names, parent);
+
+      return { door, batch, parent };
+    }
+    case "update": {
+      return updateOf(routes, input);
+    }
+    case "remove": {
+      const targets = [...routes.values()].flatMap(
+        ({ forwardTo }) => forwardTo ?? [],
       );
+      // The end of a chain of two forwards, when there is one: its removal
+      // leaves the first of them where the second began.
+      const ends = targets.flatMap(
+        (target) => routes.get(target)?.forwardTo ?? [],
+      );
+      const names = [ends, targets, tableNames].find(
+        (candidates) => candidates.length > 0,
+      )!;
 
-      return {
-        rootPath,
-        table,
-        operation: { door: "addUnderParent", batch, parent },
-      };
+      return { door, name: names[routePick % names.length] };
+    }
+  }
+}
+
+function caseOf(input: CaseInput): Case {
+  const { door, root, names, forwards: picks } = input;
+  const drawn = routesOf(input.table, TABLE_NAMES, input);
+  // `replace` discards the table it starts from, its forwards with it.
+  const firstPick =
+    door === "replace"
+      ? 0
+      : assignForwards(picks, 0, drawn, fullNamesOf(drawn));
+
+  return {
+    rootPath: root.replace("*", () => names[0]),
+    table: [HOME, ...drawn],
+    operation: operationOf(input, drawn, firstPick),
+  };
+}
+
+/** `routes` without `name`, what is under it and the forwards that lead there. */
+function withoutRoute(
+  routes: readonly RouteDef[],
+  name: string,
+  prefix = "",
+): RouteDef[] {
+  return routes.flatMap(({ forwardTo, children = [], ...kept }) => {
+    const fullName = `${prefix}${kept.name}`;
+
+    return fullName === name
+      ? []
+      : [
+          {
+            ...kept,
+            forwardTo: `${forwardTo}.`.startsWith(`${name}.`)
+              ? undefined
+              : forwardTo,
+            children: withoutRoute(children, name, `${fullName}.`),
+          },
+        ];
+  });
+}
+
+/** The table an operation leaves when nothing refuses it. */
+function tableAfter({ table, operation }: Case): RouteDef[] {
+  const after = structuredClone(table);
+
+  switch (operation.door) {
+    case "createRouter":
+    case "setRootPath": {
+      return after;
+    }
+    case "add": {
+      return [...after, ...structuredClone(operation.batch)];
+    }
+    case "replace": {
+      return structuredClone(operation.batch);
+    }
+    case "addUnderParent": {
+      const parent = byName(after).get(operation.parent)!;
+
+      parent.children = [
+        ...(parent.children ?? []),
+        ...structuredClone(operation.batch),
+      ];
+
+      return after;
+    }
+    case "update": {
+      const { name, patch } = operation;
+
+      for (const [field, value] of Object.entries(patch)) {
+        Object.assign(byName(after).get(name)!, {
+          [field]: value ?? undefined,
+        });
+      }
+
+      return after;
+    }
+    case "remove": {
+      return withoutRoute(after, operation.name);
     }
   }
 }
 
 // =============================================================================
-// The two routers
+// The two routers, and the one whose forwards nobody judges
 // =============================================================================
 
-// Each router is handed its own copy, so the two never share an object.
-const copied = (routes: readonly RouteDef[]): Route[] =>
-  structuredClone(routes) as Route[];
+/** How a table spells its forwards: by name, or as callbacks answering it. */
+type Spelling = "name" | "callback";
 
-const withHome = (routes: readonly RouteDef[]): Route[] =>
-  copied([HOME, ...routes]);
+const passThrough: NonNullable<Route["decodeParams"]> = (channels) => channels;
+
+/** `fields` as one router takes them, sharing no object with another's. */
+const handedOver = (fields: object, spelling: Spelling): object =>
+  Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([field, value]: [string, unknown]) => {
+        if (value === CODEC) {
+          return [field, passThrough];
+        }
+
+        if (field === "children") {
+          return [field, routesFrom(value as RouteDef[], spelling)];
+        }
+
+        return field === "forwardTo" && spelling === "callback"
+          ? [field, () => value]
+          : [field, structuredClone(value)];
+      }),
+  );
+
+function routesFrom(
+  routes: readonly RouteDef[],
+  spelling: Spelling = "name",
+): Route[] {
+  return routes.map((route) => handedOver(route, spelling) as Route);
+}
+
+const OPTIONS = { allowNotFound: true, logger: { level: "none" } } as const;
+
+/** A URL of no table, so that `start()` opens none of the routes it judges. */
+const NOWHERE = "/none/of/the/table";
 
 function operate(router: Router, operation: Operation): void {
   const routes = getRoutesApi(router);
 
   switch (operation.door) {
-    case "createRouter": {
+    case "createRouter":
+    case "setRootPath": {
       return;
     }
     case "add": {
-      routes.add(copied(operation.batch));
+      routes.add(routesFrom(operation.batch));
 
       return;
     }
     case "addUnderParent": {
-      routes.add(copied(operation.batch), { parent: operation.parent });
+      routes.add(routesFrom(operation.batch), { parent: operation.parent });
 
       return;
     }
     case "replace": {
-      routes.replace(withHome(operation.batch));
+      routes.replace(routesFrom(operation.batch));
 
       return;
     }
     case "update": {
-      routes.update(operation.name, structuredClone(operation.patch));
+      routes.update(operation.name, handedOver(operation.patch, "name"));
+
+      return;
+    }
+    case "remove": {
+      routes.remove(operation.name);
     }
   }
 }
 
-/** The error an operation throws, or `null` when it completes. */
-function thrownBy(run: () => void): Error | null {
-  try {
-    run();
+interface Refusal {
+  /** The call that refuses the case. */
+  readonly call: Door | "usePlugin" | "start";
+  readonly message: string;
+}
 
-    return null;
+/**
+ * The router a case leaves running, or what refused the case on the way. `null`
+ * when that is the table another door starts from: `createRouter` and
+ * `setRootPath` are the doors that judge it.
+ */
+async function outcomeOf(
+  { rootPath, table, operation: { door }, operation }: Case,
+  withPlugin: boolean,
+): Promise<Router | Refusal | null> {
+  let call: Refusal["call"] = "createRouter";
+  let isJudged = TABLE_DOORS.some((tableDoor) => tableDoor === door);
+
+  try {
+    const router = createRouter(routesFrom(table), OPTIONS);
+    const setUp = [
+      ["setRootPath", () => getPluginApi(router).setRootPath(rootPath)],
+      ["usePlugin", () => withPlugin && router.usePlugin(validationPlugin())],
+    ] as const;
+
+    for (const [next, run] of door === "setRootPath"
+      ? setUp.toReversed()
+      : setUp) {
+      call = next;
+      run();
+    }
+
+    isJudged = true;
+    call = door;
+    operate(router, operation);
+    call = "start";
+    await router.start(NOWHERE);
+
+    return router;
   } catch (error) {
-    return error as Error;
+    return isJudged ? { call, message: (error as Error).message } : null;
   }
 }
 
@@ -545,138 +780,119 @@ const breakagesOf = (router: Router): Breakage[] =>
     .map((name) => breakageOf(router, name))
     .filter((breakage) => breakage !== null);
 
+const MISPLACED_PARAM = /declares `([^`]+)` as a query param/u;
+
+/**
+ * Whether a codec answers for what stops a forward: registration then promises
+ * nothing about it, and neither does the oracle. Either codec may fill a param.
+ * Only the source's may move one, and only one its URL carries.
+ */
+function isCodecAnswered(
+  router: Router,
+  { route, message }: Breakage,
+): boolean {
+  const routes = getRoutesApi(router);
+  const source = routes.get(route);
+  let end = source;
+
+  while (typeof end?.forwardTo === "string") {
+    end = routes.get(end.forwardTo);
+  }
+
+  if (end === source) {
+    return false;
+  }
+
+  const isDecoded = source?.decodeParams !== undefined;
+  const misplaced = MISPLACED_PARAM.exec(message)?.[1];
+
+  return misplaced === undefined
+    ? MISSING_PARAM.test(message) &&
+        (isDecoded || end?.encodeParams !== undefined)
+    : isDecoded && Object.hasOwn(ownParamsOf(router, route), misplaced);
+}
+
+/** Whether the table a case asks for works, its forwards judged by nobody. */
+function worksUnjudged(testCase: Case): boolean {
+  try {
+    const router = createRouter(
+      routesFrom(tableAfter(testCase), "callback"),
+      OPTIONS,
+    );
+
+    getPluginApi(router).setRootPath(testCase.rootPath);
+
+    return breakagesOf(router).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 // =============================================================================
-// The verdict, and what a divergence is
+// The verdict
 // =============================================================================
 
 type Verdict =
   | { readonly kind: "skipped" }
-  | { readonly kind: "agree" | "bothRefuse" | "correctRefusal" }
-  | { readonly kind: "divergent"; readonly mechanisms: readonly string[] };
+  | { readonly kind: "taken"; readonly router: Router }
+  | ({ readonly kind: "refused" } & Refusal)
+  | { readonly kind: "divergent"; readonly what: string };
 
-const FORWARD_PARAMS =
-  /forwardTo target "([^"]+)" requires params \[([^\]]*)\].* source route "([^"]+)"/u;
+const printed = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item === undefined ? "<undefined>" : item,
+  );
 
-function holdsAny(bag: Params | undefined, keys: readonly string[]): boolean {
-  return bag !== undefined && keys.some((key) => bag[key] !== undefined);
-}
+const divergent = (what: string): Verdict => ({ kind: "divergent", what });
 
-/** Which registered way, if any, a false refusal of `message` is. */
-function refusalMechanisms(router: Router, message: string): string[] {
-  const match = FORWARD_PARAMS.exec(message);
+const isRefusal = (outcome: Router | Refusal): outcome is Refusal =>
+  "call" in outcome;
 
-  if (match === null) {
-    return [`refuses: ${message}`];
-  }
+const worded = (outcome: Router | Refusal): string =>
+  isRefusal(outcome)
+    ? `refuses it at ${outcome.call}: ${outcome.message}`
+    : "takes it";
 
-  const [, target, list, source] = match;
-  const routes = getRoutesApi(router);
-  const keys = list.split(", ");
-  const mechanisms: string[] = [];
+async function judge(testCase: Case): Promise<Verdict> {
+  const bare = await outcomeOf(testCase, false);
+  const plugged = await outcomeOf(testCase, true);
 
-  if (typeof routes.get(target)?.forwardTo === "string") {
-    mechanisms.push("refuses: the forward's target is itself a forward");
-  }
-
-  if (
-    holdsAny(routes.get(source)?.defaultParams, keys) ||
-    holdsAny(routes.get(target)?.defaultParams, keys)
-  ) {
-    mechanisms.push("refuses: defaultParams fill the param");
-  }
-
-  return mechanisms.length > 0 ? mechanisms : [`refuses: ${message}`];
-}
-
-/** Which registered way, if any, a breakage the plugin accepted is. */
-function breakageMechanism(breakage: Breakage): string {
-  if (
-    breakage.how === "build" &&
-    breakage.message.includes("as a query param")
-  ) {
-    return "accepts: a path param is forwarded into a name the target declares as query";
-  }
-
-  return `accepts: ${breakage.how} of "${breakage.route}": ${breakage.message}`;
-}
-
-// A refusal carries a bracketed head (`[router.addRoute] …`); an internal error
-// does not.
-const isRefusal = (error: Error): boolean => error.message.startsWith("[");
-
-/** A router over `table`, or `null` when bare core refuses the table itself. */
-function routerOver(
-  rootPath: RootPath,
-  table: readonly RouteDef[],
-): Router | null {
-  try {
-    const router = createRouter(withHome(table));
-
-    getPluginApi(router).setRootPath(rootPath);
-
-    return router;
-  } catch {
-    return null;
-  }
-}
-
-function judge({ rootPath, table, operation }: Case): Verdict {
-  const bareRouter = routerOver(rootPath, table);
-  const plugged = routerOver(rootPath, table);
-
-  if (bareRouter === null || plugged === null) {
+  if (bare === null || plugged === null) {
     return { kind: "skipped" };
   }
 
-  const bareError = thrownBy(() => {
-    operate(bareRouter, operation);
-  });
-  const installError = thrownBy(() => plugged.usePlugin(validationPlugin()));
+  if (isRefusal(bare)) {
+    if (!isRefusal(plugged) || plugged.call !== bare.call) {
+      return divergent(`core ${worded(bare)}; the plugin ${worded(plugged)}`);
+    }
 
-  if (installError !== null && operation.door !== "createRouter") {
-    return { kind: "skipped" };
+    // A refusal carries a bracketed head (`[router.addRoute] …`); an internal
+    // error does not.
+    if (!bare.message.startsWith("[") || !plugged.message.startsWith("[")) {
+      return divergent(`core throws ${bare.message}, and ${plugged.message}`);
+    }
+
+    return worksUnjudged(testCase)
+      ? divergent(`both refuse a table that works: ${bare.message}`)
+      : { kind: "refused", ...bare };
   }
 
-  const pluginError =
-    installError ??
-    thrownBy(() => {
-      operate(plugged, operation);
-    });
-
-  if (pluginError !== null && !isRefusal(pluginError)) {
-    return {
-      kind: "divergent",
-      mechanisms: [`throws: ${pluginError.message}`],
-    };
+  if (isRefusal(plugged)) {
+    return divergent(`core takes the table; the plugin ${worded(plugged)}`);
   }
 
-  if (bareError !== null) {
-    return pluginError === null
-      ? {
-          kind: "divergent",
-          mechanisms: [`accepts what bare core refuses: ${bareError.message}`],
-        }
-      : { kind: "bothRefuse" };
-  }
+  const broken = breakagesOf(bare).filter(
+    (breakage) => !isCodecAnswered(bare, breakage),
+  );
 
-  const breakages = breakagesOf(bareRouter);
-
-  if (pluginError !== null) {
-    return breakages.length > 0
-      ? { kind: "correctRefusal" }
-      : {
-          kind: "divergent",
-          mechanisms: refusalMechanisms(bareRouter, pluginError.message),
-        };
-  }
-
-  return breakages.length > 0
-    ? {
-        kind: "divergent",
-        mechanisms: breakages.map((breakage) => breakageMechanism(breakage)),
-      }
-    : { kind: "agree" };
+  return broken.length > 0
+    ? divergent(`both take a table that does not work: ${printed(broken)}`)
+    : { kind: "taken", router: bare };
 }
+
+// =============================================================================
+// What a case is a witness of
+// =============================================================================
 
 const NON_WORD_PARAM = /:(?:user-id|ид|1d)/u;
 
@@ -702,6 +918,8 @@ function dropsParam(paths: ReadonlyMap<string, string>, name: string): boolean {
     .some((param) => !kept.includes(param));
 }
 
+const UNDER_PARENT = "a forward inside a batch under a parent (#2566)";
+const NON_WORD = "a forward with a param name that is not a word (#2569)";
 const DROPPED_PARAM = "a `~` route that drops a param bound above it (#2570)";
 const ROOT_PARAM =
   "a forward to a `~` route that repeats the root path's param (#2570)";
@@ -714,190 +932,246 @@ const INNER_SPLAT = "a forward to a route below a splat (#2570)";
  * forward to a route whose URL carries other params than the routes it is under
  * declare (#2570). Counted so that their return stays in reach.
  */
-function witnessesOf({ rootPath, table, operation }: Case): string[] {
+function witnessesOf(testCase: Case): string[] {
+  const { rootPath, operation } = testCase;
+  const routes = byName(tableAfter(testCase));
   const paths = new Map<string, string>([["", rootPath]]);
   const forwards: [string, string][] = [];
-  const collect = (routes: readonly RouteDef[], prefix: string): void => {
-    walk(routes, prefix, (route, fullName) => {
-      paths.set(fullName, route.path);
 
-      if (route.forwardTo !== undefined) {
-        forwards.push([fullName, route.forwardTo]);
-      }
-    });
-  };
+  for (const [name, { path, forwardTo }] of routes) {
+    paths.set(name, path);
 
-  collect(table, "");
-
-  if (operation.door === "add" || operation.door === "replace") {
-    collect(operation.batch, "");
-  } else if (operation.door === "addUnderParent") {
-    collect(operation.batch, operation.parent);
-  }
-
-  const found: string[] = [];
-  const parent = operation.door === "addUnderParent" ? operation.parent : "";
-
-  if (
-    parent !== "" &&
-    forwards.some(
-      ([source, target]) =>
-        source.startsWith(`${parent}.`) && target.startsWith(`${parent}.`),
-    )
-  ) {
-    found.push("a forward inside a batch under a parent (#2566)");
-  }
-
-  if (
-    forwards.some(([source, target]) =>
-      [paths.get(source), paths.get(target)].some(
-        (path) => path !== undefined && NON_WORD_PARAM.test(path),
-      ),
-    )
-  ) {
-    found.push("a forward with a param name that is not a word (#2569)");
-  }
-
-  if (
-    [...paths].some(
-      ([name, path]) => path.startsWith("~") && dropsParam(paths, name),
-    )
-  ) {
-    found.push(DROPPED_PARAM);
+    if (forwardTo !== undefined) {
+      forwards.push([name, forwardTo]);
+    }
   }
 
   const targets = forwards.map(([, target]) => target);
+  const parent = operation.door === "addUnderParent" ? operation.parent : null;
+  const shapes: readonly (readonly [string, boolean])[] = [
+    [
+      UNDER_PARENT,
+      parent !== null &&
+        forwards.some((ends) =>
+          ends.every((end) => end.startsWith(`${parent}.`)),
+        ),
+    ],
+    [
+      NON_WORD,
+      forwards.flat().some((end) => NON_WORD_PARAM.test(paths.get(end) ?? "")),
+    ],
+    [
+      DROPPED_PARAM,
+      [...paths].some(
+        ([name, path]) => path.startsWith("~") && dropsParam(paths, name),
+      ),
+    ],
+    [
+      ROOT_PARAM,
+      boundBy(":", rootPath).length > 0 &&
+        targets.some((target) => /^~.*\/:lang/u.test(paths.get(target) ?? "")),
+    ],
+    [
+      INNER_SPLAT,
+      targets.some((target) =>
+        pathsAbove(paths, target).some((path) => boundBy("*", path).length > 0),
+      ),
+    ],
+  ];
 
-  if (
-    rootPath === "/:lang" &&
-    targets.some((target) => /^~.*\/:lang/u.test(paths.get(target) ?? ""))
-  ) {
-    found.push(ROOT_PARAM);
-  }
-
-  if (
-    targets.some((target) =>
-      pathsAbove(paths, target).some((path) => boundBy("*", path).length > 0),
-    )
-  ) {
-    found.push(INNER_SPLAT);
-  }
-
-  return found;
+  return shapes.filter(([, met]) => met).map(([shape]) => shape);
 }
 
-const printed = (value: unknown): string =>
-  JSON.stringify(value, (_key, item: unknown) =>
-    item === undefined ? "<undefined>" : item,
+const BY_DEFAULT = "a forward whose param a default fills (#2572)";
+const BY_ROOT = "a forward whose param the root path fills (#2572)";
+const PAST_ROUTE = "a forward past a route it could not stop at (#2572)";
+
+/**
+ * What the forwards of a table that works would fail without. A judgement that
+ * leaves one of them out refuses the table falsely.
+ */
+function followedThrough(testCase: Case): string[] {
+  if (!worksUnjudged(testCase)) {
+    return [];
+  }
+
+  const targets = new Set(
+    [...byName(tableAfter(testCase)).values()].map((route) => route.forwardTo),
   );
+  const edited = (edit: (route: RouteDef, name: string) => void): Case => {
+    const table = tableAfter(testCase);
+
+    walk(table, "", edit);
+
+    return { ...testCase, table, operation: { door: "createRouter" } };
+  };
+  const ways: readonly (readonly [string, Case])[] = [
+    [
+      BY_DEFAULT,
+      edited((route) => {
+        delete route.defaultParams;
+      }),
+    ],
+    [BY_ROOT, { ...testCase, rootPath: "" }],
+    [
+      PAST_ROUTE,
+      edited((route, name) => {
+        if (targets.has(name)) {
+          delete route.forwardTo;
+        }
+      }),
+    ],
+  ];
+
+  return ways.filter(([, rest]) => !worksUnjudged(rest)).map(([way]) => way);
+}
+
+/** What a table says of each route, in one form for a router's and a case's. */
+const described = (
+  routes: readonly (readonly [string, RouteDef | Route | undefined])[],
+): object =>
+  Object.fromEntries(
+    routes.map(([name, route]) => [
+      name,
+      {
+        forwardTo: route?.forwardTo,
+        defaultParams: JSON.stringify(route?.defaultParams ?? {}),
+        decodes: route?.decodeParams !== undefined,
+        encodes: route?.encodeParams !== undefined,
+      },
+    ]),
+  );
+
+/** Whether the router holds the table its case asks for, as `tableAfter` has it. */
+function isModelled(testCase: Case, router: Router): boolean {
+  const routes = getRoutesApi(router);
+
+  return isDeepStrictEqual(
+    described(
+      routeNamesOf(router).map((name) => [name, routes.get(name)] as const),
+    ),
+    described([...byName(tableAfter(testCase))]),
+  );
+}
+
+/** What is wrong with a verdict, each with the case it is about. */
+function faultsOf(testCase: Case, verdict: Verdict): string[] {
+  const faults: string[] = [];
+
+  if (verdict.kind === "divergent") {
+    faults.push(verdict.what);
+  } else if (verdict.kind === "taken") {
+    if (witnessesOf(testCase).includes(DROPPED_PARAM)) {
+      faults.push("both take a `~` route that drops a param bound above it");
+    }
+
+    if (!isModelled(testCase, verdict.router)) {
+      faults.push("the router holds another table than `tableAfter` says");
+    }
+  }
+
+  return faults.map((fault) => `${fault} — in ${printed(testCase)}`);
+}
+
+const UNFILLED = "a forward refused for a param nothing fills (#2572)";
+const MISPLACED =
+  "a forward refused for a name the target declares as query (#2572)";
+
+/** What a refusal of a forward's params is counted under; none for another. */
+function refusedForward({ call, message }: Refusal): string[] {
+  const why = [
+    [UNFILLED, "requires params ["],
+    [MISPLACED, "whose `forwardTo` leads to it"],
+  ].find(([, words]) => message.includes(words))?.[0];
+
+  return why === undefined ? [] : [why, `refused forwards: ${call}`];
+}
+
+/**
+ * What a case is counted towards. A table refused for another reason says
+ * nothing of its forwards.
+ */
+function countedFor(testCase: Case, verdict: Verdict): string[] {
+  const shapes = witnessesOf(testCase);
+
+  if (verdict.kind !== "refused") {
+    return [...shapes, ...followedThrough(testCase)];
+  }
+
+  const refused = refusedForward(verdict);
+
+  return refused.length > 0
+    ? [...shapes, ...refused]
+    : shapes.filter((shape) => shape === DROPPED_PARAM);
+}
 
 // =============================================================================
 // Properties
 // =============================================================================
 
-describe("the plugin's verdict on a route table, against bare core's runtime (#2577)", () => {
+describe("the plugin's verdict on a route table, held to bare core's (#2577)", () => {
   test.prop([caseArbitrary], { numRuns: NUM_RUNS.thorough * 5 })(
-    "every divergence is a registered way",
-    (input) => {
-      const concrete = caseOf(input);
-      const verdict = judge(concrete);
-      const unregistered =
-        verdict.kind === "divergent"
-          ? verdict.mechanisms
-              .filter(
-                (mechanism) => !Object.hasOwn(KNOWN_DIVERGENCES, mechanism),
-              )
-              .map((mechanism) => `${mechanism} — in ${printed(concrete)}`)
-          : [];
+    "the two agree, take what works and refuse what does not",
+    async (input) => {
+      const testCase = caseOf(input);
+      const verdict = await judge(testCase);
 
-      expect(unregistered).toStrictEqual([]);
+      expect(faultsOf(testCase, verdict)).toStrictEqual([]);
     },
   );
 
-  it("the oracle answers both ways, every door is run, and every row is still reached", async () => {
-    const SAMPLES = 2000;
+  it("both verdicts are common, and every door, refusal and shape is reached", async () => {
+    const SAMPLES = 3000;
     const seen = new Map<string, number>();
-    const doors = new Map<string, number>();
-    const misnamed: string[] = [];
-    const count = (tally: Map<string, number>, key: string): void => {
-      tally.set(key, (tally.get(key) ?? 0) + 1);
+    const faults: string[] = [];
+    const count = (kinds: readonly string[]): void => {
+      for (const kind of kinds) {
+        seen.set(kind, (seen.get(kind) ?? 0) + 1);
+      }
     };
 
     for (const input of await fc.sample(caseArbitrary, {
       numRuns: SAMPLES,
       seed: 2577,
     })) {
-      const concrete = caseOf(input);
-      const verdict = judge(concrete);
+      const testCase = caseOf(input);
+      const verdict = await judge(testCase);
 
       if (verdict.kind === "skipped") {
         continue;
       }
 
-      count(doors, input.door);
-
-      const witnesses = witnessesOf(concrete);
-
-      for (const witness of witnesses) {
-        count(seen, witness);
-      }
-
-      if (witnesses.includes(DROPPED_PARAM) && verdict.kind !== "bothRefuse") {
-        misnamed.push(printed(concrete));
-      }
-
-      if (verdict.kind === "divergent") {
-        for (const mechanism of verdict.mechanisms) {
-          count(seen, mechanism);
-        }
-      } else {
-        count(seen, verdict.kind);
-      }
+      faults.push(...faultsOf(testCase, verdict));
+      count([verdict.kind, input.door, ...countedFor(testCase, verdict)]);
     }
 
-    // The oracle says yes and says no: most tables are healthy and both routers
-    // accept them, and the plugin refuses tables bare core leaves broken.
-    expect(seen.get("agree")).toBeGreaterThanOrEqual(SAMPLES / 8);
-    expect(seen.get("correctRefusal")).toBeGreaterThanOrEqual(SAMPLES / 25);
-    expect(seen.get("bothRefuse")).toBeGreaterThanOrEqual(SAMPLES / 60);
+    const floors: readonly (readonly [string, number])[] = [
+      ["taken", SAMPLES / 8],
+      ["refused", SAMPLES / 10],
+      ...[...TABLE_DOORS, ...CHANGE_DOORS].map(
+        (door) => [door, SAMPLES / 30] as const,
+      ),
+      [UNDER_PARENT, SAMPLES / 300],
+      [NON_WORD, SAMPLES / 20],
+      [DROPPED_PARAM, SAMPLES / 100],
+      [ROOT_PARAM, SAMPLES / 100],
+      [INNER_SPLAT, SAMPLES / 100],
+      [BY_DEFAULT, SAMPLES / 200],
+      [BY_ROOT, SAMPLES / 300],
+      [PAST_ROUTE, SAMPLES / 100],
+      [UNFILLED, SAMPLES / 100],
+      [MISPLACED, SAMPLES / 200],
+      ...[...TABLE_DOORS, ...CHANGE_DOORS, "start"].map(
+        (door) => [`refused forwards: ${door}`, SAMPLES / 1000] as const,
+      ),
+    ];
 
-    const below = (
-      tally: Map<string, number>,
-      floors: readonly (readonly [string, number])[],
-    ): string[] =>
+    expect(
       floors
-        .filter(([key, floor]) => (tally.get(key) ?? 0) < floor)
-        .map(([key]) => key);
-
-    expect(
-      below(
-        doors,
-        DOORS.map((door) => [door, SAMPLES / 30]),
-      ),
+        .filter(([kind, floor]) => (seen.get(kind) ?? 0) < floor)
+        .map(([kind]) => kind),
     ).toStrictEqual([]);
-    expect(
-      below(seen, [
-        ["a forward inside a batch under a parent (#2566)", SAMPLES / 200],
-        [
-          "a forward with a param name that is not a word (#2569)",
-          SAMPLES / 20,
-        ],
-        [DROPPED_PARAM, SAMPLES / 100],
-        [ROOT_PARAM, SAMPLES / 100],
-        [INNER_SPLAT, SAMPLES / 100],
-      ]),
-    ).toStrictEqual([]);
-    // Both routers refuse a dropped param, so the witness names no other case.
-    expect(misnamed).toStrictEqual([]);
-    expect(
-      below(
-        seen,
-        Object.keys(KNOWN_DIVERGENCES).map((mechanism) => [mechanism, 1]),
-      ).map(
-        (mechanism) =>
-          `nothing reaches "${mechanism}" any more: if ${KNOWN_DIVERGENCES[mechanism]} fixed it, delete the row`,
-      ),
-    ).toStrictEqual([]);
+    expect(faults).toStrictEqual([]);
   });
 });
 
@@ -905,9 +1179,14 @@ describe("the plugin's verdict on a route table, against bare core's runtime (#2
 // Controls: the instrument, not the plugin
 // =============================================================================
 
-describe("the oracle and the classifier (#2577)", () => {
-  const bareRouterOf = (routes: RouteDef[]): Router =>
-    createRouter(withHome(routes));
+describe("the oracle (#2577)", () => {
+  const bareRouterOf = (routes: readonly RouteDef[]): Router =>
+    createRouter(routesFrom([HOME, ...routes]));
+  const registered = (...table: RouteDef[]): Case => ({
+    rootPath: "",
+    table,
+    operation: { door: "createRouter" },
+  });
 
   it("finds no breakage in a table whose forwards and paths work", () => {
     expect(
@@ -958,72 +1237,96 @@ describe("the oracle and the classifier (#2577)", () => {
     expect(ownParamsOf(router, "s.z")).toStrictEqual({ tail: "rest" });
   });
 
-  it("names a path param forwarded into a name the target declares as query", () => {
-    const router = bareRouterOf([
-      { name: "a", path: "/a?id" },
-      { name: "b", path: "/b/:id", forwardTo: "a" },
-    ]);
+  it("tells a forward a navigation follows from one it cannot, with nobody to refuse either", () => {
+    const source: RouteDef = { name: "c", path: "/c/:id", forwardTo: "d" };
 
-    expect(
-      breakagesOf(router).map((breakage) => breakageMechanism(breakage)),
-    ).toStrictEqual([
-      "accepts: a path param is forwarded into a name the target declares as query",
-    ]);
-  });
-
-  it("leaves a breakage of another kind unregistered", () => {
-    const router = bareRouterOf([
-      { name: "d", path: "/d/:id" },
-      { name: "c", path: "/c", forwardTo: "d" },
-    ]);
-    const [breakage] = breakagesOf(router);
-
-    expect(Object.hasOwn(KNOWN_DIVERGENCES, breakageMechanism(breakage))).toBe(
-      false,
-    );
-    // A param the URL loses is another kind too (#2570).
-    expect(
-      Object.hasOwn(
-        KNOWN_DIVERGENCES,
-        breakageMechanism({ route: "c", how: "roundtrip", message: "id" }),
+    expect({
+      filled: worksUnjudged(registered(source, { name: "d", path: "/d/:id" })),
+      unfilled: worksUnjudged(
+        registered(source, { name: "d", path: "/d/:id/:tab" }),
       ),
-    ).toBe(false);
+      misplaced: worksUnjudged(
+        registered(source, { name: "d", path: "/d?id" }),
+      ),
+    }).toStrictEqual({ filled: true, unfilled: false, misplaced: false });
   });
 
-  it("names the refusals by the table bare core holds", () => {
-    const router = bareRouterOf([
-      { name: "b", path: "/b" },
-      { name: "a", path: "/a/:id", forwardTo: "b" },
-      { name: "f", path: "/f", forwardTo: "a" },
-      { name: "d", path: "/d/:id", defaultParams: { id: "7" } },
-      { name: "c", path: "/c", forwardTo: "d" },
-      { name: "q", path: "/q/:id" },
-      { name: "s", path: "/s", forwardTo: "q" },
-    ]);
-    const refusal = (target: string, source: string): string =>
-      `[router.addRoute] forwardTo target "${target}" requires params [id] that are not available in source route "${source}"`;
+  it("promises nothing about a forward a codec answers for", async () => {
+    const codecs: readonly Pick<RouteDef, Codec>[] = [
+      {},
+      { decodeParams: CODEC },
+      { encodeParams: CODEC },
+    ];
+    /** The verdict without a codec, with the source's and with the target's. */
+    const verdictsOn = (
+      page: Omit<RouteDef, "name">,
+      source: Omit<RouteDef, "name">,
+    ): Promise<string[]> =>
+      Promise.all(
+        codecs.map(async ({ decodeParams, encodeParams }) => {
+          const { kind } = await judge(
+            registered(
+              { name: "d", ...page, encodeParams },
+              { name: "c", ...source, forwardTo: "d", decodeParams },
+            ),
+          );
 
-    expect(refusalMechanisms(router, refusal("a", "f"))).toStrictEqual([
-      "refuses: the forward's target is itself a forward",
-    ]);
-    expect(refusalMechanisms(router, refusal("d", "c"))).toStrictEqual([
-      "refuses: defaultParams fill the param",
-    ]);
-    expect(refusalMechanisms(router, refusal("q", "s"))).toStrictEqual([
-      `refuses: ${refusal("q", "s")}`,
-    ]);
+          return kind;
+        }),
+      );
+
+    await expect(
+      verdictsOn({ path: "/d/:id" }, { path: "/c" }),
+    ).resolves.toStrictEqual(["refused", "taken", "taken"]);
+    await expect(
+      verdictsOn({ path: "/d?id" }, { path: "/c/:id" }),
+    ).resolves.toStrictEqual(["refused", "taken", "refused"]);
+    await expect(
+      verdictsOn({ path: "/d?id" }, { path: "/c", defaultParams: { id: "7" } }),
+    ).resolves.toStrictEqual(["refused", "refused", "refused"]);
   });
 
-  it("runs the plugin on the plugged router: it refuses a forward bare core leaves unbuildable", () => {
-    expect(
+  it("excuses a codec for what it can change, and for nothing else", () => {
+    const excused = (source: object, page: object): boolean[] => {
+      const router = bareRouterOf([
+        { name: "d", path: "/d/:id", ...page },
+        { name: "c", path: "/c/:id", forwardTo: "d", ...source },
+      ]);
+
+      return [
+        "Missing required param 'tab'",
+        "declares `id` as a query param",
+        "declares `tab` as a query param",
+        "another route takes the URL",
+      ].map((message) =>
+        isCodecAnswered(router, { route: "c", how: "build", message }),
+      );
+    };
+
+    expect({
+      none: excused({}, {}),
+      source: excused({ decodeParams: CODEC }, {}),
+      target: excused({}, { encodeParams: CODEC }),
+    }).toStrictEqual({
+      none: [false, false, false, false],
+      source: [true, true, false, false],
+      target: [true, false, false, false],
+    });
+  });
+
+  it("runs the plugin on one of the two routers: what it alone refuses is a divergence", async () => {
+    await expect(
       judge({
         rootPath: "",
-        table: [{ name: "d", path: "/d/:id" }],
+        table: [HOME],
         operation: {
           door: "add",
-          batch: [{ name: "c", path: "/c", forwardTo: "d" }],
+          batch: [{ name: "c", path: "/c", defaultParams: [] as never }],
         },
       }),
-    ).toStrictEqual({ kind: "correctRefusal" });
+    ).resolves.toStrictEqual({
+      kind: "divergent",
+      what: 'core takes the table; the plugin refuses it at add: [router.addRoute] defaultParams must be an object for route "c", got array[0]',
+    });
   });
 });

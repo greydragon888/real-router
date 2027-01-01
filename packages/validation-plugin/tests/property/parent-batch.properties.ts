@@ -27,9 +27,9 @@ import type { Route, Router } from "@real-router/core";
  *
  * Each case names its params either as words (`:id`, `:pid`) or not
  * (`:user-id`, `:p-id`). When `k` or `p` carries a name that is not a word, the
- * two spellings read it through different doors — `k` is the table's under
- * `{ parent }` and the batch's in the nested spelling — and both doors read it
- * as core does (#2569). The reach anchor counts the inputs that reach a forward
+ * two spellings bring it through different doors — `k` is the table's under
+ * `{ parent }` and the batch's in the nested spelling — and core reads it alike
+ * through both (#2569). The reach anchor counts the inputs that reach a forward
  * read through both doors: to a `k` carrying the routes' param, or from under a
  * `p` carrying the one a top-level target needs.
  */
@@ -304,7 +304,7 @@ const isNonWord = (path: string | undefined): boolean =>
  * at fault was reached: a batch refused for another reason first never reaches
  * it.
  *
- * ⚠ A witness is reach, not a guaranteed catch. A plugin that got one of the
+ * ⚠ A witness is reach, not a guaranteed catch. A check that got one of the
  * first four ways wrong answers differently on every counted input, since only
  * the `{ parent }` spelling depends on them; a misreading of names affects both
  * spellings, and an earlier forward misread alike in both can hide the one the

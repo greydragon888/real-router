@@ -28,6 +28,8 @@ import {
 } from "../OptionsNamespace";
 import { DEFAULT_ROUTE_NAME } from "./constants";
 import { recordEncoderThrow } from "./encoderThrows";
+import { collectStaticChain, foldChainDefaults } from "./forwardChain";
+import { assertForwardsFollowable } from "./forwardRule";
 import {
   describeRouteName,
   locationParamsMatch,
@@ -340,8 +342,16 @@ export class RoutesNamespace<
   // Route tree operations
   // =========================================================================
 
-  setRootPath(newRootPath: string): void {
-    applyRootPath(this.#store, newRootPath);
+  setRootPath(newRootPath: string, isActive: boolean): void {
+    applyRootPath(this.#store, newRootPath, isActive);
+  }
+
+  /** `start()`'s own question: the doors leave open what the root path may fill. */
+  assertForwardsFollowable(): void {
+    assertForwardsFollowable(this.#store.matcher, this.#store.config, {
+      method: "start",
+      isActive: true,
+    });
   }
 
   hasRoute(name: string): boolean {
@@ -763,7 +773,7 @@ export class RoutesNamespace<
       // concatenate without repeating a hop.
       return this.#layerChainDefaults(
         target,
-        [...this.#collectStaticChain(name), ...chain],
+        [...collectStaticChain(this.#store.config.forwardMap, name), ...chain],
         ownParams as P,
         resolvedSearch,
       );
@@ -772,7 +782,7 @@ export class RoutesNamespace<
     if (staticForward !== name) {
       return this.#layerChainDefaults(
         staticForward,
-        this.#collectStaticChain(name),
+        collectStaticChain(this.#store.config.forwardMap, name),
         params,
         resolvedSearch,
       );
@@ -1179,35 +1189,15 @@ export class RoutesNamespace<
   }
 
   /**
-   * Every node on a `forwardTo` chain that FORWARDS, in walk order — the
-   * terminal is excluded (its own defaults belong to the state builder, #1549).
-   * `forwardMap` is proven acyclic at registration (`refreshForwardMap` runs
-   * `resolveForwardChain`, which throws on a cycle), so the walk terminates.
-   */
-  #collectStaticChain(name: string): string[] {
-    const chain: string[] = [];
-    let current = name;
-
-    while (hasOwn(this.#store.config.forwardMap, current)) {
-      chain.push(current);
-      current = this.#store.config.forwardMap[current];
-    }
-
-    return chain;
-  }
-
-  /**
-   * Layers the defaults of every forwarding hop UNDER the caller's channels.
-   * Folding in walk order makes an EARLIER hop win over a later one (each merge
-   * puts the next hop's defaults below what is already accumulated), and the
-   * caller wins over all of them. Only the entered route was consulted before,
-   * so a default declared on an intermediate hop never reached the target and
-   * a required slot was left empty (#1566).
+   * Layers the defaults of every forwarding hop UNDER the caller's channels: the
+   * hops fold among themselves ({@link foldChainDefaults}), and the caller wins
+   * over all of them (#1566).
    *
    * Each slot IS its channel: a hop's `defaultParams` is the path channel and
    * its `defaultSearch` the query channel, whatever the resolved target
    * declares. A hop's `defaultParams` naming a key the TARGET declares with `?`
-   * is refused at the `forwardState` seam, where the target is finally known.
+   * is refused: by registration on a static chain (#2572), and at the
+   * `forwardState` seam where a callback has answered with the target.
    *
    * (#1570 routed this fold by the target's declaration for one release;
    * #1548 retired that with the rest of stage ②. The body below records
@@ -1223,25 +1213,13 @@ export class RoutesNamespace<
     params: P,
     search: S,
   ): { name: string; params: P; search: S } {
-    let hopDefaults: Params | undefined;
-    let hopSearchDefaults: SearchParams | undefined;
-
-    for (const routeName of chain) {
-      // `undefined` is absence on both sides (#1550 / #1551): a source default
-      // carrying `undefined` must not ride out of `forwardState` as an own key.
-      hopDefaults = mergeDefined(
-        this.#store.config.defaultParams[routeName] as Params | undefined,
-        hopDefaults,
-      );
-      // A hop's `defaultSearch` folds here beside `defaultParams` (#1549), and
-      // the symmetry is the point: each slot has to mean the same thing on a
-      // forwarding node and on a terminal, so neither can be live in one
-      // position and silently inert in the other.
-      hopSearchDefaults = mergeDefined(
-        this.#store.config.defaultSearch[routeName] as SearchParams | undefined,
-        hopSearchDefaults,
-      );
-    }
+    // A hop's `defaultSearch` folds beside its `defaultParams` (#1549), and the
+    // symmetry is the point: each slot has to mean the same thing on a
+    // forwarding node and on a terminal, so neither can be live in one position
+    // and silently inert in the other.
+    const { defaultParams, defaultSearch } = this.#store.config;
+    const hopDefaults = foldChainDefaults(chain, defaultParams);
+    const hopSearchDefaults = foldChainDefaults(chain, defaultSearch);
 
     // Each slot IS its channel — no split, here or anywhere else. A hop's
     // `defaultParams` is the path channel and its `defaultSearch` the query
@@ -1256,10 +1234,9 @@ export class RoutesNamespace<
     // they can: the slot they wrote is the channel they get.
     //
     // A hop whose `defaultParams` names a key the TARGET declares with `?` is
-    // still caught — not here, but at the `forwardState` seam, where the target
-    // is finally known and the check can name both routes. Registration cannot
-    // see it (a dynamic `forwardTo` has no target yet), which is exactly why
-    // that check lives at resolution rather than being guessed here.
+    // still caught — not here, but at the `forwardState` seam, where the check
+    // can name both routes. On a static chain registration has refused it
+    // (`forwardRule.ts`); a callback has no target until it answers.
     // No cross-channel withholding any more, and its removal is the point.
     // #1570 needed it because the split put a caller's params-twin and the
     // query half of the same default in DIFFERENT bags, where no merge ranks

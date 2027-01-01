@@ -105,9 +105,11 @@ Teardown calls `setRootPath(originalRootPath)` to restore the root path. When ca
 
 Interceptor removal (`#removeForwardStateInterceptor`) and `claim.release()` are called unconditionally before the try/catch.
 
-### Rollback on partial initialization failure
+### A table that carries a tracked key in its path channel fails the installation
 
-The constructor registers side effects in order: `setRootPath` → `addInterceptor("forwardState")`. If either step throws, the catch block calls the already-registered unsubscriber and restores the original root path before re-throwing. This path is marked `/* v8 ignore */` — it can't be triggered in normal usage.
+The constructor declares the keys on the root path, which makes each of them a query param of every route. Core refuses that root path when such a key arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. `usePlugin` then throws `Failed to initialize: …` with core's refusal as the `cause`. Core refuses before it changes anything, so the root path and the table stay as they were, and the constructor undoes nothing. `tests/functional/refused-key-2572.test.ts` holds both forms.
+
+⚠ The `"persistentParams"` namespace stays claimed, so the router takes no second installation of this plugin. Installing a plugin again where its installation threw is not supported (#2581).
 
 ### `initialParams` is frozen and shared across closures
 

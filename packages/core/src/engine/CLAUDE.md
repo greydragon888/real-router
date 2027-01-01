@@ -17,7 +17,7 @@ The rest of this file documents the **route-tree facade layer** (the src root â€
 | `createMatcher(options?)`             | Factory that creates a `SegmentMatcher` with search-params DI baked in                                                         |
 | `DEFAULT_QUERY_PARAMS`                | Default query string options (re-exported from `search-params`)                                                                |
 | `validateRoute(route, method, ...)`   | Batch route validation with cross-batch duplicate detection                                                                    |
-| `buildParamMeta(path)`                | The params a path declares (`urlParams`, `queryParams`); re-exported on `@real-router/core/validation` for the plugin (#2569)   |
+| `buildParamMeta(path)`                | The params a path declares (`urlParams`, `queryParams`); re-exported on `@real-router/core/validation` for the plugin releases already published |
 | `printsNoQueryKey(key, value, opts?)` | Whether the query build prints no key for `key` holding `value` (re-exported from `search-params`); on `@real-router/core/validation` for the plugin's codec diagnostic and `ssr-utils`' `getStaticPaths` (#3037) |
 | `validateRouteType(route, method)`    | Refuses a route definition that is not a plain object or that carries accessors; `guardRouteStructure` (`src/guards.ts`) calls it too |
 | `assertRouteCodecIsFunction(field, codec, routeName, method)` | Refuses a non-function `encodeParams` / `decodeParams`; `validateRoute` and bare-core registration each decide what counts as absent |
@@ -30,7 +30,7 @@ The rest of this file documents the **route-tree facade layer** (the src root â€
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `RouteTree`                                  | Immutable tree node with `name`, `path`, `children`, `paramMeta`                                                 |
 | `RouteDefinition`                            | Input format: `{ name, path, children? }`                                                                        |
-| `Matcher`                                    | Opaque type (backed by `SegmentMatcher`) with `match()`, `buildPath()`, `hasRoute()`, `getDeclaredQueryParams()` |
+| `Matcher`                                    | Opaque type (backed by `SegmentMatcher`) with `match()`, `buildPath()`, `hasRoute()`, `getDeclaredQueryParams()`, `getBuildParams()` |
 | `MatchResult`                                | Match output: `{ segments, params, search, meta }` â€” the path params and the query in their own bags             |
 | `RouteTreeState` / `RouteTreeStateMeta`      | State types used by core                                                                                         |
 | `RouteParams`                                | A route's params bag, `Record<string, any>`                                                                      |

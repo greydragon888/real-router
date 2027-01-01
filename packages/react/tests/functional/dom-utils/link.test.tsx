@@ -523,7 +523,8 @@ describe("<Link> through the adapter", () => {
     const ROUTES: Route[] = [
       { name: "home", path: "/" },
       { name: "item", path: "/item/:id?q" },
-      { name: "toItem", path: "/to-item", forwardTo: "item" },
+      // A callback: registration refuses a static forward nothing fills (#2572).
+      { name: "toItem", path: "/to-item", forwardTo: () => "item" },
       { name: "forward", path: "/forward", forwardTo: boom },
       { name: "toForward", path: "/to-forward", forwardTo: "forward" },
       { name: "encoder", path: "/encoder/:id", encodeParams: boom },

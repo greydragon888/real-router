@@ -50,7 +50,6 @@ import {
   warnPluginAfterStart,
 } from "./validators/plugins";
 import {
-  validateForwardToConsistency,
   validateRoutePropertiesStore,
   validateDependenciesStructure,
   validateLimitsConsistency,
@@ -119,14 +118,12 @@ const INSTALLED = new WeakSet<object>();
 
 /** What the walks of the published tree read of a node. */
 interface TreeNode {
-  path: string;
-  absolute: boolean;
   children: ReadonlyMap<string, TreeNode>;
 }
 
 /**
- * The two questions the validators ask about routes that already exist,
- * answered from the curated surface (#2382).
+ * The question the validators ask about routes that already exist, answered
+ * from the curated surface (#2382).
  */
 function createRouteLookup(api: PluginApi): RouteLookup {
   // ⚑ Existence WALKS the published tree rather than asking the matcher:
@@ -151,21 +148,6 @@ function createRouteLookup(api: PluginApi): RouteLookup {
 
       return true;
     },
-    pathsTo: (name) => {
-      // The root node's name is "", which has no segment to go down by.
-      const segments = name === "" ? [] : name.split(".");
-      let node = api.getTree() as TreeNode;
-      const paths = [node.path];
-
-      for (const segment of segments) {
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- asked only of a route the table holds
-        node = node.children.get(segment)!;
-        // The tree keeps an absolute path without its `~`.
-        paths.push(node.absolute ? `~${node.path}` : node.path);
-      }
-
-      return paths;
-    },
   };
 }
 
@@ -177,17 +159,16 @@ interface JoinedTable {
 }
 
 /**
- * The table a `replace()` batch joins (#2562): the root path, which `replace`
- * keeps, and no route. `add` extends the registered table and `replace` discards
- * it, so the route checks judge a replace batch as they judge the same batch
- * added to an empty router — `replace-batch.properties.ts` holds the two doors
- * to that.
+ * The table a `replace()` batch joins (#2562): it holds no route. `add` extends
+ * the registered table and `replace` discards it, so the route checks judge a
+ * replace batch as they judge the same batch added to an empty router —
+ * `replace-batch.properties.ts` holds the two doors to that.
  */
-const emptyTable = (api: PluginApi): JoinedTable => ({
+const EMPTY_TABLE: JoinedTable = {
   tree: undefined,
-  lookup: { hasRoute: () => false, pathsTo: () => [api.getRootPath()] },
+  lookup: { hasRoute: () => false },
   forwardMap: {},
-});
+};
 
 /**
  * Every top-level route, nested, as `RoutesApi.get` reports it — the config
@@ -254,11 +235,9 @@ export function validationPlugin<
 
     try {
       const routes = readRoutes(api, getRoutesApi(router));
-      const forwardMap = api.getForwardMap();
       const limits = api.getResolvedLimits();
       const options = api.getOptions();
 
-      validateForwardToConsistency(forwardMap, lookup);
       validateRoutePropertiesStore(routes);
       validateDependenciesStructure(limits);
       validateLimitsConsistency(
@@ -448,7 +427,7 @@ export function validationPlugin<
           batch as readonly Route[],
           "replaceRoutes",
           undefined,
-          () => emptyTable(api),
+          () => EMPTY_TABLE,
         );
       },
     );

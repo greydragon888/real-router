@@ -1494,7 +1494,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "packages/persistent-params-plugin/src/plugin.ts": {
     "#onTransitionSuccess › slot:newParams": NO,
-    "constructor › slot:removeForwardState": NO,
     "onTransitionSuccess › hook:onTransitionSuccess": NO,
     "PersistentParamsPlugin › slot:#persistentParams": NO,
   },

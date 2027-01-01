@@ -192,12 +192,12 @@ on, and a second registration on one throws
 `VALIDATION_PLUGIN_ALREADY_INSTALLED`.
 
 **`@real-router/core/validation` is the plugin's ONLY door to the engine.** It
-re-exports `validateRoute`, the path reader `buildParamMeta`, the query rule
-`printsNoQueryKey`, the async-callback rule `isAsyncFunction` and the
-`Matcher` / `RouteTree` types, so the plugin never
-imports `src/engine` directly. A guard test in the plugin blocks a `route-tree`
-import. `@real-router/ssr-utils` reads `printsNoQueryKey` through the same
-subpath.
+re-exports `validateRoute`, the query rule `printsNoQueryKey`, the
+async-callback rule `isAsyncFunction` and the `Matcher` / `RouteTree` types, so
+the plugin never imports `src/engine` directly. A guard test in the plugin
+blocks a `route-tree` import. `@real-router/ssr-utils` reads `printsNoQueryKey`
+through the same subpath, and the path reader `buildParamMeta` is there for the
+plugin releases already published, whose peer ranges admit this core.
 
 **Validation runs on the RAW argument, before interceptors** — which is why
 the plugin's check at `start:entry` deliberately permits `undefined`: a
@@ -560,7 +560,7 @@ The exit takes one of two roads, by whether the code that hands it the failure h
 | **Via FSM**          | An announced navigation failed                                                                                                                                                                                                                                   | Inside the band, `FAIL`, whose action emits `$$error`; for a cancellation, `CANCEL`, whose action emits `$$cancel` — unless it has already fired |
 | **Past the machine** | A failure before the announce — a refusal (`ROUTE_NOT_FOUND`, `SAME_STATES`, the P3 channel guard) or application code that throws there; a navigation ended inside its own announce, which is a cancellation; the 404 door's; an address that could not be read | Emits `$$error`, FSM state unchanged; a cancellation emits nothing                                                                               |
 
-A `start()` that fails before its navigation takes the second road, over a router that runs: an address that could not be read or that no route matches, or an interceptor that throws before `next()`. The first is reported by `RouterLifecycleNamespace`, a microtask after the address was read: an observer attached on the line after `start()` hears it, and a navigation that runs or has opened a page by then supersedes the start, so nobody is told of the address. The second is reported by `Router.#unwindFailedStart` at the end of the interceptor chain, once it has completed the launch. What an interceptor throws after `next()` has begun a navigation, or was refused, reaches the caller alone, and a `stop()` while the start is the router's last one outranks all of it: the start rejects with `TRANSITION_CANCELLED`. `failure-report-authority-3088.test.ts` holds the places that report.
+A `start()` that fails before its navigation takes the second road, over a router that runs: an address that could not be read or that no route matches, an interceptor that throws before `next()`, or a static `forwardTo` whose target the URL of its route cannot open. The first is reported by `RouterLifecycleNamespace`, a microtask after the address was read: an observer attached on the line after `start()` hears it, and a navigation that runs or has opened a page by then supersedes the start, so nobody is told of the address. The other two are reported by `Router.#unwindFailedStart` at the end of the interceptor chain, over a completed launch. What an interceptor throws after `next()` has begun a navigation, or was refused, reaches the caller alone, and a `stop()` while the start is the router's last one outranks all of it: the start rejects with `TRANSITION_CANCELLED`. `failure-report-authority-3088.test.ts` holds the places that report.
 
 A call the router refuses before it has a navigation is reported to nobody: one refused as `ROUTER_NOT_STARTED`, one made inside a window of the reentrancy ban, a `start()` refused as `ROUTER_ALREADY_STARTED`, and the facade's synchronous refusals.
 

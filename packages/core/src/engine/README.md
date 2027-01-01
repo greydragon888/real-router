@@ -19,8 +19,7 @@ import path.
   public entry point. Application code uses the router through `@real-router/core` (and its
   `/api`, `/types`, `/validation` subpaths).
 - The **only** in-repo consumer is core itself. `@real-router/validation-plugin` reaches the
-  engine functions it needs (`validateRoute`, `buildParamMeta`, `printsNoQueryKey`,
-  `isAsyncFunction`) through core's
+  engine functions it needs (`validateRoute`, `printsNoQueryKey`, `isAsyncFunction`) through core's
   `@real-router/core/validation` subpath, and `@real-router/ssr-utils` reaches `printsNoQueryKey`
   the same way — never by importing this directory
   ([#1301](https://github.com/greydragon888/real-router/issues/1301)); a plugin-level test refuses an
@@ -57,7 +56,7 @@ type-only import (`ARCHITECTURE.md` › Core Imports):
 | `createRouteTree(name, path, routes)`                                                                        | Build an immutable `RouteTree` from route definitions (always frozen) |
 | `createMatcher(options?)`                                                                                    | Create a `Matcher` with search-params DI baked in                     |
 | `validateRoute(route, method, …)`                                                                            | Batch route validation with cross-batch duplicate detection           |
-| `buildParamMeta(path)`                                                                                       | The params a path declares; re-exported for the plugin (#2569)        |
+| `buildParamMeta(path)`                                                                                       | The params a path declares; re-exported for published plugin releases |
 | `printsNoQueryKey(key, value, opts?)`                                                                        | Whether the query build prints no key for a value (#3037)             |
 | `validateRouteType(route, method)`                                                                           | Refuses a definition that is not a plain object or has accessors      |
 | `assertRouteCodecIsFunction(field, codec, routeName, method)`                                                | Refuses a non-function `encodeParams` / `decodeParams`                |

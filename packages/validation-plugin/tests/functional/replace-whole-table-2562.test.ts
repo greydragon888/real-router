@@ -19,10 +19,11 @@ import type { Route, Router } from "@real-router/core";
  * ⚑ **A cell pins all three verdicts, not only the replace one.** Without the
  * plugin, the reference and the replace verdict agree on every row below, so a
  * cell that compared only those two would pass on a plugin that never ran. The
- * refusals below that bare core does not make are what prove it ran.
+ * refusals below that bare core words otherwise are what prove it ran.
  */
 
 const ACCEPTED = "accepted";
+const NEEDS_ID = `[router.addRoute] forwardTo target "target" requires params [id] that are not available in source route "x". Add them to its path, give them a value in its \`defaultParams\`, or return them from its \`decodeParams\`.`;
 const LOSES_LANG = `[router] Path "~/x" of route "x" drops ':lang' (bound by "/:lang"): the route's URL would read back without the value. Repeat ':lang' in the path, or declare the route where nothing above it binds ':lang'.`;
 
 interface Row {
@@ -159,8 +160,9 @@ const ROWS: readonly Row[] = [
       { name: "target", path: "/target/:id" },
       { name: "x", path: "/x", forwardTo: "target" },
     ],
-    plugin: `[router.addRoute] forwardTo target "target" requires params [id] that are not available in source route "x"`,
-    bare: ACCEPTED,
+    // Core's refusal (#2572): the plugin asks nothing about the params.
+    plugin: NEEDS_ID,
+    bare: NEEDS_ID,
   },
   {
     // The root survives `replace`, so an absolute path still leaves it. Core

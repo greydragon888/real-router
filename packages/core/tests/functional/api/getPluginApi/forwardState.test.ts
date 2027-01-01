@@ -280,16 +280,16 @@ describe("forwardState", () => {
     });
 
     it("refuses a hop's defaultParams the TARGET declares as a query param", async () => {
-      // Registration cannot catch this one: the hop's own declarations are
-      // clean, and only the resolved target says `?lang`. So the check lives at
-      // the seam, where the target is finally known — and the message names
-      // both routes, because the author looked at neither in isolation.
+      // Registration refuses this on a static forward (#2572). A callback's
+      // target is known once it has answered, so the seam checks it — and the
+      // message names both routes, because the author looked at neither in
+      // isolation.
       routesApi.add([
         { name: "m-dst", path: "/m-dst?lang" },
         {
           name: "m-src",
           path: "/m-src",
-          forwardTo: "m-dst",
+          forwardTo: () => "m-dst",
           defaultParams: { lang: "fr" },
         },
       ]);
@@ -297,6 +297,18 @@ describe("forwardState", () => {
       await expect(
         router.navigate("m-src", {}, undefined, { reload: true }),
       ).rejects.toThrow(/"m-dst" declares `lang`[\s\S]*from "m-src"/);
+    });
+
+    it("refuses a caller's param the target of a STATIC forward declares as a query param", () => {
+      // Registration judges the table, and no table holds what a caller brings.
+      routesApi.add([
+        { name: "c-dst", path: "/c-dst?lang" },
+        { name: "c-src", path: "/c-src", forwardTo: "c-dst" },
+      ]);
+
+      expect(() =>
+        getPluginApi(router).forwardState("c-src", { lang: "fr" }),
+      ).toThrow(/"c-dst" declares `lang`[\s\S]*from "c-src"/);
     });
 
     it("layers an INTERMEDIATE hop's defaults across a multi-hop chain", async () => {

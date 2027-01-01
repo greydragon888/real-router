@@ -3,8 +3,6 @@
 import { raiser } from "@real-router/core/utils";
 import { isAsyncFunction } from "@real-router/core/validation";
 
-import { missingForwardParams } from "./forwardTo";
-
 import type { RouteLookup } from "./forwardTo";
 import type { LimitsConfig } from "@real-router/core";
 import type { RouterLogger } from "@real-router/core/types";
@@ -33,8 +31,8 @@ const objectEntries = Object.entries;
  * rollback.
  *
  * Every function takes FACTS read from the published surface (#2382): the
- * routes as `RoutesApi.get` reports them, the one-hop forward map, the resolved
- * limits, the dependency names. None of them receives a core store.
+ * routes as `RoutesApi.get` reports them, the resolved limits, the dependency
+ * names. None of them receives a core store.
  */
 
 /**
@@ -106,39 +104,7 @@ function assertNotAsync(fn: Function, label: string, routeName: string): void {
 }
 
 // =============================================================================
-// 1. validateForwardToConsistency
-// =============================================================================
-
-/**
- * Validates every one-hop forward: the source's URL carries every param the
- * target's needs.
- *
- * ⚠ Nothing else about a forward is asked here: core refuses a target the table
- * lacks, a cycle and a chain past its depth at every door that populates the
- * table, so a registered table holds none of them.
- *
- * @param forwardMap - The ONE-HOP forward map, from `PluginApi.getForwardMap()`
- * @param lookup - Paths of routes that already exist
- * @throws {Error} If param incompatibility is detected across a forwardTo pair
- */
-export function validateForwardToConsistency(
-  forwardMap: Readonly<Record<string, string>>,
-  lookup: RouteLookup,
-): void {
-  for (const [fromRoute, targetRoute] of objectEntries(forwardMap)) {
-    const missingParams = missingForwardParams(
-      lookup.pathsTo(fromRoute),
-      lookup.pathsTo(targetRoute),
-    );
-
-    if (missingParams.length > 0) {
-      throw atValidationPlugin.plain`validateForwardToConsistency: forwardTo target "${targetRoute}" requires params [${missingParams.join(", ")}] not available in source route "${fromRoute}"`;
-    }
-  }
-}
-
-// =============================================================================
-// 2. validateRouteProperties
+// 1. validateRouteProperties
 // =============================================================================
 
 /** Every entry of a default-bag slot is a plain object, or the route is bad. */
@@ -196,7 +162,7 @@ export function validateRoutePropertiesStore(
 }
 
 // =============================================================================
-// 3. validateDependenciesStructure
+// 2. validateDependenciesStructure
 // =============================================================================
 
 /**
@@ -227,7 +193,7 @@ export function validateDependenciesStructure(
 }
 
 // =============================================================================
-// 4. validateLimitsConsistency
+// 3. validateLimitsConsistency
 // =============================================================================
 
 /**
@@ -254,7 +220,7 @@ export function validateLimitsConsistency(
 }
 
 // =============================================================================
-// 5. validateResolvedDefaultRoute
+// 4. validateResolvedDefaultRoute
 // =============================================================================
 
 /**

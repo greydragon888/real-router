@@ -435,8 +435,8 @@ describe("pluginApi.matchPath Properties", () => {
         }),
       },
     ],
-    "a forward to a route with a param its source lacks": [
-      { name: "c", path: "/c/:v?q", forwardTo: "target" },
+    "a callback that forwards to a route with a param its source lacks": [
+      { name: "c", path: "/c/:v?q", forwardTo: () => "target" },
       { name: "target", path: "/t/:id" },
     ],
     "a forward to a route with the param of its source": [

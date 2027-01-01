@@ -281,6 +281,10 @@ const HOPS = new Map([
     "a dependency bag `wireNamespaces` fills",
   ],
   [
+    "namespaces/RoutesNamespace/forwardRule.ts › ForwardTable.queryNamesOf",
+    "its lookup is the route table's",
+  ],
+  [
     "namespaces/RoutesNamespace/readAddress.ts › readAddress()",
     "its `match` is core's own `matchPath`",
   ],

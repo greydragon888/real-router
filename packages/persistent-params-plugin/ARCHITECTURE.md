@@ -89,7 +89,7 @@ persistentParamsPluginFactory(params)   ← factory.ts
                 │           │  - api.claimContextNamespace("persistentParams")
                 │           │  - api.setRootPath(originalRootPath + "?" + paramNames.join("&"))
                 │           │  - api.addInterceptor("forwardState", ...)
-                │           │  - rollback on partial failure
+                │           │  - throws "Failed to initialize" when core refuses the root path
                 │           │
                 │           └── .getPlugin()  → Plugin { onTransitionSuccess, teardown }
                 │
@@ -162,23 +162,22 @@ export function persistentParamsPluginFactory(
 }
 ```
 
-### Constructor: Context Claim and Interceptor Registration with Rollback
+### Constructor: Context Claim, Root Path and Interceptor
 
-The constructor claims the `"persistentParams"` context namespace, then registers the interceptor and calls `setRootPath` inside a `try/catch`. If either step throws, an already-registered interceptor is removed and `setRootPath` is restored before re-throwing:
+The constructor claims the `"persistentParams"` context namespace, declares the keys on the root path, then registers the interceptor:
 
 ```typescript
 // plugin.ts constructor (simplified)
 try {
   api.setRootPath(`${originalRootPath}?${[...paramNamesSet].join("&")}`);
-  removeForwardState = api.addInterceptor("forwardState", ...);
 } catch (error) {
-  removeForwardState?.();
-  api.setRootPath(originalRootPath);
   throw new Error(`${ERROR_PREFIX} Failed to initialize: ...`, { cause: error });
 }
+
+this.#removeForwardStateInterceptor = api.addInterceptor("forwardState", ...);
 ```
 
-This guarantees the router is never left in a partially-initialized state.
+Core refuses the root path when one of the keys arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. It refuses before it changes anything, so the router keeps its root path and its table. The namespace stays claimed: a second installation on that router is not supported.
 
 ### getPlugin(): hooks only, no side effects
 
