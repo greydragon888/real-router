@@ -237,13 +237,9 @@ const REASONS: Record<string, string> = {
     NULL_PROTO,
   "namespaces/RouteLifecycleNamespace/RouteLifecycleNamespace.ts · extensionDeact[name] = factory":
     NULL_PROTO,
-  "namespaces/RoutesNamespace/forwardRule.ts · Object.assign(objectCreate(null) as Record<string, string>, …)":
-    NULL_PROTO,
   "namespaces/RoutesNamespace/helpers.ts · Object.assign(target[key], …)":
     NULL_PROTO,
   "namespaces/RoutesNamespace/routesStore.ts · Object.assign(objectCreate(null) as Record<string, Record<string, unknown>>, …)":
-    NULL_PROTO,
-  "namespaces/RoutesNamespace/routesStore.ts · Object.assign(objectCreate(null) as Record<string, T>, …)":
     NULL_PROTO,
   'namespaces/RoutesNamespace/routesStore.ts · Object.assign(objectCreate(null) as RouteConfig["forwardFnMap"], …)':
     NULL_PROTO,

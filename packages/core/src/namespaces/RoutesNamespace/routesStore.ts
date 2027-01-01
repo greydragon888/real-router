@@ -14,7 +14,7 @@ import { assertRouteNameIsString } from "../../guards";
 import { copyOwnData } from "../../helpers";
 import { perBuild } from "../../perBuild";
 import { raiser } from "../../RouterError";
-import { putField } from "../../utils/ingest";
+import { copyFields, emptyRecord, putField } from "../../utils/ingest";
 import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 import { DEFAULT_ROUTE_NAME, STANDARD_ROUTE_KEYS } from "./constants";
 import { isOnStaticChain, resolveForwardChain } from "./forwardChain";
@@ -1674,8 +1674,9 @@ function patchedSlot<T>(
   name: string,
   value: T | null | undefined,
 ): Readonly<Record<string, T>> {
-  const next = Object.assign(objectCreate(null) as Record<string, T>, slot);
+  const next = emptyRecord<T>();
 
+  copyFields(next, slot);
   commitScalarField(next, name, value);
 
   return next;

@@ -2,6 +2,7 @@
 
 import { findMisChanneledKey, misChanneledKeyMessage } from "../../channels";
 import { raiser } from "../../RouterError";
+import { copyFields, emptyRecord } from "../../utils/ingest";
 import {
   collectStaticChain,
   foldChainDefaults,
@@ -15,7 +16,6 @@ import type { RoutesStore } from "./routesStore";
 
 /** Captured at module load; `guards.ts` states what that buys and its limit. */
 const hasOwn = Object.hasOwn;
-const objectCreate = Object.create;
 const objectKeys = Object.keys;
 
 /** What the rule reads of a config. Of a codec it asks only whether there is one. */
@@ -88,11 +88,9 @@ export function assertRemovalKeepsForwards<
   isActive: boolean,
 ): void {
   const { matcher, resolvedForwardMap } = store;
-  const forwardMap = Object.assign(
-    objectCreate(null) as Record<string, string>,
-    store.config.forwardMap,
-  );
+  const forwardMap = emptyRecord<string>();
 
+  copyFields(forwardMap, store.config.forwardMap);
   clearConfigEntries(
     forwardMap,
     (source) =>

@@ -837,6 +837,22 @@ describe("the URL of a route opens the target of its static forwardTo (#2572)", 
 
       router.dispose();
     });
+
+    it("CONTROL — takes a patch beside a source named `constructor`", () => {
+      // Read off a plain object, its defaults would be a function, which holds `name`.
+      const router = createRouter([
+        HOME,
+        { name: "constructor", path: "/made", forwardTo: "t" },
+        t("/t?name"),
+      ]);
+      const routes = getRoutesApi(router);
+
+      routes.update("t", { defaultParams: { other: "1" } });
+
+      expect(routes.get("t")?.defaultParams).toStrictEqual({ other: "1" });
+
+      router.dispose();
+    });
   });
 
   describe("remove ends a chain earlier", () => {
