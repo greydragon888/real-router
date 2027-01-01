@@ -469,6 +469,77 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
       expect(api.getDeclaredQueryNames("section.view")).toStrictEqual([]);
     });
 
+    it("getDeclaredQueryNames lists a name declared at several levels once (#2578)", () => {
+      const held = createRouter([
+        {
+          name: "list",
+          path: "/list?sort&lang",
+          children: [{ name: "item", path: "/item?sort&tab" }],
+        },
+      ]);
+
+      getPluginApi(held).setRootPath("?lang");
+
+      expect(
+        getPluginApi(held).getDeclaredQueryNames("list.item"),
+      ).toStrictEqual(["lang", "sort", "tab"]);
+    });
+
+    /** Routes of a table whose `/files/*rest?rest` declares a name in both channels. */
+    const SHARED_NAME = [
+      ["below a splat", "files.edit", ["rest"]],
+      ["below a splat, on a `~` path", "files.raw", ["rest"]],
+      ["control: the splat's own route", "files", []],
+      ["control: a route that binds the name itself", "files.at", []],
+    ] as const;
+
+    it("the shared name is asked about on each of its routes", () => {
+      expect(SHARED_NAME).toHaveLength(4);
+    });
+
+    it.each(SHARED_NAME)(
+      "getDeclaredQueryNames leaves out a name the route's URL carries in the path, and no other: %s (#2578)",
+      (_label, name, names) => {
+        const held = createRouter([
+          {
+            name: "files",
+            path: "/files/*rest?rest",
+            children: [
+              { name: "edit", path: "/edit" },
+              { name: "raw", path: "~/raw" },
+              { name: "at", path: "/at/:rest" },
+            ],
+          },
+        ]);
+
+        expect(getPluginApi(held).getDeclaredQueryNames(name)).toStrictEqual(
+          names,
+        );
+      },
+    );
+
+    it("navigate refuses in the params bag a query name a splat above shares, whose value no URL would hold (#2578)", async () => {
+      const held = createRouter([
+        {
+          name: "files",
+          path: "/files/*rest",
+          children: [{ name: "edit", path: "/edit?rest" }],
+        },
+      ]);
+
+      await held.start("/files/a");
+
+      expect(() => held.navigate("files.edit", { rest: "b" })).toThrow(
+        'Route "files.edit" declares `rest` as a query param',
+      );
+
+      const state = await held.navigate("files.edit", {}, { rest: "b" });
+
+      expect(state.path).toBe("/files/edit?rest=b");
+
+      held.stop();
+    });
+
     it("getDeclaredQueryNames answers for a route the tree does not hold", () => {
       // The door is total — a name is not a claim that the route exists.
       expect(api.getDeclaredQueryNames("nope")).toStrictEqual([]);
@@ -509,69 +580,6 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
         ["warn", "ctx", "warn-message"],
         ["error", "ctx", "error-message"],
       ]);
-    });
-  });
-
-  describe("the two route facts published by #2382", () => {
-    it("getUrlParams answers a route's PATH slots, ancestors included", () => {
-      expect(api.getUrlParams("section.view")).toStrictEqual(["section", "id"]);
-      // `param1..3` are QUERY names on this route, so they are not path slots
-      expect(api.getUrlParams("section.query")).toStrictEqual(["section"]);
-      expect(api.getUrlParams("nope")).toStrictEqual([]);
-    });
-
-    it("getUrlParams hands out one frozen array until a rebuild mints another", () => {
-      const held = api.getUrlParams("section.view");
-
-      expect(Object.isFrozen(held)).toBe(true);
-      expect(api.getUrlParams("section.view")).toBe(held);
-
-      getRoutesApi(router).add({ name: "extra", path: "/extra" });
-
-      expect(api.getUrlParams("section.view")).not.toBe(held);
-      expect(api.getUrlParams("section.view")).toStrictEqual(held);
-    });
-
-    describe("getForwardMap", () => {
-      beforeEach(() => {
-        router = createRouter([
-          { name: "a", path: "/a", forwardTo: "b" },
-          { name: "b", path: "/b", forwardTo: "c" },
-          { name: "c", path: "/c" },
-          { name: "d", path: "/d", forwardTo: () => "c" },
-        ]);
-        api = getPluginApi(router);
-      });
-
-      it("is ONE hop per source, and holds only string forwards", () => {
-        // `a` stays on `b` rather than resolving to `c`, and the callback on `d`
-        // is not in it.
-        expect({ ...api.getForwardMap() }).toStrictEqual({ a: "b", b: "c" });
-      });
-
-      it("is a fresh frozen null-prototype copy that no write reaches", () => {
-        const first = api.getForwardMap();
-
-        expect(api.getForwardMap()).not.toBe(first);
-        expect(Object.isFrozen(first)).toBe(true);
-        expect(Object.getPrototypeOf(first)).toBeNull();
-        expect(() => {
-          (first as Record<string, string>).c = "a";
-        }).toThrow(TypeError);
-
-        expect({ ...api.getForwardMap() }).toStrictEqual({ a: "b", b: "c" });
-        expect(api.forwardState("c", {}).name).toBe("c");
-      });
-
-      it("follows update() and remove()", () => {
-        const routes = getRoutesApi(router);
-
-        routes.add({ name: "e", path: "/e" });
-        routes.update("c", { forwardTo: "e" });
-        routes.remove("a");
-
-        expect({ ...api.getForwardMap() }).toStrictEqual({ b: "c", c: "e" });
-      });
     });
   });
 

@@ -172,6 +172,21 @@ describe("completeHydration takes the payload's answer or the loader's (#3234)",
     });
   });
 
+  it("keeps the payload's answer where a declared query key has the same value", async () => {
+    const client = clientAt("/products?page=2&utm_source=mail");
+
+    await hydrateRouter(client, await payloadFor("/products?page=2"));
+
+    const seen = dataSeen(client);
+
+    await client.completeHydration?.();
+
+    expect({ seen, loads: loadProducts.mock.calls.length }).toStrictEqual({
+      seen: [{ page: 2 }],
+      loads: 0,
+    });
+  });
+
   it("loads another page the address shows", async () => {
     const client = clientAt("/products/123");
 

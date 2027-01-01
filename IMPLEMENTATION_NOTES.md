@@ -2113,6 +2113,8 @@ Plugins / RouteLifecycle / Routes deps); module-level route-build helpers that l
 validation plugin's logging validators likewise gained a `logger` parameter, injected from
 `ctx.logger` in `buildValidatorObject(ctx)`.
 
+> **Updated (2027-01-01, #2577).** The route build takes no `logger`: it collects what it warns of, and the door logs it when the call is done. See "Core alone judges the route table".
+
 **Types — canonical home legalized in `core-types`.** The logger contract
 (`RouterLogger`, `LoggerConfig`, `LogLevel`, `LogLevelConfig`, `LogCallback`) moves to
 `@real-router/types` as its single source of truth, re-exported by `@real-router/core` so
@@ -16744,6 +16746,8 @@ The real pair gains five entries: `SubtreeExit`, a class both twins declare and 
 
 > **Superseded in part (2027-01-01, #3381).** Core refuses the #2580 pair at registration, with a path mount and without one, as any two routes at one URL.
 
+> **Superseded in part (2027-01-01, #2578).** Neither of the two slots is left: core's list holds what the route's URL prints, and `getUrlParams` is gone from `PluginApi`. See "A route's slot list is what its URL prints, and `getUrlParams` is gone".
+
 **Problem.** Four open bugs needed code no application writes. The owner's rule of 2026-10-21 (root `CLAUDE.md` › Rules) closes such a case only by a cheap structural measure and otherwise records it as unsupported. The comments that closed #2581, #2578 and #2580 and narrowed #2398 hold that record. This entry keeps it where a later sweep looks before it files the same case again.
 
 **Solution.** Each case below is left as it behaves today, and no issue stays open for it.
@@ -16823,6 +16827,9 @@ The refusals are checks at nine positions: an `:entry` for each door that consul
 - **Bare core computes nothing new.** `set` of a new key costs 271 ns on a record that starts at 10 keys and 262 ns on one that starts at 50 000 (ratio 0.97; `setAll` of one key: 0.78). With the keys read on every call, the ratio is 85, and that is a floor: the small record grows to about 2 200 keys during the probe. After a check is added and removed, the ratio stays 1.15. Gated on `checks.has(position)` instead, it is 83, because removing the last check leaves an empty list under the key.
 - **The two halves of the count are not symmetric.** A check that also logs the thresholds reds the threshold cells: each threshold is logged twice. A report that also refuses is an equivalent mutant: core asks the count position before it raises the kind, so the report never meets a count at the limit.
 - **The per-key refusal of `setAll` fires only on an exotic call.** `validateDependencyBatchLimit` refuses, at `setDependencies:entry`, every bag whose keys would cross the limit. Past it, `setDependencies:count` refuses only when the record or the bag changes between that limit and core's walk. A cell in `validator-boundary-authority-2322` holds the refusal with a `Proxy` whose `ownKeys` answers one key longer on each call. Removing the call from the plugin reds no other file of the plugin's suite, and removing core's `runChecks` at that position reds only this cell there.
+
+  > **Superseded (2027-01-01, #3279).** Core asks `setDependencies:count` about every new key before it stores one, so the refusal there is the ordinary one, and `validateDependencyBatchLimit` is gone. See "Core alone judges the route table".
+
 - **A report handler that throws no longer escapes the door.** At `77fd1218a`, a throwing `warnOverwrite` left `set` before the write, so the value was not written. `warnBatchOverwrite` threw out of `setAll` after every key was written, and `warnRemoveNonExistent` threw out of `remove`. Now the emitter logs the throw through `logger.error`, and the call completes as if the handler had returned. Measured at both revisions with a throwing leaf at each site. Only a synchronous throw is isolated; the rejected promise of an async handler is #2836's.
 - **An entry check is application code, and `set`, `setAll`, `remove` and `cloneRouter` ask again after it.** A check that disposes or resets the router breaks the check contract, and probes measured what it did when no door asked again after the check. `set` and `setAll` threw `ROUTER_DISPOSED`, and `getAll()` on the disposed router answered with the key. `cloneRouter` returned, with no error, a clone of the torn-down base: the probe found no route and none of the base's dependencies, and `dispose()` also empties the plugin list and the guards the clone copies. Taking the record before the entry check closes the dispose case and loses the caller's write under an entry check that resets the router; the count check and the reports keep the capture, so a reset there still sends the write to the discarded record, as before this step. So `set` and `setAll` ask again between the check and the record: a check that disposes ends the call before anything is written, and one that resets leaves the call as `reset()` followed by the write. `remove` asks after its delete, so it reports no success on a router its check or report disposed. `cloneRouter` asks after the last application code it runs before building the clone: the check, the walk of the override bag and the reads of `opts`. The guard and plugin factories run after its last read of the base. The clone's constructor runs between that ask and the reads of the base's route config, and was not examined; nor were the doors with check positions outside this step.
 - **A nested report of the same kind is dropped — unsupported.** The emitter coalesces an emit of a kind it is already raising (#1033). A dependency written through the same door from the logger callback during its count report raises that kind inside it, and the nested report reaches no handler; with the validator, the nested warning still went through the logger, which skips only the callback for it. Exotic — a logger callback that writes dependencies — and no cheap structural measure closes it.
@@ -22291,3 +22298,78 @@ Registration refuses both, in either order, at every door that rebuilds the tabl
 - `createRouter` takes no root path. A table whose routes are apart only under one goes in as `createRouter([])`, `setRootPath()`, `add(routes)`.
 - The verdict is on the table of each call. Where a third route keeps two apart, `add` of the two is refused, and the three in one call are taken.
 - The string guards of the batch, in core and in `@real-router/validation-plugin`, still refuse one path written twice under one parent, in words of their own. They are of #2577.
+
+  > **Superseded (2027-01-01, #2577).** They are gone, and the matcher words that refusal too. See "Core alone judges the route table".
+
+## Core alone judges the route table (#2577, #3279, 2027-01-01)
+
+### Problem
+
+`@real-router/validation-plugin` judged a batch of routes on a model of the table it was about to join: the names of the batch under its parent, its forwards over the registered ones, the paths of each level, and an empty table for `replace`. Core built the same table a moment later and judged it again. Six issues were places where the two parted (#1224, #2562, #2566, #2569, #2570, #2572), and each fix left the model standing. The same shape stood at the dependency door: the plugin counted the keys of the bag that `setAll` was given, and counted one whose value is `undefined`, which core does not store.
+
+### Solution
+
+- **The plugin judges one route at a time.** `validateRoute` looks at a definition and at the routes nested in it, and compares it with nothing. Of the table that a batch or an `update` meets it asks one question still: whether the `{ parent }`, or the route to update, is there.
+- **Core refuses the rest at the door, in the same words with the plugin and without it.** A name taken twice is `assertAddable`'s and `assertNoDuplicateNamesInBatch`'s, a URL taken twice the matcher's (#3381), a forward `assertForwardTargetExists`'s and `resolveForwardChain`'s. `assertNoDuplicatePathsInBatch`, which compared path strings, is gone.
+- **`setAll` asks before it stores (#3279).** `stageDependencies` reads the bag once. Then `setDependencies:count` is asked about every key the call adds, each with the count the record would hold by then, and only then the first key is stored. So the plugin refuses a whole batch from a check of one count.
+- **A refused call logs nothing about its routes.** With the plugin's checks gone from above the build, a refused `add` or `replace` reached the warnings of the build ("has both forwardTo and canActivate"), and a refused `update` in the middle of a navigation reached its error line. The build collects its warnings now, and the door logs them when the call is done (`logForwardWarnings`): after the change event, and in `replace` after the revalidation. `remove` tells of a navigation in flight at the same point.
+- **A run of checks asks the ones that stood when it began.** `addCheck` and its remover replace the list of a position instead of changing it. A check that removed itself used to hide the next one, and with the plugin's count gone that next one could be the limit.
+
+### Why
+
+- **Nothing is kept for the published releases of the plugin** (owner decision, 2027-01-01). They call `getForwardMap`, import `resolveForwardChain` from the root and `buildParamMeta` from `/validation`, and pass the registered tree as the third argument of `validateRoute`. No package here needs any of the four, so they are gone. Such a release fails over this core: its ES module does not load, and its CommonJS one throws `getForwardMap is not a function`. The two are updated together.
+- **`resolveForwardChain` lost its guards with the export.** Open to any caller, it read the name and each hop once and made a string of them (#1882). Core alone calls it now, over a map that registration fills with strings.
+- **The plugin's message says "at least".** Core stops asking at the key that does not fit, so how many keys the call adds in all the check cannot know. The plugin reads what the record holds by itself: the count it is asked about includes the staged keys.
+- **The log comes last, and not between the write and the change event.** That was the first form of this change. A console that throws, as a test set-up makes it, then left the new table with no event, and a `logger.callback` inside `replace` read the new table beside the old page. Nor can it come before the write: what runs between the build and the write, the guard factories among it, may still refuse the batch.
+- **Whether a navigation is in flight is asked before the write.** Asked at the point of the log, `update` and `remove` of a router at rest reported a navigation that a change listener had started.
+- **Rejected: a position after the build, where the plugin would judge core's candidate** (the recommendation of #2577). Once core refuses the shapes itself, nothing is left to ask there.
+
+### What an app sees change
+
+- With the plugin, a `forwardTo` that names no route is refused under `[router]` instead of `[router.addRoute]` / `[router.updateRoute]`, and a path the table holds as `Duplicate route path: …`. With it or without it, one path written twice in a batch is refused in those words too, instead of `Path "/x" is already defined`.
+- With the plugin, `update(name, { forwardTo: "" })` is no longer refused: core reads an empty string as nothing said (#1797), and `add` took it already.
+- With the plugin, `setAll({ a: 1, b: undefined })` is taken when one place is left.
+- A call that core refuses logs nothing about its routes, and the line of an accepted one comes after the change event.
+
+### What it leaves
+
+- **The plugin and core are released together.** Over core 0.195.0 the new plugin loses the atomicity of `setAll`, because that core asks key by key. Its `add` under a `{ parent }` throws a `TypeError` there: that core takes the parent's name for the tree. The release raises the plugin's peer floor to the core of the same release.
+- A third-party check at `setDependencies:count` that counts the record by itself, instead of reading its first argument, no longer refuses a later key of the batch: nothing is stored while it is asked.
+- `createRouter` runs the guard factories after it has logged the warnings of the build, so these stand in the log when a factory throws or makes no guard. A `replace` that throws after the swap, out of a codec of the page or because a change listener stopped the router, prints no warning of its batch.
+- Some lines are not the door's own, and they still come in the middle of the call. Between the write and the change event the plugin reports how many guards there are, or that one was overwritten, and the revalidation of `replace` logs a guard that throws. A console that throws cuts the call there. The plugin's reports do so only where `console.error` throws as well as `console.warn`.
+
+## A route's slot list is what its URL prints, and `getUrlParams` is gone (#2578, 2027-01-01)
+
+### Problem
+
+Core had two answers to "which path params does the URL of this route carry". The build's is `matcher.getBuildParams`: a `~` path starts the URL over, and a splat captures only as the last segment. The other was collected from the segments of the route and of the routes above it. It named twice a param that a `~` path repeats (`/p/:pid` > `~/k/:pid`), and it named a splat above the route (`/files/*path` > `/edit`, whose URL is `/files/edit`).
+
+#2578 was closed on 2026-11-11 as unsupported, on the ground that #2577 would take `PluginApi.getUrlParams` away and nothing public would hand the second list out. A month later `persistent-params-plugin` (#2939) and the SSR loader of `shared/ssr` (#3234) began to read it. The doubled name did neither of them any harm. The splat did harm inside core:
+
+- `/edit?path` under that splat did not count `path` among its query names, so `navigate("files.edit", { path: "x" })` lost the value without a word, with `validation-plugin` too.
+- `areStatesEqual` told two states with one URL apart by default.
+- The codec report handed the splat out as a slot of the URL, and `@real-router/validation-plugin` blamed the route's codec for a value no URL of that route holds.
+
+### Solution
+
+- **The list is the build's.** `urlParamsFor` keeps the names `getBuildParams` answers that a segment of the route binds, so a slot of the root path stays out (#2895). `printedPathSlots`, which the two reports of `validation-plugin` read, is `getBuildParams` itself. `collectDeclaredQueryParams` lists a name once when two levels declare it.
+- **`PluginApi.getUrlParams` is gone, and each reader asks something else.** `persistent-params-plugin` needs to know whether `{ lang: undefined }` in the path bag removes the stored value or resets a path slot of the route to its default (#2939). It asks whether the route has such a default: `makeState(name, {}, {}, "/").params`. The SSR loader compares the `search` keys that the route declares and the ones named like a param of the state.
+
+### Why
+
+- **Read from the build, and not repaired in the segments.** Starting the collected list over at a `~` path mends the doubled name and leaves the splat, because the second list would still be a copy of a rule the build owns.
+- **The method went, and was not mended** (owner decision, 2027-01-01). Released versions of `persistent-params-plugin`, `ssr-data-plugin` and `rsc-server-plugin` call it. Before 1.0 that keeps no member: the packages are updated together with core.
+- **Rejected: `getDeclaredQueryNames` for the removal marker.** It answers right only while the root path declares the tracked keys, and three routers do not: a clone, whose root is `?lang?lang` (#3165), a router whose root declared a name before the plugin came, and one whose `setRootPath("/en")` came after it. There the marker stopped removing the value under `loose`, so a link on a request's clone printed another URL than the same link in the browser.
+
+### What an app sees change
+
+- A query name that only such a splat shares is an ordinary query name of its route: core refuses it in `params` and in `defaultParams`.
+- `areStatesEqual` by default does not compare the splat's value on a route below it. So a link to a child `files.view`, whose path is `/view`, is active on the page that `navigate("files.view", { path: "x" })` opened: the two have one URL.
+- `validation-plugin` warns of that value as of a param the route declares nowhere.
+- In `completeHydration()` an undeclared query key named like a param of the root path counts, and one named like such a splat does not.
+
+### What it leaves
+
+- **Unsupported: a codec that takes a path param out of `params`, on a page that the server answers many addresses with.** The SSR loader tells such addresses apart by `params`, so `completeHydration()` keeps the data of the server's page: `/products/page/:page` read as `search.page`, or `?id` of `/items/:id?id` whose `decodeParams` renames `:id`. 0.10.4 of `ssr-data-plugin` ran the loader there.
+- **A false warning.** A codec may print the splat's value under a query key of its own (`/files/*path` > `/edit?file`). `validation-plugin` says then that the route declares no such param, though the value comes back from the URL. It said so before of any other route with a codec of this kind.
+- `?lang` of a route under the root path `/:lang` behaves as it did (#2579).

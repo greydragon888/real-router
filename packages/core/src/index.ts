@@ -21,8 +21,6 @@ export { createRouter } from "./createRouter";
 
 export { getNavigator } from "./getNavigator";
 
-export { resolveForwardChain } from "./namespaces/RoutesNamespace/forwardChain";
-
 export { noMatch } from "./namespaces/RoutesNamespace/noMatch";
 
 export type { RouteTree } from "./engine";

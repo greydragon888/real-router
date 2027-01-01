@@ -108,6 +108,23 @@ describe("the check channel (#2388)", () => {
     expect(theirs).toHaveBeenCalledTimes(1);
   });
 
+  it("one function registered twice is two registrations, and its remover takes out one, however often it is called", () => {
+    const router = createRouter(routes);
+    const api = getPluginApi(router);
+    const shared = vi.fn();
+
+    const remove = api.addCheck("buildPath:params", shared);
+
+    api.addCheck("buildPath:params", shared);
+
+    remove();
+    remove();
+
+    router.buildPath("items", { id: "7" });
+
+    expect(shared).toHaveBeenCalledTimes(1);
+  });
+
   it("the door refuses a position no call site reads, and names the WHOLE set", () => {
     // ⚠ `toBe` on the message, not `toThrow(string)`: the latter matches a
     // SUBSTRING, so a cell written that way keeps passing when a position is
@@ -160,8 +177,8 @@ describe("the check channel (#2388)", () => {
     // ⚑ Re-entrancy is expected rather than guarded: a plugin's own registration
     // pass reaches core doors — `@real-router/validation-plugin` walks the route
     // table through `getRoutesApi` while installing — so the channel must have a
-    // defined answer for "registered while running". It reads the length it held
-    // when the position was entered.
+    // defined answer for "registered while running". The call asks the checks
+    // that stood when it entered the position.
     const router = createRouter(routes);
     const api = getPluginApi(router);
     const late = vi.fn();
@@ -177,6 +194,40 @@ describe("the check channel (#2388)", () => {
     router.buildPath("items", { id: "8" });
 
     expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it("a check removed DURING a call hides no other, and is asked until that call ends", () => {
+    const router = createRouter(routes);
+    const api = getPluginApi(router);
+    const asked: string[] = [];
+
+    const removeOnce = api.addCheck("buildPath:params", () => {
+      asked.push("once");
+      removeOnce();
+      removeLast();
+    });
+
+    api.addCheck("buildPath:params", () => {
+      asked.push("stays");
+    });
+
+    const removeLast = api.addCheck("buildPath:params", () => {
+      asked.push("last");
+    });
+
+    router.buildPath("items", { id: "7" });
+    router.buildPath("items", { id: "8" });
+
+    expect(asked).toStrictEqual(["once", "stays", "last", "stays"]);
+  });
+
+  it("unsubscribe after dispose() is a no-op: the channel is empty by then", () => {
+    const router = createRouter(routes);
+    const remove = getPluginApi(router).addCheck("buildPath:params", vi.fn());
+
+    router.dispose();
+
+    expect(remove).not.toThrow();
   });
 
   it("ANTI-VACUUM: the door builds normally with no check registered", () => {

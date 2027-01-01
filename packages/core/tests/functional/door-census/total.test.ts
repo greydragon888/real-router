@@ -1241,7 +1241,6 @@ describe("door total (#2303)", () => {
     State: "round-trip — handed back to `serializeRouterState`",
     HttpStatusSink: "round-trip — `createHttpStatusSink()` mints it",
     Router: "round-trip — the instance core built, handed back",
-    RouteTree: "round-trip — the tree core built",
     RouterLogger:
       "round-trip — `PluginApi.logger`, handed to `reportUnawaited`",
     InterceptableMethodMap: "callback — `InterceptorFn`",
@@ -1599,13 +1598,13 @@ describe("door total (#2303)", () => {
       "props: Link": 10,
       "props: RouteView": 1,
       "props: RouterProvider": 5,
-      "surface members": 52,
+      "surface members": 50,
     });
   });
 
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(268);
+    expect(union.size).toBe(266);
   });
 });

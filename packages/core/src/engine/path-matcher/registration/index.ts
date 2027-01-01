@@ -416,7 +416,8 @@ function collectDeclaredQueryParams(
     }
   }
 
-  return queryParams.length === 0 ? EMPTY_STRINGS : queryParams;
+  // A name two levels declare is one query key (#2578).
+  return queryParams.length === 0 ? EMPTY_STRINGS : [...new Set(queryParams)];
 }
 
 function validateQueryParamDeclarations(

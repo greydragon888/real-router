@@ -189,24 +189,6 @@ describe("routes validators — through the doors", () => {
         ),
       );
     });
-
-    it("refuses a forwardTo target the table does not hold", () => {
-      expect(() => {
-        routes.update("home", { forwardTo: "nonexistent" });
-      }).toThrow(
-        '[router.updateRoute] forwardTo target "nonexistent" does not exist',
-      );
-    });
-
-    it("refuses a forwardTo that closes a cycle, walking it from the updated route", () => {
-      routes.update("about", { forwardTo: "home" });
-
-      // Core walks the same cycle from where its table starts; the plugin walks
-      // it from the route the patch names, before core is asked.
-      expect(() => {
-        routes.update("home", { forwardTo: "about" });
-      }).toThrow("Circular forwardTo: home → about → home");
-    });
   });
 
   describe("buildPath — the route name", () => {

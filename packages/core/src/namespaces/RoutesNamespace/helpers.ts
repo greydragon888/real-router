@@ -4,7 +4,7 @@ import { assertRouteDefaultChannels } from "../../channels";
 import { areParamValuesEqual } from "../../helpers";
 import { putField } from "../../utils/ingest";
 
-import type { Matcher, RouteDefinition, RouteTree } from "../../engine";
+import type { Matcher, RouteDefinition } from "../../engine";
 import type {
   DefaultDependencies,
   ForwardToCallback,
@@ -325,21 +325,6 @@ export function matchSourceTrailingSlash(
 // The query-channel registry — ONE derivation, shared by every reader (#1556)
 // =============================================================================
 
-/** Flattens the path-slot names declared across a route's matched segments. */
-export function collectUrlParamsArray(
-  segments: readonly RouteTree[],
-): string[] {
-  const params: string[] = [];
-
-  for (const segment of segments) {
-    for (const param of segment.paramMeta.urlParams) {
-      params.push(param);
-    }
-  }
-
-  return params;
-}
-
 /**
  * The answer this registry gives for a route that does NOT EXIST, shared for
  * the reason {@link NO_QUERY_NAMES} is (#2347) — and, like it, deliberately not
@@ -349,7 +334,13 @@ export function collectUrlParamsArray(
 const NO_URL_NAMES: readonly string[] = freeze([]);
 
 /**
- * The route's PATH slot names, cached per route name.
+ * The path slots the route's URL prints, each once, but for the root path's:
+ * the root belongs to no route (#2895). Cached per route name.
+ *
+ * ⚑ Which slots the URL prints is the matcher's answer, and the segments say
+ * only which of them are the route's own. Read alone, they name twice a param
+ * that a `~` path repeats, and they name a splat above the route, which is not
+ * in its URL (#2578).
  *
  * Store-level rather than a namespace method so the config-time channel check
  * reads the SAME registry the URL build prints from. A second derivation is
@@ -376,9 +367,10 @@ export function urlParamsFor(
     return NO_URL_NAMES;
   }
 
-  const result = freeze(
-    collectUrlParamsArray(segments as readonly RouteTree[]),
-  );
+  const own = new Set(segments.flatMap(({ paramMeta }) => paramMeta.urlParams));
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the route exists
+  const printed = [...matcher.getBuildParams(name)!];
+  const result = freeze(printed.filter((param) => own.has(param)));
 
   cache.set(name, result);
 

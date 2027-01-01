@@ -23,9 +23,9 @@ src/
 └── validators/
     ├── routes.ts             — RoutesNamespace: buildPath, matchPath, isActiveRoute,
     │                           shouldUpdateNode, addRoute, removeRoute, updateRoute,
-    │                           forwardTo cycle detection, internal prefix guard
-    ├── forwardTo.ts          — what routes.ts asks of a batch: the targets and cycles of its
-    │                           forwards, the property shapes of its routes
+    │                           internal prefix guard
+    ├── forwardTo.ts          — what routes.ts asks of a batch: the property shapes of its
+    │                           routes, `forwardTo` among them
     ├── options.ts            — OptionsNamespace: limits object shape, individual limit values
     ├── dependencies.ts       — getDependenciesApi + the store: name format, setDependency args,
     │                           full object structure, getter rejection
@@ -154,7 +154,7 @@ Core contains structural guards that run regardless of whether the plugin is ins
 
 | Guard                       | File                             | Purpose                              |
 | --------------------------- | -------------------------------- | ------------------------------------ |
-| `ingestDependencies()`       | `guards.ts`                      | Plain object + no getters            |
+| `stageDependencies()`        | `guards.ts`                      | Plain object + no getters            |
 | `guardRouteStructure()`     | `guards.ts`                      | Non-array objects, recursive         |
 | `validateOptionsIsObject()` | `OptionsNamespace/validators.ts` | Plain object check                   |
 | `assertLoggerConfig()`      | `guards.ts`                      | Logger config shape                  |
@@ -169,7 +169,7 @@ In addition, core runs **invariant guards** on user-facing doors, each against s
 
 This plugin adds argument validation for the public API methods through the check positions core asks, and its reports through the diagnostic kinds core raises; a position with no check registered calls nothing.
 
-The plugin covers everything that core's invariant guards do not: argument type checks, shape validation, enum membership, limit enforcement, and descriptive error messages with `[router.METHOD]` prefixes.
+The plugin covers everything that core's invariant guards do not: argument type checks, shape validation, enum membership, limit enforcement, and descriptive error messages with `[router.METHOD]` prefixes. It judges each route of a batch by itself. What a route meets in the batch or in the table — a name or a URL taken twice, a `forwardTo` that leads nowhere — core judges alone, off the table it has prepared.
 
 ### Error Message Convention
 
@@ -196,13 +196,13 @@ Examples:
 | `ReferenceError` | Resource not found (route, dependency)                                                                               |
 | `RangeError`     | Numeric limit exceeded (`maxPlugins`, `maxLifecycleHandlers`), cross-field limit violation (`warnListeners > maxListeners`) |
 
-A `forwardTo` whose target the table lacks is an `Error`, as it is in bare core.
+A `forwardTo` whose target the table lacks is core's own refusal, an `Error`.
 
 An argument a check cannot read — a getter, a `Proxy` trap or a revoked proxy throws when the check reads it — is a `TypeError` that names the argument, with what the read threw as its `cause`: `[router.navigate] options cannot be read`.
 
 A params bag that is a plain object, refused for one of its values, is a `TypeError` that names the key and what the value is: `[router.navigate] param "id" is NaN — use a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`
 
-Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time. (The forward-chain checks are a third case: they call core's `resolveForwardChain`, so the refusal is core's and says `[router]`.)
+Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time.
 
 ```
 [validation-plugin] validateRoutePropertiesStore: route "a" defaultParams must be a plain object, got array

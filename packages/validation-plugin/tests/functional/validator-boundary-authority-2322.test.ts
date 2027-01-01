@@ -216,11 +216,10 @@ const REGISTRATION_OWNER: Record<string, string> = {
   "removeRoute:entry › validateRemoveRouteArgs":
     "route-door-prefix-2399.test.ts",
   "replaceRoutes:batch › checkRouteBatch": "replace-whole-table-2562.test.ts",
-  "setDependencies:count › validateDependencyLimit": SELF,
+  "setDependencies:count › validateDependenciesLimit":
+    "setall-atomic-limit-2253.test.ts",
   "setDependencies:entry › validateDependenciesObject":
     "plain-bag-mirror-2282.test.ts",
-  "setDependencies:entry › validateDependencyBatchLimit":
-    "setall-atomic-limit-2253.test.ts",
   "setDependency:count › validateDependencyLimit": "limits.test.ts",
   "setDependency:entry › validateSetDependencyArgs":
     "dependencies.validation.test.ts",
@@ -229,7 +228,8 @@ const REGISTRATION_OWNER: Record<string, string> = {
     "router-methods.validation.test.ts",
   "start:entry › validateStartArgs": "router-methods.validation.test.ts",
   "updateRoute:entry › throwIfInternalRoute": MIRRORED,
-  "updateRoute:entry › validateUpdateRoute": "routes.validation.test.ts",
+  "updateRoute:entry › validateUpdateRoute":
+    "integration/routes-coverage.test.ts",
   "updateRoute:entry › validateUpdateRouteBasicArgs":
     "route-door-prefix-2399.test.ts",
   "updateRoute:entry › validateUpdateRoutePropertyTypes":
@@ -963,51 +963,6 @@ describe("what nothing else held (#2322)", () => {
       "router.setDependencies Overwritten: x",
     ]);
     expect(overwrites(false)).toStrictEqual([]);
-  });
-
-  it("validateDependencyLimit — setDependencies refuses at the count position a key its batch limit was not shown", () => {
-    // ⚑ `validateDependencyBatchLimit` refuses, before core writes a key, every
-    // bag whose keys would cross the limit. So the refusal at
-    // `setDependencies:count` fires only when the record or the bag changes
-    // between that limit and core's walk: here a `Proxy` whose `ownKeys`
-    // answers one key longer on each call. The input is exotic.
-    const refusal = (withPlugin: boolean): string => {
-      const keys = ["k0", "k1", "k2"];
-      let calls = 0;
-      const bag = new Proxy(
-        { k0: 0, k1: 1, k2: 2 },
-        {
-          ownKeys: () => {
-            calls += 1;
-
-            return keys.slice(0, calls);
-          },
-        },
-      );
-      const router = createRouter([...ROUTES], {
-        limits: { maxDependencies: 2 },
-        logger: warningSink().logger,
-      });
-
-      if (withPlugin) {
-        router.usePlugin(validationPlugin());
-      }
-
-      try {
-        getDependenciesApi(router).setAll(bag);
-
-        return "NO THROW";
-      } catch (error) {
-        return (error as Error).message;
-      } finally {
-        router.dispose();
-      }
-    };
-
-    expect(refusal(true)).toBe(
-      "[router.setDependencies] Dependency limit exceeded (2). Current: 2.",
-    );
-    expect(refusal(false)).toBe("NO THROW");
   });
 
   /**

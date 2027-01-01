@@ -27,10 +27,9 @@ describe("routes API validation — with validationPlugin", () => {
 
   describe("addRoute with { parent } + forwardTo (#1224)", () => {
     it("does not false-reject a forward to a param-carrying sibling under the parent — bare core accepts it", async () => {
-      // #1224 — validateForwardToTargets validated the batch "from the root":
-      // the source "detail" was seen as a root route with no params, so the
-      // forward to "users.profile" (which needs the parent's :userId) was
-      // wrongly rejected. Bare core accepts this add and runs the forward.
+      // #1224 — judged "from the root", the source "detail" is a route with no
+      // params, and the forward to "users.profile" (which needs the parent's
+      // :userId) looks refusable. Core accepts this add and runs the forward.
       const r = createRouter([
         { name: "home", path: "/" },
         {
@@ -211,7 +210,7 @@ describe("routes API validation — with validationPlugin", () => {
       expect(() => {
         routes.add([{ name: "fwd", path: "/fwd", forwardTo: "nonexistent" }]);
       }).toThrow(
-        '[router.addRoute] forwardTo target "nonexistent" does not exist for route "fwd"',
+        '[router] forwardTo target "nonexistent" does not exist for route "fwd"',
       );
     });
 

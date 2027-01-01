@@ -1,7 +1,6 @@
 // packages/validation-plugin/src/validators/forwardTo.ts
 
-import { resolveForwardChain } from "@real-router/core";
-import { raiser, putField } from "@real-router/core/utils";
+import { raiser } from "@real-router/core/utils";
 
 import { getTypeDescription } from "../type-guards";
 
@@ -12,28 +11,12 @@ const atAddRoute = raiser("router", "addRoute");
 /**
  * What a route validator asks about the table that ALREADY exists (#2382).
  *
- * ⚑ One question, so the route matcher is not handed to them. For the registered
- * table a walk of `PluginApi.getTree()` answers it. The table a `replace()` batch
- * joins holds no route, and its lookup answers accordingly (#2562).
+ * ⚑ One question, so the route matcher is not handed to them: a walk of
+ * `PluginApi.getTree()` answers it.
  */
 export interface RouteLookup {
   hasRoute: (name: string) => boolean;
 }
-
-/**
- * Intrinsics captured at module load (#1971).
- *
- * ⚑ These DECIDE — each answers "what is on this object" for a value this module
- * did not build, so read off the live global they are the weakest point of every
- * check built on them. `guards.ts` states the doctrine and its measurement: one
- * naive `Object.hasOwn` polyfill walked straight through five sibling readers
- * while the single captured guard held.
- *
- * ⚠ Capture narrows the window from "any time after boot" to "before this module
- * loads". It does not close it — a shim evaluated ahead of core still wins
- * (#1798), which is the doctrine's own caveat and travels with it.
- */
-const objectKeys = Object.keys;
 
 // ============================================================================
 // Route Property Validation
@@ -111,103 +94,5 @@ export function validateRouteProperties<
 
       validateRouteProperties(child, childFullName);
     }
-  }
-}
-
-// ============================================================================
-// ForwardTo Validation
-// ============================================================================
-
-function collectRouteNames<Dependencies extends DefaultDependencies>(
-  routes: readonly Route<Dependencies>[],
-  parentName = "",
-): Set<string> {
-  const names = new Set<string>();
-
-  for (const route of routes) {
-    const fullName = parentName ? `${parentName}.${route.name}` : route.name;
-
-    names.add(fullName);
-
-    if (route.children) {
-      for (const childName of collectRouteNames(route.children, fullName)) {
-        names.add(childName);
-      }
-    }
-  }
-
-  return names;
-}
-
-function collectForwardMappings<Dependencies extends DefaultDependencies>(
-  routes: readonly Route<Dependencies>[],
-  parentName = "",
-): Map<string, string> {
-  const mappings = new Map<string, string>();
-
-  for (const route of routes) {
-    const fullName = parentName ? `${parentName}.${route.name}` : route.name;
-
-    if (route.forwardTo && typeof route.forwardTo === "string") {
-      mappings.set(fullName, route.forwardTo);
-    }
-
-    if (route.children) {
-      for (const [key, value] of collectForwardMappings(
-        route.children,
-        fullName,
-      )) {
-        mappings.set(key, value);
-      }
-    }
-  }
-
-  return mappings;
-}
-
-// Core refuses the same targets in the same words, below this check (#3063);
-// `bare-core-message-parity.test.ts` holds the two answers together. Whether a
-// navigation can follow the forward is core's question alone (#2572).
-function validateForwardTarget(
-  fromRoute: string,
-  targetRoute: string,
-  batchNames: Set<string>,
-  lookup: RouteLookup,
-): void {
-  if (!lookup.hasRoute(targetRoute) && !batchNames.has(targetRoute)) {
-    throw atAddRoute.plain`forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
-  }
-}
-
-export function validateForwardToTargets<
-  Dependencies extends DefaultDependencies,
->(
-  routes: readonly Route<Dependencies>[],
-  existingForwardMap: Readonly<Record<string, string>>,
-  lookup: RouteLookup,
-  parentName?: string,
-): void {
-  // ⚑ Added under { parent }, a batch route is the table's
-  // `${parent}.${short}`, and a `forwardTo` names routes by those full names.
-  // So both questions about the batch — which names it holds, and the key its
-  // forward sits under — start from the parent (#1224, #2566).
-  const batchNames = collectRouteNames(routes, parentName);
-  const batchForwards = collectForwardMappings(routes, parentName);
-
-  const combinedForwardMap: Record<string, string> = { ...existingForwardMap };
-
-  for (const [from, to] of batchForwards) {
-    // A ROUTE NAME as the key (#1852): an ambient accessor under it made
-    // `routesApi.add()` throw, so the routes were never registered — the
-    // validator becoming the failure.
-    putField(combinedForwardMap, from, to);
-  }
-
-  for (const [fromRoute, targetRoute] of batchForwards) {
-    validateForwardTarget(fromRoute, targetRoute, batchNames, lookup);
-  }
-
-  for (const fromRoute of objectKeys(combinedForwardMap)) {
-    resolveForwardChain(fromRoute, combinedForwardMap);
   }
 }

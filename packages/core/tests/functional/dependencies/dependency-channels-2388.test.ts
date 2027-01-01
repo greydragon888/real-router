@@ -162,7 +162,7 @@ describe("#2388 — the dependency doors on the channels", () => {
       router.dispose();
     });
 
-    it("setAll: the entry gets the caller's bag, and the count GROWS per new key", () => {
+    it("setAll: the entry gets the caller's bag, and every new key is asked about before the first is reported (#3279)", () => {
       const { router, deps } = make();
       const log = listenToAll(router);
       const bag = { a: 1, b: 2 };
@@ -173,9 +173,31 @@ describe("#2388 — the dependency doors on the channels", () => {
       expect(log).toStrictEqual([
         ["setDependencies:entry", bag],
         ["setDependencies:count", 0, MAX],
-        ["SET_DEPENDENCIES_COUNT", 0, MAX],
         ["setDependencies:count", 1, MAX],
+        ["SET_DEPENDENCIES_COUNT", 0, MAX],
         ["SET_DEPENDENCIES_COUNT", 1, MAX],
+      ]);
+
+      router.dispose();
+    });
+
+    it("setAll: every check finds the record as the call found it, and a report finds it without its own key (#3279)", () => {
+      const { router, deps } = make({ held: 0 });
+      const api = getPluginApi(router);
+      const found: string[][] = [];
+      const look = (): void => {
+        found.push(Object.keys(deps.getAll()));
+      };
+
+      api.addCheck("setDependencies:count", look);
+      api.subscribeDiagnostic("SET_DEPENDENCIES_COUNT", look);
+      deps.setAll({ a: 1, b: 2 });
+
+      expect(found).toStrictEqual([
+        ["held"],
+        ["held"],
+        ["held"],
+        ["held", "a"],
       ]);
 
       router.dispose();
@@ -296,6 +318,34 @@ describe("#2388 — the dependency doors on the channels", () => {
       }).toThrow(refusal);
       expect(reports).toStrictEqual([]);
       expect(deps.has("b")).toBe(false);
+
+      router.dispose();
+    });
+
+    it("setAll: a check that refuses a later key leaves the record as it was, and no report runs (#3279)", () => {
+      const { router, deps } = make({ held: 1 });
+      const reports: unknown[] = [];
+      const api = getPluginApi(router);
+      const refusal = new RangeError("full");
+
+      api.addCheck("setDependencies:count", (count) => {
+        if (count >= 2) {
+          throw refusal;
+        }
+      });
+      api.subscribeDiagnostic("SET_DEPENDENCIES_COUNT", (count) => {
+        reports.push(count);
+      });
+      api.subscribeDiagnostic("SET_DEPENDENCIES_OVERWRITE", (keys) => {
+        reports.push(keys);
+      });
+
+      // An overwrite and a key the check admits stand before the refused one.
+      expect(() => {
+        deps.setAll({ held: 9, a: 1, b: 2 });
+      }).toThrow(refusal);
+      expect(deps.getAll()).toStrictEqual({ held: 1 });
+      expect(reports).toStrictEqual([]);
 
       router.dispose();
     });

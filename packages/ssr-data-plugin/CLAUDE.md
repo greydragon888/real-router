@@ -433,7 +433,7 @@ again and the commit marked `state.context.hydration.completes === true`. The
 leave listener answers that commit — and only that one — before the stale
 flag: the payload's answer when the payload names the target's route and
 params, gives each query key the route declares and each key named like one of
-its path slots the same value, and carries the namespace; the loader with the
+its params the same value, and carries the namespace; the loader with the
 navigation's signal otherwise. A loader rejection fails the step: the router
 stays on the server's page, core logs the rejection once as an error it does
 not expect, and `completeHydration()` rejects with it. There is no

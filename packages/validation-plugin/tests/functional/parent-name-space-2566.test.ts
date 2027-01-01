@@ -175,7 +175,7 @@ const ROWS: readonly Row[] = [
     what: "forwards to no route",
     table: [P],
     batch: [{ name: "c", path: "/c", forwardTo: "p.ghost" }],
-    plugin: `[router.addRoute] forwardTo target "p.ghost" does not exist for route "p.c"`,
+    plugin: `[router] forwardTo target "p.ghost" does not exist for route "p.c"`,
     bare: `[router] forwardTo target "p.ghost" does not exist for route "p.c"`,
   },
   {
@@ -185,7 +185,7 @@ const ROWS: readonly Row[] = [
       { name: "c", path: "/c", forwardTo: "d" },
       { name: "d", path: "/d" },
     ],
-    plugin: `[router.addRoute] forwardTo target "d" does not exist for route "p.c"`,
+    plugin: `[router] forwardTo target "d" does not exist for route "p.c"`,
     bare: `[router] forwardTo target "d" does not exist for route "p.c"`,
   },
   {

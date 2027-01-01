@@ -508,9 +508,8 @@ function registerForwardTo<Dependencies extends DefaultDependencies>(
   route: Route<Dependencies>,
   fullName: string,
   config: RouteConfig,
-  logger: RouterLogger,
+  warnings: string[],
 ): void {
-  // Before the warnings below, which would describe a forward that is refused.
   assertForwardToShape(route.forwardTo, fullName);
 
   // A route that forwards opens no page of its own: its guards run for the
@@ -522,8 +521,7 @@ function registerForwardTo<Dependencies extends DefaultDependencies>(
     const forwardTarget =
       typeof route.forwardTo === "string" ? route.forwardTo : "[dynamic]";
 
-    logger.warn(
-      "router",
+    warnings.push(
       `Route "${fullName}" has both forwardTo and canActivate. ` +
         `canActivate will be ignored because forwardTo creates a redirect (industry standard). ` +
         `Move canActivate to the target route "${forwardTarget}".`,
@@ -535,8 +533,7 @@ function registerForwardTo<Dependencies extends DefaultDependencies>(
     const forwardTarget =
       typeof route.forwardTo === "string" ? route.forwardTo : "[dynamic]";
 
-    logger.warn(
-      "router",
+    warnings.push(
       `Route "${fullName}" has both forwardTo and canDeactivate. ` +
         `canDeactivate will be ignored because forwardTo creates a redirect (industry standard). ` +
         `Move canDeactivate to the target route "${forwardTarget}".`,
@@ -559,11 +556,10 @@ function registerSingleRouteHandlers<Dependencies extends DefaultDependencies>(
   routeCustomFields: Record<string, Record<string, unknown>>,
   pendingCanActivate: Map<string, GuardFnFactory<Dependencies>>,
   pendingCanDeactivate: Map<string, GuardFnFactory<Dependencies>>,
-  logger: RouterLogger,
+  forwardWarnings: string[],
 ): void {
   const { decodeParams: decode, encodeParams: encode } = route;
 
-  // First, so a refused route logs no `forwardTo` warning below.
   assertCodecsAreFunctions(decode, encode, fullName);
 
   const customFields = fromEntries(
@@ -603,7 +599,7 @@ function registerSingleRouteHandlers<Dependencies extends DefaultDependencies>(
   }
 
   if (route.forwardTo) {
-    registerForwardTo(route, fullName, config, logger);
+    registerForwardTo(route, fullName, config, forwardWarnings);
   }
 
   if (decode) {
@@ -651,7 +647,7 @@ function registerAllRouteHandlers<Dependencies extends DefaultDependencies>(
   routeCustomFields: Record<string, Record<string, unknown>>,
   pendingCanActivate: Map<string, GuardFnFactory<Dependencies>>,
   pendingCanDeactivate: Map<string, GuardFnFactory<Dependencies>>,
-  logger: RouterLogger,
+  forwardWarnings: string[],
   parentName = "",
 ): void {
   for (const route of routes) {
@@ -664,7 +660,7 @@ function registerAllRouteHandlers<Dependencies extends DefaultDependencies>(
       routeCustomFields,
       pendingCanActivate,
       pendingCanDeactivate,
-      logger,
+      forwardWarnings,
     );
 
     if (route.children) {
@@ -674,7 +670,7 @@ function registerAllRouteHandlers<Dependencies extends DefaultDependencies>(
         routeCustomFields,
         pendingCanActivate,
         pendingCanDeactivate,
-        logger,
+        forwardWarnings,
         fullName,
       );
     }
@@ -710,9 +706,24 @@ interface RouteArtifacts<
   readonly routeCustomFields: Record<string, Record<string, unknown>>;
   readonly pendingCanActivate: Map<string, GuardFnFactory<Dependencies>>;
   readonly pendingCanDeactivate: Map<string, GuardFnFactory<Dependencies>>;
+  /** The guards the forwards of the batch leave unused ({@link logForwardWarnings}). */
+  readonly forwardWarnings: readonly string[];
   readonly tree: RouteTree;
   readonly matcher: Matcher;
   readonly resolvedForwardMap: Record<string, string>;
+}
+
+/**
+ * Logs what the build found to warn of. Each door calls it once the table has
+ * taken the batch, so a batch the table refuses is not warned about.
+ */
+export function logForwardWarnings(
+  warnings: readonly string[],
+  logger: RouterLogger,
+): void {
+  for (const warning of warnings) {
+    logger.warn("router", warning);
+  }
 }
 
 /** Null-proto shallow clone of a RouteConfig (preserves every sub-map's contents). */
@@ -781,11 +792,9 @@ function walkRouteNames<Dependencies extends DefaultDependencies>(
  * case route-tree stays last-wins on (#953 for `add`, #968 for `replace`). Walks
  * the same depth-first dotted names, but tracks them in a local Set: a name seen
  * twice in one array means the caller's second route would silently shadow the
- * first (`matchPath` for the first route's path becomes unreachable). Mirrors
- * validation-plugin's batch-dup message (route-tree `checkBatchNameDuplicate`)
- * so the no-plugin error matches the with-plugin one. `methodName` is "addRoute"
- * for both add and replace — the plugin reports "addRoute" for replace batches
- * too, so this keeps with/without-plugin parity.
+ * first (`matchPath` for the first route's path becomes unreachable). Core alone
+ * asks it, with validation-plugin installed or without it. `methodName` is
+ * "addRoute" at every door: `add`, `replace` and the constructor.
  */
 export function assertNoDuplicateNamesInBatch<
   Dependencies extends DefaultDependencies,
@@ -928,59 +937,11 @@ export function assertNoDottedNamesInBatch<
 }
 
 /**
- * Rejects two routes that share the same `path` string at the same parent level
- * WITHIN a single `add` or `replace` batch (#955), with validation-plugin's
- * message (`checkBatchPathDuplicate` in `engine/validation/route-batch.ts`), so
- * the no-plugin error matches the with-plugin one. Seen paths are tracked per
- * parent fullName.
- *
- * It only words the refusal of one path written twice. The matcher refuses that
- * pair too, as it does two routes at one URL (`Duplicate route path`, #1153, #3381).
- */
-export function assertNoDuplicatePathsInBatch<
-  Dependencies extends DefaultDependencies,
->(
-  routes: readonly Route<Dependencies>[],
-  parentName: string,
-  methodName: string,
-): void {
-  const seenByParent = new Map<string, Set<string>>();
-
-  const walk = (
-    siblings: readonly Route<Dependencies>[],
-    parent: string,
-  ): void => {
-    for (const route of siblings) {
-      const paths = seenByParent.get(parent);
-
-      if (paths?.has(route.path)) {
-        const at = raiser("router", methodName);
-
-        throw at.plain`Path "${route.path}" is already defined`;
-      }
-
-      if (paths) {
-        paths.add(route.path);
-      } else {
-        seenByParent.set(parent, new Set([route.path]));
-      }
-
-      if (route.children) {
-        walk(route.children, parent ? `${parent}.${route.name}` : route.name);
-      }
-    }
-  };
-
-  walk(routes, parentName);
-}
-
-/**
  * Up-front guard for `add` against the corruptions route-tree stays silent on: a
  * missing `parent`, a name that collides with an EXISTING route, a name
- * duplicated WITHIN the batch, a reserved "@@"-prefixed name (which would shadow
- * an internal/system route name), and a path duplicated among siblings WITHIN
- * the batch. The names would otherwise be silently overwritten/shadowed; the
- * path the matcher refuses too. Throws before any build.
+ * duplicated WITHIN the batch, and a reserved "@@"-prefixed name (which would
+ * shadow an internal/system route name). Throws before any build. Two routes at
+ * one URL are the matcher's to refuse, while it is built.
  */
 export function assertAddable<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
@@ -1002,7 +963,6 @@ export function assertAddable<Dependencies extends DefaultDependencies>(
   });
 
   assertNoDuplicateNamesInBatch(routes, parentName ?? "", "addRoute");
-  assertNoDuplicatePathsInBatch(routes, parentName ?? "", "addRoute");
 }
 
 /**
@@ -1013,9 +973,8 @@ export function assertAddable<Dependencies extends DefaultDependencies>(
  * is async, circular or names no route, and on an invalid path constraint —
  * before the caller mutates the store.
  *
- * Takes a single args object: the positional list hit 8 parameters (S107) when
- * the per-router `logger` (#724) joined it, and named fields read better at the
- * two call sites anyway.
+ * Takes a single args object: seven named fields read better at the two call
+ * sites than a positional list.
  */
 function buildArtifacts<Dependencies extends DefaultDependencies>({
   definitions,
@@ -1025,7 +984,6 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
   handlerParentName,
   rootPath,
   matcherOptions,
-  logger,
 }: {
   definitions: readonly RouteDefinition[];
   routesForHandlers: readonly Route<Dependencies>[];
@@ -1034,10 +992,10 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
   handlerParentName: string;
   rootPath: string;
   matcherOptions: CreateMatcherOptions | undefined;
-  logger: RouterLogger;
 }): RouteArtifacts<Dependencies> {
   const pendingCanActivate = new Map<string, GuardFnFactory<Dependencies>>();
   const pendingCanDeactivate = new Map<string, GuardFnFactory<Dependencies>>();
+  const forwardWarnings: string[] = [];
 
   registerAllRouteHandlers(
     routesForHandlers,
@@ -1045,7 +1003,7 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
     routeCustomFields,
     pendingCanActivate,
     pendingCanDeactivate,
-    logger,
+    forwardWarnings,
     handlerParentName,
   );
 
@@ -1061,6 +1019,7 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
     routeCustomFields,
     pendingCanActivate,
     pendingCanDeactivate,
+    forwardWarnings,
     tree,
     matcher,
     resolvedForwardMap,
@@ -1072,7 +1031,6 @@ export function buildAddArtifacts<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
   routes: readonly Route<Dependencies>[],
   parentName: string | undefined,
-  logger: RouterLogger,
 ): RouteArtifacts<Dependencies> {
   const definitions = insertAddedDefinitions(
     store.definitions,
@@ -1091,7 +1049,6 @@ export function buildAddArtifacts<Dependencies extends DefaultDependencies>(
     handlerParentName: parentName ?? "",
     rootPath: store.rootPath,
     matcherOptions: store.matcherOptions,
-    logger,
   });
 }
 
@@ -1100,7 +1057,6 @@ export function buildReplaceArtifacts<Dependencies extends DefaultDependencies>(
   routes: readonly Route<Dependencies>[],
   rootPath: string,
   matcherOptions: CreateMatcherOptions | undefined,
-  logger: RouterLogger,
 ): RouteArtifacts<Dependencies> {
   return buildArtifacts({
     definitions: routes.map((route) => sanitizeRoute(route)),
@@ -1113,7 +1069,6 @@ export function buildReplaceArtifacts<Dependencies extends DefaultDependencies>(
     handlerParentName: "",
     rootPath,
     matcherOptions,
-    logger,
   });
 }
 
@@ -1775,8 +1730,8 @@ export function createRoutesStore<
   // "@@" names (#954). Without these the constructor silently last-wins a
   // duplicate-name sibling (the first route is dropped → its deep-link 404s)
   // while add/replace throw. `methodName` is "addRoute" so all three entry
-  // points surface the identical bare-core error. (Duplicate PATHS are not
-  // re-checked here: the path-matcher backstop #1153 refuses them downstream.)
+  // points surface the identical bare-core error. (Two routes at one URL are the
+  // matcher's to refuse, while it is built.)
   // ⚑ `routes` IS core's snapshot: the constructor door guards and copies in one
   // walk (`guardRouteStructure`, #2139) and hands the result down, so there is
   // no second walk of the caller's array here and nothing below reads a
@@ -1791,7 +1746,7 @@ export function createRoutesStore<
   assertNoDottedNamesInBatch(batch, undefined);
   assertNoDuplicateNamesInBatch(batch, "", "addRoute");
 
-  const artifacts = buildReplaceArtifacts(batch, "", matcherOptions, logger);
+  const artifacts = buildReplaceArtifacts(batch, "", matcherOptions);
 
   const store: RoutesStore<Dependencies> = {
     // Deferred access: the getter runs only after `store` is initialized.
@@ -1824,6 +1779,7 @@ export function createRoutesStore<
     method: "addRoute",
     isActive: false,
   });
+  logForwardWarnings(artifacts.forwardWarnings, logger);
 
   // ⚑ The SLOT, not only what it holds. `matcherOptions` is a frozen snapshot,
   // and `routeGetStore()` hands the whole store out by reference, so a freeze

@@ -450,3 +450,95 @@ describe("every dependency door agrees (#1860, #1861)", () => {
     expect(invoked, "no door may run the caller's code").toBe(0);
   });
 });
+
+describe("setAll asks the count checks about the whole bag first (#3279)", () => {
+  // Six names between the record and the bag, so a bag often overwrites a held
+  // key, and a value of `undefined`, which no door stores.
+  const arbName = fc.constantFrom("a", "b", "c", "d", "e", "f");
+  const arbRecord = fc.dictionary(arbName, fc.integer(), {
+    maxKeys: 4,
+    noNullPrototype: true,
+  });
+  const arbBag = fc.dictionary(
+    arbName,
+    fc.option(fc.integer(), { nil: undefined, freq: 3 }),
+  );
+
+  test.prop([arbRecord, arbBag, fc.integer({ min: 0, max: 7 })], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "a check hears the count before each new key, and one that refuses leaves the record as it was, no report run",
+    (record, bag, limit) => {
+      const router = createRouter([], {}, { ...record } as never);
+      const deps = getDependenciesApi(router) as unknown as AnyDepsApi;
+      const api = getPluginApi(router);
+      const asked: number[] = [];
+      const reported: number[] = [];
+      const overwritten: string[] = [];
+
+      api.addCheck("setDependencies:count", (count) => {
+        asked.push(count);
+
+        if (count >= limit) {
+          throw new RangeError("full");
+        }
+      });
+      api.subscribeDiagnostic("SET_DEPENDENCIES_COUNT", (count) => {
+        reported.push(count);
+      });
+      api.subscribeDiagnostic("SET_DEPENDENCIES_OVERWRITE", (names) => {
+        overwritten.push(...names);
+      });
+
+      const merged = {
+        ...record,
+        ...Object.fromEntries(
+          Object.entries(bag).filter(([, value]) => value !== undefined),
+        ),
+      };
+      const held = Object.keys(record).length;
+      const counts = Array.from(
+        { length: Object.keys(merged).length - held },
+        (_, i) => held + i,
+      );
+      const refusedAt = counts.findIndex((count) => count >= limit);
+      let isRefused = false;
+
+      try {
+        deps.setAll(bag);
+      } catch (error) {
+        expect((error as Error).message).toBe("full");
+
+        isRefused = true;
+      }
+
+      expect({
+        isRefused,
+        asked,
+        reported,
+        overwritten,
+        left: deps.getAll(),
+      }).toStrictEqual(
+        refusedAt === -1
+          ? {
+              isRefused: false,
+              asked: counts,
+              reported: counts,
+              overwritten: Object.entries(bag)
+                .filter(
+                  ([name, value]) => value !== undefined && name in record,
+                )
+                .map(([name]) => name),
+              left: merged,
+            }
+          : {
+              isRefused: true,
+              asked: counts.slice(0, refusedAt + 1),
+              reported: [],
+              overwritten: [],
+              left: record,
+            },
+      );
+    },
+  );
+});

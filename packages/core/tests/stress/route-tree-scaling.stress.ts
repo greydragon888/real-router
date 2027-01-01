@@ -10,6 +10,8 @@ import {
   createStressRouter,
 } from "./helpers";
 
+import type { Route } from "@real-router/core";
+
 describe("S6: Route tree scaling", () => {
   it("S6.1: Flat 500 routes — buildPath + matchPath correct for every route", () => {
     const router = createStressRouter(500);
@@ -129,5 +131,50 @@ describe("S6: Route tree scaling", () => {
 
     router.stop();
     router.dispose();
+  });
+
+  describe("S6.6: a name or a URL taken twice in a batch of 5000", () => {
+    /** What `add` answers a batch with `taken` buried in it, and what stays. */
+    const addBuried = (
+      taken: Route,
+    ): { refusal: string | undefined; left: string[] } => {
+      const router = createRouter([{ name: "home", path: "/" }]);
+      const routesApi = getRoutesApi(router);
+      const batch = createFlatRoutes(5000);
+      let refusal: string | undefined;
+
+      batch.splice(2500, 0, taken);
+
+      try {
+        routesApi.add(batch);
+      } catch (error) {
+        refusal = (error as Error).message;
+      }
+
+      const left = ["home", ...batch.map(({ name }) => name)].filter((name) =>
+        routesApi.has(name),
+      );
+
+      router.dispose();
+
+      return { refusal, left };
+    };
+
+    // ⚑ The exact message discriminates: a walk that stops short of the buried
+    // route adds the batch instead.
+    it("the name is refused, and nothing of the batch stays", () => {
+      expect(addBuried({ name: "route0", path: "/elsewhere" })).toStrictEqual({
+        refusal: '[router.addRoute] Duplicate route "route0" in batch',
+        left: ["home"],
+      });
+    });
+
+    it("the URL is refused, and nothing of the batch stays", () => {
+      expect(addBuried({ name: "elsewhere", path: "/route0" })).toStrictEqual({
+        refusal:
+          '[router] Duplicate route path: routes "route0" and "elsewhere" resolve to the same URL, and only one of them would open. Give them distinct paths.',
+        left: ["home"],
+      });
+    });
   });
 });

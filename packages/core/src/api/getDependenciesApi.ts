@@ -4,7 +4,7 @@ import {
   snapshotDependencies,
   storeDependency,
 } from "../dependenciesStore";
-import { ingestDependencies } from "../guards";
+import { stageDependencies } from "../guards";
 import {
   DIAGNOSTIC,
   POSITION,
@@ -167,28 +167,24 @@ function setMultipleDependencies(
   checks: RouterInternals["checks"],
   deps: Record<string, unknown>,
 ): void {
-  const overwrittenKeys: string[] = [];
-
-  // ⚑ Captured ONCE — see `setDependency` above for the mechanism. This loop has
-  // TWO user-code windows per key, not one: reading `deps[key]` runs a `get`
-  // trap if the caller handed in a `Proxy`, and the count check and the count
-  // report run application code — directly, and through the logger the
-  // application's `LoggerConfig.callback`. A disposal probe between them closes
-  // the first and leaves the second open — measured, the callback route
-  // reproduced the leak in full on a bag with no accessors at all. Holding the
-  // reference closes both, and closes `reset()` (which replaces the same slot)
-  // with them.
+  // ⚑ Captured ONCE, before the bag is read — see `setDependency` above for the
+  // mechanism. Application code runs at several moments of this call: a `get`
+  // trap while the bag is read, if the caller handed in a `Proxy`; the count
+  // checks; and the reports — directly, and through the logger the application's
+  // `LoggerConfig.callback`. A disposal probe after one of them leaves the next
+  // open — measured, the callback route reproduced the leak in full on a bag
+  // with no accessors at all. Holding the reference closes them together, and
+  // closes `reset()` (which replaces the same slot) with them.
   const target = store.dependencies as Record<string, unknown>;
   const { diagnostics } = store;
 
-  // ⚑ The same walk as the constructor door — and "the same" is now literal
-  // rather than approximate: both go through `ingestDependencies` (#1860), the
-  // ONE door a caller-supplied bag passes, which judges and copies in a SINGLE
-  // pass (#1861). Before this, `setAll` reached no structural check at all: a
-  // string, an array, a class instance, a `Map` and an own enumerable getter all
-  // went straight in, the last of them RUNNING the caller's code.
+  // ⚑ The same walk as the constructor door (#1860): the ONE door a
+  // caller-supplied bag passes, which judges and copies in a SINGLE pass
+  // (#1861), so nothing below reads the bag again.
+  const staged = stageDependencies(deps);
+
   // ⚑ ONE list of held keys (#1815 / #2064), read once per call and grown as the
-  // loop admits keys: the count and the membership test both come from it. Its
+  // keys are stored: the count and the membership test both come from it. Its
   // readers are `setDependency`'s, each asked on its own, at this door's
   // position and kinds; bare core starts it empty.
   const held = new Set(
@@ -199,16 +195,28 @@ function setMultipleDependencies(
       : NO_HELD_KEYS,
   );
 
-  ingestDependencies(deps, (key, value) => {
-    if (held.has(key)) {
-      overwrittenKeys.push(key);
-    } else {
+  // ⚑ Every key the call adds is asked about BEFORE the first write (#3279), so a
+  // check that refuses any of them leaves the record as it was.
+  let count = held.size;
+
+  for (const [key] of staged) {
+    if (!held.has(key)) {
       runChecks(
         checks,
         POSITION["setDependencies:count"],
-        held.size,
+        count,
         store.limits.maxDependencies,
       );
+      count += 1;
+    }
+  }
+
+  const overwrittenKeys: string[] = [];
+
+  for (const [key, value] of staged) {
+    if (held.has(key)) {
+      overwrittenKeys.push(key);
+    } else {
       diagnostics.emit(
         DIAGNOSTIC.SET_DEPENDENCIES_COUNT,
         held.size,
@@ -218,7 +226,7 @@ function setMultipleDependencies(
     }
 
     storeDependency(target, key, value);
-  });
+  }
 
   if (overwrittenKeys.length > 0) {
     diagnostics.emit(DIAGNOSTIC.SET_DEPENDENCIES_OVERWRITE, overwrittenKeys);

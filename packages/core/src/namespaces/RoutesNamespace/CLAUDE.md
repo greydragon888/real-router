@@ -71,9 +71,6 @@ and never throws.
   did, because `assertNoInternalRouteName` is a string method. Its type check
   exists so the refusal names the door; the wording is validation-plugin's, byte
   for byte, pinned by that plugin's `bare-core-message-parity.test.ts`.
-- **Unguarded at either level:** the exported `resolveForwardChain` coerces and
-  resolves the chain, returning what it would have returned for the string — a
-  free function with no validator seam. One read at entry, and one per HOP.
 - ⚠ **A DEPENDENCY name is a different channel.** Every door there coerces ONCE
   and uses that key for the check, the old-value read, the diagnostic and the
   write. No gate on any of them, and a **symbol** name is exempt from the
@@ -229,6 +226,25 @@ NAME**, and that is load-bearing: core accepts a route named after any of
 (`name in record` vs `Object.entries`). A plain `{}` failed both ways — a phantom
 guard on one side, a silently dropped one on the other.
 
+## What a door reports of its routes comes last (#2577)
+
+`add` and `replace` warn of the guards a forward leaves unused, `update` and
+`remove` of a navigation in flight. The line is the last step of the call: after
+the announcement, and in `replace` after the revalidation. It goes to application
+code (`logger.callback`) and to a console that a test set-up may make throw, and
+either of them finds the call done. A call core refuses reports nothing of its
+routes. `mutator-diagnostics-1756.test.ts` holds the order door by door.
+
+⚠ **`update` and `remove` ask whether a navigation is in flight BEFORE they
+write.** The guard factories of a patch and the change listeners are application
+code, and an answer read after them would report a navigation one of them
+started.
+
+⚠ **Two calls part from the rule.** `createRouter` warns before it runs the guard
+factories, so the warning stays in the log when one of them throws or makes no
+guard. A `replace` that throws after the swap — out of a codec of the page, or
+because a change listener stopped the router — prints no warning.
+
 ## Route CRUD during active navigation
 
 Six doors react differently to `isTransitioning()` — the five mutating route-CRUD
@@ -237,8 +253,8 @@ ops, plus `setRootPath` on `getPluginApi`.
 | Op            | During navigation                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `add`         | no check — proceeds silently                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `update`      | `logger.error`, then **proceeds** (an in-flight navigate may read the new config). The warning sits BELOW the existence check, so `update("nope")` logs nothing at all                                                                                                                                                                                                                                                                                 |
-| `remove`      | the route you are ON, or a real ancestor of it: `logger.warn`, **no-op**. Anything else proceeds, with the warning emitted AFTER the removal. If you removed the route being navigated TO, `completeTransition`'s existence check fails that navigation with `ROUTE_NOT_FOUND` — the promise and `onTransitionError` carry the same code on every arc |
+| `update`      | **proceeds** (an in-flight navigate may read the new config), then `logger.error`. A name the table lacks and an update core refuses log nothing at all                                                                                                                                                                                                                                                                                                |
+| `remove`      | the route you are ON, or a real ancestor of it: `logger.warn`, **no-op**. Anything else proceeds, and the warning comes last. If you removed the route being navigated TO, `completeTransition`'s existence check fails that navigation with `ROUTE_NOT_FOUND` — the promise and `onTransitionError` carry the same code on every arc                 |
 | `clear`       | committed state → **throws** `ROUTER_NOT_STOPPED`. Inside `start()` the answer depends on the arm: from an interceptor or `onStart` it applies and the boot degrades; from a guard or `onTransitionStart` it is a logged no-op                                                                                                                                                                                                                         |
 | `replace`     | `logger.error`, **no-op**                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `setRootPath` | `logger.error`, **no-op** when the root's PATH half changes; a `?`-declaration-only change is allowed — it moves no paths                                                                                                                                                                                                                                                                                                                              |

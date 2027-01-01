@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createRouter, resolveForwardChain } from "@real-router/core";
+import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 
 import type { Route, Router } from "@real-router/core";
@@ -10,8 +10,8 @@ import type { Route, Router } from "@real-router/core";
  *
  * Two families reach these messages and neither knows a single call name.
  * `resolveForwardChain` runs at REGISTRATION, from every door that registers a
- * forward and from a direct call — it is a root export. `#resolveDynamicForward` runs on the MATCH path,
- * so `start`, `navigate` and the plugin primitives all surface it. #1845 ruled
+ * forward. `#resolveDynamicForward` runs on the MATCH path, so `start`,
+ * `navigate` and the plugin primitives all surface it. #1845 ruled
  * on exactly this shape for the twelve `registration/errors.ts` messages: a
  * single call name would be false at the other doors, so the prefix is the bare
  * facade the caller typed.
@@ -105,14 +105,8 @@ const REGISTRATION: Cell[] = [
   {
     door: "createRouter",
     what: "a static chain longer than the depth cap",
-    says: /forwardTo chain exceeds maximum depth \(100\): /u,
+    says: /forwardTo chain exceeds maximum depth \(100\): r0 → r1 → r2 → /u,
     trigger: () => createRouter(staticChain(140)),
-  },
-  {
-    door: "resolveForwardChain",
-    what: "the root export called directly — no facade door to name",
-    says: CYCLE,
-    trigger: () => resolveForwardChain("a", { a: "b", b: "a" }),
   },
 ];
 
@@ -174,12 +168,12 @@ describe("every forward-chain refusal names [router] (#2456)", () => {
     // `table-vacuity-authority` is what makes this mechanical rather than
     // remembered: a count asserted OUTSIDE the `each` is the only thing that
     // discriminates a shrunk table from a passing one.
-    expect(REGISTRATION).toHaveLength(6);
+    expect(REGISTRATION).toHaveLength(5);
     expect(MATCH_PATH).toHaveLength(5);
     // ⚠ CARDINALITY of the doors, not coverage of them — nothing here derives
-    // the door set from the tree. Without it, six copies of one cell satisfy the
-    // lengths above and the file measures one door six times.
-    expect(new Set(REGISTRATION.map((cell) => cell.door)).size).toBe(5);
+    // the door set from the tree. Without it, five copies of one cell satisfy the
+    // lengths above and the file measures one door five times.
+    expect(new Set(REGISTRATION.map((cell) => cell.door)).size).toBe(4);
     expect(new Set(MATCH_PATH.map((cell) => cell.door)).size).toBe(2);
   });
 

@@ -58,6 +58,14 @@ const routingOf = ({ name, params, search, path }: State) => ({
 
 type CodecReport = DiagnosticEventMap["CODEC_ROUND_TRIP"];
 
+/** Routes of one table under `/app/:tenant`, and the slots their URLs print. */
+const PRINTED_SLOTS = [
+  ["a `~` path that repeats the root's slot", "abs", ["tenant", "slug"]],
+  ["a route under it", "abs.part", ["tenant", "slug", "part"]],
+  ["a `~` path that repeats its parent's", "p.k", ["slug", "tenant", "pid"]],
+  ["a route below a splat", "files.edit", ["tenant"]],
+] as const;
+
 /** Every report `router` raises from here on, as the kind's argument tuple. */
 function listen(router: Router): CodecReport[] {
   const reports: CodecReport[] = [];
@@ -140,6 +148,54 @@ describe("the codec round-trip kind (#2905)", () => {
 
     rooted.stop();
   });
+
+  it("asks every shape of a slot the segments bind and the URL prints once, or not at all", () => {
+    expect(PRINTED_SLOTS).toHaveLength(4);
+  });
+
+  it.each(PRINTED_SLOTS)(
+    "lists the slots the route's URL prints, each once: %s (#2578)",
+    (_label, name, slots) => {
+      const rooted = createRouter([
+        {
+          name: "abs",
+          path: "~/:tenant/abs/:slug",
+          encodeParams: lowered,
+          children: [{ name: "part", path: "/:part", encodeParams: lowered }],
+        },
+        {
+          name: "p",
+          path: "/p/:pid",
+          children: [
+            {
+              name: "k",
+              path: "~/k/:slug/:tenant/:pid",
+              encodeParams: lowered,
+            },
+          ],
+        },
+        {
+          name: "files",
+          path: "/files/*rest",
+          children: [{ name: "edit", path: "/edit", encodeParams: lowered }],
+        },
+      ]);
+      const api = getPluginApi(rooted);
+
+      api.setRootPath("/app/:tenant");
+
+      const reports = listen(rooted);
+
+      api.buildNavigationState(name, {
+        tenant: "acme",
+        slug: "a",
+        part: "b",
+        pid: "1",
+      });
+
+      expect(reports.map((call) => call[2])).toStrictEqual([slots]);
+    },
+  );
 
   it("hands over the state buildNavigationState returns", () => {
     const reports = listen(router);

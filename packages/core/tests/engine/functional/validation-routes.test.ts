@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { createRouteTree, validateRoute } from "../../../src/engine";
+import { validateRoute } from "../../../src/engine";
 
 // White-box audit (whitebox-audit skill): these path-format cases exercise the
 // internal `validateRoutePath` gate through the PUBLIC `validateRoute` entry — the
@@ -154,18 +154,6 @@ describe("validateRoutePath (via public validateRoute)", () => {
             validatePath(path, routeName, methodName);
           }).not.toThrow();
         });
-      });
-
-      it("should accept absolute paths under a root with URL parameters", () => {
-        // The gate reads one path: what it leaves out of the ones above it is
-        // for registration to refuse (#2570).
-        const root = createRouteTree("", "/:lang", []);
-
-        for (const path of ["~/login", "~/login/:lang"]) {
-          expect(() => {
-            validateRoute({ name: routeName, path }, methodName, root);
-          }).not.toThrow();
-        }
       });
     });
 

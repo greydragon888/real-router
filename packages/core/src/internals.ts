@@ -191,11 +191,11 @@ export interface RouterInternals<
 
   /**
    * Checks registered per position (#2388) — the channel's whole state.
-   * `PluginApi.addCheck` adds to the map in place, and the remover it hands
-   * back splices its check out.
+   * `PluginApi.addCheck` and the remover it hands back replace the list of a
+   * position and never change one in place: `runChecks` may be going over it.
    */
   /* eslint-disable @typescript-eslint/no-explicit-any -- heterogeneous map: stores different CheckFn<P> types under different keys, exactly as `interceptors` above does */
-  readonly checks: Map<string, ((...args: any[]) => void)[]>;
+  readonly checks: Map<string, readonly ((...args: any[]) => void)[]>;
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
   readonly setRootPath: (rootPath: string) => void;
@@ -634,12 +634,10 @@ const atRunChecks = raiser("router");
  * the route table through `getRoutesApi` while installing — so a check can be
  * asked while the plugin that registered it is still starting.
  *
- * ⚠ **The list is read by INDEX, bounded by its length at entry**, and both
- * halves are deliberate. `for…of` over a live array sees what a check appends to
- * it mid-run — measured, a check that registers another had the new one called
- * by the same call — and copying the array would allocate on `buildPath`, which
- * is the render path. So a registration made during a run is not seen by that
- * run, and a removal made during one simply is not called.
+ * ⚠ **A run asks the checks that stood when it began.** A registration or a
+ * removal replaces the list rather than changing it, so one made during a run
+ * counts from the next, and a check that removes itself hides no other. Copying
+ * the list here instead would allocate on `buildPath`, which is the render path.
  *
  * ⚠ **A check that returns a thenable refuses its door (#2836).** A promise
  * settles after the door has answered, so it cannot refuse; `runChecks` throws
@@ -648,7 +646,7 @@ const atRunChecks = raiser("router");
  * call.
  */
 export function runChecks<P extends keyof CheckPositionMap>(
-  checks: ReadonlyMap<string, ((...args: any[]) => void)[]>,
+  checks: ReadonlyMap<string, readonly ((...args: any[]) => void)[]>,
   position: P,
   ...args: CheckPositionMap[P]
 ): void {
@@ -658,11 +656,9 @@ export function runChecks<P extends keyof CheckPositionMap>(
     return;
   }
 
-  const atEntry = registered.length;
-
-  for (let i = 0; i < atEntry && i < registered.length; i++) {
+  for (const check of registered) {
     // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed check's runtime value is read to refuse a thenable (#2836)
-    const pending = adoptThenable(registered[i](...args));
+    const pending = adoptThenable(check(...args));
 
     if (pending !== undefined) {
       pending.catch(ignoreRejection);

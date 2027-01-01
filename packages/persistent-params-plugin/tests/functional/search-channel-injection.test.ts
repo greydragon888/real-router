@@ -1,5 +1,5 @@
 import { createRouter } from "@real-router/core";
-import { getPluginApi } from "@real-router/core/api";
+import { cloneRouter, getPluginApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
 import { persistentParamsPluginFactory } from "../../src";
@@ -18,6 +18,49 @@ import type { Params, Router, SearchParams } from "@real-router/core";
  * route-level `?…` anywhere — so the tests cannot be masked by a route
  * declaration (the trap #1556 documented).
  */
+const plain = (): Router =>
+  createRouter([
+    { name: "a", path: "/a" },
+    { name: "b", path: "/b/:id" },
+  ]);
+
+const tracked = (router: Router): Router => {
+  router.usePlugin(persistentParamsPluginFactory(["lang"]));
+
+  return router;
+};
+
+/**
+ * Routers whose root path does not declare the tracked key, or declares it
+ * glued to another name (#3165). The URL prints the key all the same under the
+ * default `queryParamsMode`.
+ */
+const UNDECLARED_KEY: [label: string, make: () => Router, prefix: string][] = [
+  ["a clone", () => cloneRouter(tracked(plain())), ""],
+  [
+    "a root path set after the plugin",
+    () => {
+      const router = tracked(plain());
+
+      getPluginApi(router).setRootPath("/en");
+
+      return router;
+    },
+    "/en",
+  ],
+  [
+    "a root path that declares a name of its own",
+    () => {
+      const router = plain();
+
+      getPluginApi(router).setRootPath("?theme");
+
+      return tracked(router);
+    },
+    "",
+  ],
+];
+
 describe("Persistent params inject into the search channel (#1563)", () => {
   const makeRouter = (): Router => {
     const router = createRouter([
@@ -103,6 +146,39 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     const next = await router.navigate("b", { id: "7" });
 
     expect(next.path).toBe("/b/7");
+
+    router.stop();
+  });
+
+  it.each(UNDECLARED_KEY)(
+    "honors that marker whatever the root path declares: %s (#2578)",
+    async (_label, make, prefix) => {
+      const router = make();
+
+      await router.start(`${prefix}/a?lang=de`);
+
+      expect(router.buildPath("a")).toBe(`${prefix}/a?lang=de`);
+      expect(router.buildPath("a", { lang: undefined })).toBe(`${prefix}/a`);
+
+      const removed = await router.navigate("b", { id: "7", lang: undefined });
+      const next = await router.navigate("a");
+
+      expect(removed.path).toBe(`${prefix}/b/7`);
+      expect(next.path).toBe(`${prefix}/a`);
+
+      router.stop();
+    },
+  );
+
+  it("honors that marker under a name that every object inherits", async () => {
+    const router = plain();
+
+    router.usePlugin(persistentParamsPluginFactory(["toString"]));
+
+    await router.start("/a?toString=x");
+
+    expect(router.buildPath("a")).toBe("/a?toString=x");
+    expect(router.buildPath("a", { toString: undefined })).toBe("/a");
 
     router.stop();
   });

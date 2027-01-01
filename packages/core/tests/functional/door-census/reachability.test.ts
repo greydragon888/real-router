@@ -222,7 +222,6 @@ describe("reachability census (#2303)", () => {
         "events",
         "getNavigator",
         "noMatch",
-        "resolveForwardChain",
         "Router",
         "RouterError",
         "UNKNOWN_ROUTE",
@@ -274,7 +273,6 @@ describe("reachability census (#2303)", () => {
     expect(exportsOf(SUBPATHS[4].file)).toStrictEqual({
       values: [
         "areParamValuesEqual",
-        "buildParamMeta",
         "findMisChanneledKey",
         "isAsyncFunction",
         "printsNoQueryKey",

@@ -1665,7 +1665,7 @@ describe("update() does not announce what it did not do (#1756)", () => {
 
   it("CONTROL — a route that really is updated still gets the diagnostic", async () => {
     await expect(errorsFor("other")).resolves.toContain(
-      'Updating route "other" while navigation is in progress',
+      '[router.updateRoute] Updating route "other" while navigation is in progress',
     );
   });
 });

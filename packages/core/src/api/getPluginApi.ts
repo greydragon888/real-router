@@ -14,7 +14,6 @@ import {
   throwOnMisChanneledKey,
 } from "../internals";
 import { asFailure } from "../namespaces/NavigationNamespace/transition/errorHandling";
-import { urlParamsOf } from "../namespaces/RoutesNamespace/helpers";
 import {
   readAddress,
   refusalOf,
@@ -24,7 +23,7 @@ import { validateSetRootPath } from "../namespaces/RoutesNamespace/routeGuards";
 import { perBuild } from "../perBuild";
 import { buildURL, canonicalize, materialize } from "../pipeline";
 import { raiser } from "../RouterError";
-import { copyFields, emptyRecord, putField } from "../utils/ingest";
+import { putField } from "../utils/ingest";
 import { throwIfReentrantTreeMutation } from "./helpers";
 
 import type { RouterInternals } from "../internals";
@@ -309,16 +308,6 @@ export function getPluginApi<
     // ⚑ Read through the store rather than a new `RouterInternals` member
     // (#2382): the internals bag is what #2387 dissolves, and a member that
     // lives on both surfaces becomes a parity pair the ledger has to vector.
-    getUrlParams: (name) => urlParamsOf(ctx.routeGetStore(), name),
-    getForwardMap: () => {
-      // The route names are keys core did not choose here, so the copy goes
-      // through `copyFields` into a null-prototype record rather than a spread.
-      const copy = emptyRecord<string>();
-
-      copyFields(copy, ctx.routeGetStore().config.forwardMap);
-
-      return freeze(copy);
-    },
     getResolvedLimits: () => ctx.dependenciesGetStore().limits,
     getDependencyKeys: () =>
       freeze(objectKeys(ctx.dependenciesGetStore().dependencies)),
@@ -371,27 +360,31 @@ export function getPluginApi<
       throwIfDisposed(ctx.isDisposed);
       assertCheckPosition(position, check);
 
-      let list = ctx.checks.get(position);
+      const standing = ctx.checks.get(position);
 
-      if (!list) {
-        list = [];
-        ctx.checks.set(position, list);
-      }
-
-      list.push(check);
+      ctx.checks.set(position, standing ? [...standing, check] : [check]);
 
       // Idempotent, for the reason the interceptor door above states: a second
-      // call would `indexOf` again and splice a DUPLICATE registration of the
+      // call would `indexOf` again and drop a DUPLICATE registration of the
       // same function, silently removing someone else's check.
       let removed = false;
 
       return () => {
-        if (removed) {
+        const list = ctx.checks.get(position);
+
+        // `dispose()` has emptied the channel, or this check is out already.
+        if (!list || removed) {
           return;
         }
 
         removed = true;
-        list.splice(list.indexOf(check), 1);
+
+        const index = list.indexOf(check);
+
+        ctx.checks.set(
+          position,
+          list.filter((_, i) => i !== index),
+        );
       };
     },
     getRouteConfig: (name) => {

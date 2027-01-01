@@ -7,6 +7,8 @@ import {
   getPluginApi,
 } from "@real-router/core/api";
 
+import type { Router } from "@real-router/core/types";
+
 /**
  * #1859 — the write paths re-read `store.dependencies` on every access, and
  * `dispose()` / `reset()` clear this channel by REPLACING that property. So a
@@ -48,7 +50,7 @@ describe("a teardown from inside the call cannot land a write (#1859)", () => {
    * ⚑ **One of the two windows is GONE, closed at its source rather than
    * survived (#1860).** `setAll` reached no structural check at all, which is the
    * only reason a bag carrying an own enumerable getter could ever reach the copy
-   * loop; it now goes through `ingestDependencies`, the door the constructor has
+   * loop; it now goes through `stageDependencies`, the walk the constructor has
    * always used, and an accessor is refused there. So the cells below assert that
    * the getter never RUNS, where they used to assert that a teardown from inside
    * it could not land a write.
@@ -252,6 +254,85 @@ describe("a report that tears the router down lands nothing (#1859)", () => {
         deps.remove("ghost");
       }),
     ).toBe(errorCodes.ROUTER_DISPOSED);
+  });
+});
+
+describe("a bag whose own trap reaches the router while setAll reads it", () => {
+  /** A bag that runs `act` while core reads its `a`. */
+  const bagThat = (act: () => void): Deps =>
+    new Proxy<Deps>(
+      { a: 1, b: 2 },
+      {
+        get: (target, key: string) => {
+          if (key === "a") {
+            act();
+          }
+
+          return target[key];
+        },
+      },
+    );
+
+  /** The counts core asks the checks about, as they come. */
+  const countsAsked = (router: Router<Deps>): number[] => {
+    const counts: number[] = [];
+
+    getPluginApi(router).addCheck("setDependencies:count", (count) => {
+      counts.push(count);
+    });
+
+    return counts;
+  };
+
+  it("a trap that disposes lands nothing (#1859)", () => {
+    const { router, deps } = make({ boot: "B" });
+    const bag = bagThat(() => {
+      router.dispose();
+    });
+
+    expect(
+      codeOf(() => {
+        deps.setAll(bag);
+      }),
+    ).toBe(errorCodes.ROUTER_DISPOSED);
+    expect(Object.keys(deps.getAll())).toStrictEqual([]);
+  });
+
+  it("the count checks hear the key a trap stored (#3279)", () => {
+    const { router, deps } = make({ boot: "B" });
+    const counts = countsAsked(router);
+
+    deps.setAll(
+      bagThat(() => {
+        deps.set("stored", 0);
+      }),
+    );
+
+    expect(counts).toStrictEqual([2, 3]);
+    expect(Object.keys(deps.getAll())).toStrictEqual([
+      "boot",
+      "stored",
+      "a",
+      "b",
+    ]);
+
+    router.dispose();
+  });
+
+  it("a trap that resets lands nothing, and the count checks hear the record the call took", () => {
+    const { router, deps } = make({ boot: "B" });
+    const counts = countsAsked(router);
+
+    deps.setAll(
+      bagThat(() => {
+        deps.reset();
+      }),
+    );
+
+    expect(counts).toStrictEqual([1, 2]);
+    expect(Object.keys(deps.getAll())).toStrictEqual([]);
+
+    router.dispose();
   });
 });
 

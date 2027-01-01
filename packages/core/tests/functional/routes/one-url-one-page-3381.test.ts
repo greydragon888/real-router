@@ -233,30 +233,20 @@ describe("one URL, one page (#3381)", () => {
     );
   });
 
-  describe.each(DOORS_AT_PLACES)(
-    "$door, $place.label",
-    ({ door, run, place }) => {
-      const prefix = place.parent === undefined ? "" : "p.";
+  describe.each(DOORS_AT_PLACES)("$door, $place.label", ({ run, place }) => {
+    const prefix = place.parent === undefined ? "" : "p.";
 
-      it.each(AT_ONE_PLACE)(
-        "refuses %s, in either order",
-        (_label, first, second) => {
-          // `replace` refuses one path twice in its batch earlier, in other words.
-          const words = (one: Route, two: Route): string =>
-            door === "replace" && one.path === two.path
-              ? '[router.addRoute] Path "" is already defined'
-              : refusalOf(`${prefix}${one.name}`, `${prefix}${two.name}`);
+    it.each(AT_ONE_PLACE)(
+      "refuses %s, in either order",
+      (_label, first, second) => {
+        const words = (one: Route, two: Route): string =>
+          refusalOf(`${prefix}${one.name}`, `${prefix}${two.name}`);
 
-          expect(() => run(place, [first, second])).toThrow(
-            words(first, second),
-          );
-          expect(() => run(place, [second, first])).toThrow(
-            words(second, first),
-          );
-        },
-      );
-    },
-  );
+        expect(() => run(place, [first, second])).toThrow(words(first, second));
+        expect(() => run(place, [second, first])).toThrow(words(second, first));
+      },
+    );
+  });
 
   it.each(NEW_ROOT_PATHS)(
     "setRootPath refuses %s",

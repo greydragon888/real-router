@@ -249,10 +249,8 @@ describe("the stub seam below getPluginApi (#1805)", () => {
       "extendRouter",
       "getDependencyKeys",
       "getExternalGuardNames",
-      "getForwardMap",
       "getResolvedLimits",
       "getRouteConfig",
-      "getUrlParams",
       "readPath",
     ]);
 

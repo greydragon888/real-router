@@ -26,6 +26,9 @@ import type { Router } from "../Router";
 import type { DefaultDependencies, DiagnosticEventMap, State } from "../types";
 import type { NamespaceBag } from "./types";
 
+/** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
+const freeze = Object.freeze;
+
 /** The `getDependency` every factory and callback receives. */
 type GetDependency<Dependencies extends DefaultDependencies> = <
   K extends keyof Dependencies,
@@ -223,14 +226,13 @@ function createRouteResolver<Dependencies extends DefaultDependencies>(
     ns.eventBus.emitDiagnostic(DIAGNOSTIC.DROPPED_QUERY_KEY, routeName, key);
   };
 
-  // The path slots a route's URL prints. The root's slots join the route's own:
-  // `setRootPath("/app/:tenant")` prints `tenant` into every URL, and
-  // `getUrlParams` lists the route's segments only (#2895).
-  const printedPathSlots = (name: string): readonly string[] => {
-    const own = ns.routes.getUrlParams(name);
-    const root = store.tree.paramMeta.urlParams;
+  // The path slots a route's URL prints, the root's among them, as the matcher
+  // builds it: `setRootPath("/app/:tenant")` prints `tenant` into every URL, and
+  // `getUrlParams` leaves the root's slots out (#2895).
+  const printedPathSlots = (name: string): readonly string[] | undefined => {
+    const slots = store.matcher.getBuildParams(name);
 
-    return root.length === 0 ? own : [...root, ...own];
+    return slots && freeze([...slots]);
   };
 
   const reportCodecRoundTrip = (state: State): void => {
@@ -252,7 +254,8 @@ function createRouteResolver<Dependencies extends DefaultDependencies>(
       DIAGNOSTIC.CODEC_ROUND_TRIP,
       state,
       codec,
-      printedPathSlots(name),
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- a codec is a route's
+      printedPathSlots(name)!,
     );
   };
 
@@ -276,12 +279,10 @@ function createRouteResolver<Dependencies extends DefaultDependencies>(
     // of that member classify, and classification is what the subtraction is
     // for.
     printedQueryNames: (name) => ns.routes.getPrintedQueryParams(name),
-    // `undefined` for a route that does not exist (#1584) — `getUrlParams`
+    // `undefined` for a route that does not exist (#1584): `getUrlParams`
     // answers `[]` for that case and for a real route with no path slots alike,
-    // and the diagnostic downstream cannot tell those apart. `hasRoute` is the
-    // matcher's own predicate, so no second derivation of existence appears.
-    pathNames: (name) =>
-      ns.routes.hasRoute(name) ? printedPathSlots(name) : undefined,
+    // and the diagnostic downstream cannot tell those apart.
+    pathNames: printedPathSlots,
     // A closure because the port TYPES this member as `() => boolean`, not
     // because anything can change the answer: `queryParamsMode` sits on the
     // options bag itself, which `ns.options.get()` returns frozen and nothing

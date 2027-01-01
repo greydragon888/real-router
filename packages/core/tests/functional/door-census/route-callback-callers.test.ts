@@ -414,6 +414,11 @@ const PLACES: Readonly<Record<string, Row>> = {
     "operation",
     "`router.matchUrl()`",
   ],
+  "packages/persistent-params-plugin/src/plugin.ts › #forwardStateSearch": [
+    "makeState",
+    "none",
+    "reads the route's default params, under a path given",
+  ],
   "packages/preload-plugin/src/plugin.ts › #readLink": [
     "readPath",
     "reader",

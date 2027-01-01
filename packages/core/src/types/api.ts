@@ -421,8 +421,9 @@ export interface CheckPositionMap {
   "setDependencies:entry": [deps: DefaultDependencies];
 
   /**
-   * The same count for `setDependencies`, once per key the batch adds; it grows
-   * as the walk writes.
+   * The same count for `setDependencies`, once per key the batch adds: how many
+   * keys the record would hold by then. Asked about every such key before core
+   * stores the first, so a refusal leaves the record as it was.
    */
   "setDependencies:count": [currentCount: number, maxDependencies: number];
 
@@ -825,10 +826,12 @@ export interface PluginApi {
   logger: RouterLogger;
 
   /**
-   * The route's DECLARED query names minus its path slots — the registry that
-   * decides which CHANNEL owns a key (#1556), with the `/items/:id?id` carve-out
-   * falling out of the subtraction. Answers `[]` for a route the tree does not
-   * hold; a name is not a claim that the route exists.
+   * The route's DECLARED query names, each once, minus its path slots — the
+   * registry that decides which CHANNEL owns a key (#1556), with the
+   * `/items/:id?id` carve-out falling out of the subtraction. A path slot is one
+   * the route's URL prints: a splat above the route is not in it, and the root
+   * path's belong to no route. Answers `[]` for a route the tree does not hold; a
+   * name is not a claim that the route exists.
    *
    * ⚠ **The array is handed out BY REFERENCE and does not track the tree
    * (#2255).** Cache the handle and a later `replace()` leaves you holding a
@@ -840,37 +843,6 @@ export interface PluginApi {
    * grow the registry.
    */
   getDeclaredQueryNames: (name: string) => readonly string[];
-
-  /**
-   * The route's PATH slot names, ancestors included. Answers `[]` for a route
-   * the tree does not hold; a name is not a claim that the route exists.
-   *
-   * ⚠ **Not the full set `buildPath` requires.** A root path carrying slots —
-   * `setRootPath("/app/:tenant")` — prefixes every URL, so `buildPath` demands
-   * `tenant` while this answers the route's own chain alone. Measured: a route
-   * declaring `:id` under that root answers `["id"]` and builds only when
-   * `tenant` is supplied too.
-   *
-   * ⚠ Handed out BY REFERENCE and frozen where it lives, with the same caveat as
-   * {@link getDeclaredQueryNames}: a held array describes the tree as it was
-   * when read, and a rebuild mints a new one (#2255).
-   */
-  getUrlParams: (name: string) => readonly string[];
-
-  /**
-   * The ONE-HOP forward map — each source route's STRING `forwardTo` target; a
-   * callback `forwardTo` is not in it — as a fresh frozen copy per call.
-   *
-   * ⚠ **One hop, not resolved.** A consumer that checks a PENDING forward for
-   * cycles overlays it onto this map and resolves the chain itself. A resolved
-   * map collapses each chain to its last hop, so a cycle closing through a
-   * source that ALREADY forwards is not constructible there, and the check
-   * would miss it silently. `resolveForwardChain` takes exactly this shape.
-   *
-   * ⚑ A copy, so writing to it reaches nothing — and frozen, so the write does
-   * not land either; strict-mode code (every ES module) gets a `TypeError`.
-   */
-  getForwardMap: () => Readonly<Record<string, string>>;
 
   /**
    * The resolved limits: the caller's `limits` over core's defaults, each

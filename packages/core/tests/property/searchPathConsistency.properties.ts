@@ -360,7 +360,7 @@ describe("core/state — search ↔ path consistency (#1548/#1549)", () => {
   // prints in every mode, and a key named like no slot prints whether or not
   // a build skips slot names.
   test("block 6's route and draw keep `id` a query key named like `item`'s slot", async () => {
-    expect(pluginApi.getUrlParams("item")).toStrictEqual(["id"]);
+    expect(pluginApi.matchPath("/item/z")?.params).toStrictEqual({ id: "z" });
     // Under `default` an undeclared key is dropped and a declared one printed.
     expect(
       createRouter(ROUTES, { queryParamsMode: "default" }).buildPath(

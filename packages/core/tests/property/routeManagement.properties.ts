@@ -661,8 +661,13 @@ function refusalOf(
   return undefined;
 }
 
+/** The static forwards of the routes the table holds. */
 const forwardsOf = (router: Router): [source: string, target: string][] =>
-  Object.entries(getPluginApi(router).getForwardMap());
+  BRANCH_NAMES.flatMap((name) => {
+    const forwardTo = getRoutesApi(router).get(name)?.forwardTo;
+
+    return typeof forwardTo === "string" ? [[name, forwardTo]] : [];
+  });
 
 describe("Static forwards over sequences of route operations (#3063)", () => {
   test.prop([arbOperations], { numRuns: NUM_RUNS.standard })(
@@ -711,5 +716,184 @@ describe("Static forwards over sequences of route operations (#3063)", () => {
     for (const count of Object.values(reached)) {
       expect(count).toBeGreaterThanOrEqual(SAMPLES / 20);
     }
+  });
+});
+
+// =============================================================================
+// One name and one URL per route (#953, #968, #1351, #3381)
+//
+// Every door that takes a batch, over a table that holds `a`, `a.x` and `b`.
+// Names and paths come from small pools, so a batch often takes one that the
+// table or the batch itself has, and a nested path can spell a top-level one.
+// The paths are static, so the model reads a URL off the definition; the anchor
+// at the bottom counts that each door meets each of its answers.
+// =============================================================================
+
+interface Page {
+  readonly name: string;
+  readonly path: string;
+  readonly children?: readonly Page[];
+}
+
+const TABLE: readonly Page[] = [
+  { name: "a", path: "/p", children: [{ name: "x", path: "/x" }] },
+  { name: "b", path: "/q" },
+];
+
+const arbBatch: fc.Arbitrary<Page[]> = fc.array(
+  fc.record(
+    {
+      name: fc.constantFrom("a", "b", "c", "d", "x"),
+      path: fc.constantFrom("/p", "/q", "/r", "/s", "/x", "/p/x"),
+      children: fc.array(
+        fc.record({
+          name: fc.constantFrom("x", "y"),
+          path: fc.constantFrom("/x", "/y"),
+        }),
+        { minLength: 1, maxLength: 2 },
+      ),
+    },
+    { requiredKeys: ["name", "path"] },
+  ),
+  { minLength: 1, maxLength: 3 },
+);
+
+const BATCH_DOORS = [
+  "createRouter",
+  "replace",
+  "add",
+  "addUnderParent",
+] as const;
+
+type BatchDoor = (typeof BATCH_DOORS)[number];
+
+type Entry = readonly [fullName: string, url: string];
+
+/** Each route with its URL, a parent before its children. */
+const entriesOf = (pages: readonly Page[], [above, base]: Entry): Entry[] =>
+  pages.flatMap(({ name, path, children = [] }) => {
+    const own: Entry = [above === "" ? name : `${above}.${name}`, base + path];
+
+    return [own, ...entriesOf(children, own)];
+  });
+
+const ROOT: Entry = ["", ""];
+const ACCEPTED = "accepted";
+const NAME_HELD = "already exists";
+const NAME_REPEATED = "in batch";
+const URL_TAKEN = "[router] Duplicate route path";
+
+/** What a door answers a batch that joins `held`, the URL refusal by its head. */
+function expectedAnswer(
+  held: readonly Entry[],
+  batch: readonly Entry[],
+): string {
+  const heldNames = new Set(held.map(([name]) => name));
+  const names = batch.map(([name]) => name);
+  const urls = [...held, ...batch].map(([, url]) => url);
+  const taken = names.find((name) => heldNames.has(name));
+  const repeated = names.find((name, i) => names.indexOf(name) < i);
+
+  if (taken !== undefined) {
+    return `[router.addRoute] Route "${taken}" ${NAME_HELD}`;
+  }
+
+  if (repeated !== undefined) {
+    return `[router.addRoute] Duplicate route "${repeated}" ${NAME_REPEATED}`;
+  }
+
+  return new Set(urls).size < urls.length ? URL_TAKEN : ACCEPTED;
+}
+
+const routesFrom = (pages: readonly Page[]): Route[] =>
+  structuredClone(pages) as Route[];
+
+/** Hands `batch` to `door`; no router is left when `createRouter` refuses it. */
+function offer(
+  door: BatchDoor,
+  batch: readonly Page[],
+): { answer: string; router: Router | undefined } {
+  let router =
+    door === "createRouter" ? undefined : createRouter(routesFrom(TABLE));
+
+  try {
+    if (router === undefined) {
+      router = createRouter(routesFrom(batch));
+    } else if (door === "replace") {
+      getRoutesApi(router).replace(routesFrom(batch));
+    } else {
+      getRoutesApi(router).add(
+        routesFrom(batch),
+        door === "add" ? undefined : { parent: "a" },
+      );
+    }
+  } catch (error) {
+    return { answer: (error as Error).message, router };
+  }
+
+  return { answer: ACCEPTED, router };
+}
+
+describe("One name and one URL per route, at every door that takes a batch", () => {
+  const table = entriesOf(TABLE, ROOT);
+
+  test.prop([fc.constantFrom(...BATCH_DOORS), arbBatch], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "a batch is refused exactly when it takes a name or a URL twice, and every route left opens at its URL",
+    (door, batch) => {
+      const held = door.startsWith("add") ? table : [];
+      const added = entriesOf(
+        batch,
+        door === "addUnderParent" ? table[0] : ROOT,
+      );
+      const expected = expectedAnswer(held, added);
+      const { answer, router } = offer(door, batch);
+
+      expect(answer.slice(0, expected.length)).toBe(expected);
+
+      if (router === undefined) {
+        return;
+      }
+
+      const left = expected === ACCEPTED ? [...held, ...added] : table;
+      const { matchPath } = getPluginApi(router);
+
+      expect(left.map(([, url]) => matchPath(url)?.name)).toStrictEqual(
+        left.map(([name]) => name),
+      );
+    },
+  );
+
+  it("each door meets each of its answers", async () => {
+    const SAMPLES = 500;
+    const reached = new Map<string, number>();
+    const answersOf = (door: BatchDoor): string[] => [
+      ACCEPTED,
+      NAME_REPEATED,
+      URL_TAKEN,
+      ...(door.startsWith("add") ? [NAME_HELD] : []),
+    ];
+
+    for (const batch of await fc.sample(arbBatch, {
+      numRuns: SAMPLES,
+      seed: 2577,
+    })) {
+      for (const door of BATCH_DOORS) {
+        const { answer } = offer(door, batch);
+        const met = answersOf(door).find((words) => answer.includes(words));
+
+        reached.set(
+          `${door}: ${met}`,
+          (reached.get(`${door}: ${met}`) ?? 0) + 1,
+        );
+      }
+    }
+
+    expect(
+      BATCH_DOORS.flatMap((door) =>
+        answersOf(door).map((words) => `${door}: ${words}`),
+      ).filter((met) => (reached.get(met) ?? 0) < SAMPLES / 50),
+    ).toStrictEqual([]);
   });
 });
