@@ -177,42 +177,6 @@ describe("RouterProvider — scrollRestoration", () => {
     unmount();
   });
 
-  // The utility subscribes to the router as it is created.
-  it("replacing the options ref with same fields — does NOT re-create the utility", async () => {
-    let setOpts!: (o: { mode: "restore" | "top" | "native" }) => void;
-
-    const Harness: FC = () => {
-      const [opts, update] = useState<{
-        mode: "restore" | "top" | "native";
-      }>({ mode: "restore" });
-
-      setOpts = update;
-
-      return (
-        <RouterProvider router={router} scrollRestoration={opts}>
-          <div />
-        </RouterProvider>
-      );
-    };
-
-    render(<Harness />);
-    const subscribe = vi.spyOn(router, "subscribe");
-
-    await act(async () => {
-      setOpts({ mode: "restore" });
-    });
-    const withSameFields = subscribe.mock.calls.length;
-
-    await act(async () => {
-      setOpts({ mode: "top" });
-    });
-
-    expect({
-      withSameFields,
-      withAnotherMode: subscribe.mock.calls.length,
-    }).toStrictEqual({ withSameFields: 0, withAnotherMode: 1 });
-  });
-
   // ── mode branches ─────────────────────────────────────────────────────────
 
   it("mode 'native' — no flip, no scroll on navigation", async () => {

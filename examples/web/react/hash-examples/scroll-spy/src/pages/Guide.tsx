@@ -26,7 +26,7 @@ const STEPS: Step[] = [
   {
     id: "ignored",
     title: "Excluded h2 (class no-spy)",
-    body: "Under ?spy=per-route this h2 is excluded by the selector :not(.no-spy).",
+    body: "The selector of the spy, h2[id]:not(.no-spy), leaves this h2 out.",
     excluded: true,
   },
   {
@@ -51,9 +51,8 @@ export function Guide(): JSX.Element {
     <article className="article" data-testid="guide">
       <h1>Quick-start guide</h1>
       <p className="guide__hint">
-        This route uses selector <code>[id]:is(h2):not(.no-spy)</code> under{" "}
-        <code>?spy=per-route</code>. The h2 with class <code>no-spy</code> is
-        excluded.
+        One heading here has the class <code>no-spy</code>, and the selector of
+        the spy leaves it out: <code>h2[id]:not(.no-spy)</code>.
       </p>
       {STEPS.map((step) => (
         <section key={step.id} className="article__section">

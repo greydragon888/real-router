@@ -852,32 +852,6 @@ describe("RouterProvider — scrollSpy", () => {
     expect(hashes).toStrictEqual(["#section-9", "#section-10"]);
   });
 
-  it("watches by the selector and the margin that the app gives now", async () => {
-    const options = ref<ScrollSpyOptions>({ selector: "h2" });
-
-    setupAnchors(["section-1"]);
-    mount(
-      defineComponent({
-        setup: () => () =>
-          h(
-            RouterProvider,
-            { router, scrollSpy: options.value },
-            { default: () => h("div") },
-          ),
-      }),
-    );
-
-    options.value = { selector: "section", rootMargin: "10px" };
-    await nextTick();
-
-    const observer = ioInstances.at(-1);
-
-    expect({
-      anchors: Array.from(observer?.observed ?? [], ({ id }) => id),
-      rootMargin: observer?.options?.rootMargin,
-    }).toStrictEqual({ anchors: ["section-1"], rootMargin: "10px" });
-  });
-
   // ── MutationObserver reconciliation ───────────────────────────────────────
 
   it("re-observes newly added matching elements", () => {

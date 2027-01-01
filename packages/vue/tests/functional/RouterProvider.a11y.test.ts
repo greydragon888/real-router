@@ -167,35 +167,6 @@ describe("RouterProvider — announceNavigation", () => {
     expect(announcer?.getAttribute("aria-atomic")).toBe("true");
   });
 
-  it("announceNavigation prop toggle — announcer is created/destroyed reactively", async () => {
-    const enabled = ref(false);
-
-    const wrapper = mount(
-      defineComponent({
-        setup: () => () =>
-          h(
-            RouterProvider,
-            { router, announceNavigation: enabled.value },
-            { default: () => h("div") },
-          ),
-      }),
-    );
-
-    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
-
-    enabled.value = true;
-    await wrapper.vm.$nextTick();
-
-    expect(document.querySelector(ANNOUNCER_SEL)).not.toBeNull();
-
-    enabled.value = false;
-    await wrapper.vm.$nextTick();
-
-    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
-
-    wrapper.unmount();
-  });
-
   it("cleanup on unmount — announcer element removed from DOM", () => {
     const wrapper = mount(
       defineComponent({

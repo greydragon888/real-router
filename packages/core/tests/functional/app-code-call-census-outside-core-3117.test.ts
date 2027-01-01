@@ -1663,7 +1663,6 @@ const DIFFERENCE = {
   typeOnly: [] as string[],
   // A function of the package's own, under a name an application's shares.
   tokenOnly: [
-    "packages/vue/src/RouterProvider.ts › watchToggleableUtility › factory",
     "shared/browser-env/popstate-handler.ts › onHashchange › handler",
     "shared/browser-env/popstate-handler.ts › onPopstate › handler",
     "shared/browser-env/validation.ts › createOptionsValidator › validate",

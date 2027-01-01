@@ -36,7 +36,7 @@ describe("RouterProvider — viewTransitions", () => {
   // Mount `<RouterProvider viewTransitions>` through a render-function component
   // — the vue analogue of react's `render(<RouterProvider …/>)`. No `act`
   // wrapper: `createViewTransitions` wires via `subscribeLeave`/`subscribe`, the
-  // reactive utility is created synchronously in `setup()` (immediate watch),
+  // utility is created synchronously in `setup()` (immediate watch),
   // and the startViewTransition stub runs its callback synchronously — so the
   // whole path resolves on the navigation's own microtasks, with no vue
   // reactivity to flush before asserting.

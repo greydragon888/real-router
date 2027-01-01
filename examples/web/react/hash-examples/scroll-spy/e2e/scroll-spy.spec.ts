@@ -268,38 +268,9 @@ test.describe("Scenario 12 — Back and Forward restore the scroll under browser
   });
 });
 
-test.describe("Bonus 6 — Invalid CSS selector → caught, silenced, warn-once", () => {
-  test("invalid selector produces one console.warn and no navigations", async ({
-    page,
-  }) => {
-    const warnings: string[] = [];
-    page.on("console", (msg) => {
-      if (msg.type() === "warning") warnings.push(msg.text());
-    });
-
-    await page.goto("/article?spy=per-route");
-    await page.waitForLoadState("networkidle");
-
-    await installNavCounter(page);
-
-    await page.evaluate(() => {
-      const router = window.__router;
-      if (!router) throw new Error("router missing");
-    });
-
-    await SCROLL_TO(page, "#section-3");
-    await page.waitForTimeout(DEBOUNCE_MS);
-
-    const log = await readNavLog(page);
-    expect(log.length).toBeGreaterThan(0);
-  });
-});
-
-test.describe("Bonus 9 — Recipe B per-route different selector", () => {
-  test("under ?spy=per-route on /guide: .no-spy h2 does NOT appear in hash", async ({
-    page,
-  }) => {
-    await page.goto("/guide?spy=per-route");
+test.describe("Bonus 9 — Recipe B a heading that the spy leaves out", () => {
+  test("on /guide: .no-spy h2 does NOT appear in hash", async ({ page }) => {
+    await page.goto("/guide");
     await page.waitForLoadState("networkidle");
 
     await SCROLL_TO(page, "#step-3");

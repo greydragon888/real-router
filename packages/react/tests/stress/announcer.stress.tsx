@@ -8,20 +8,20 @@ import { createStressRouter } from "./helpers";
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
 
 /**
- * R9 — `announceNavigation` toggle stress.
+ * R9 — `announceNavigation` mount stress.
  *
- * Mounts and unmounts RouterProvider with `announceNavigation` flipping on
- * and off many times. The shared `[data-real-router-announcer]` element is
- * a singleton in `document.body` (per `getOrCreateAnnouncer`), so a sloppy
- * effect cleanup would either leave orphans behind or duplicate the node.
+ * Mounts and unmounts RouterProvider with `announceNavigation` many times. The
+ * shared `[data-real-router-announcer]` element is a singleton in
+ * `document.body` (per `getOrCreateAnnouncer`), so a sloppy effect cleanup would
+ * either leave orphans behind or duplicate the node.
  */
-describe("R9 — announceNavigation toggle stress", () => {
+describe("R9 — announceNavigation mount stress", () => {
   afterEach(() => {
     cleanup();
     document.querySelector(ANNOUNCER_SEL)?.remove();
   });
 
-  it("9.1: 100 toggle on/off cycles — exactly zero or one announcer node at all times", async () => {
+  it("9.1: 100 mount/unmount cycles — exactly zero or one announcer node at all times", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
@@ -40,41 +40,6 @@ describe("R9 — announceNavigation toggle stress", () => {
       expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);
     }
 
-    router.stop();
-  });
-
-  it("9.2: 50 prop-flip cycles on a stable RouterProvider — no orphan nodes", async () => {
-    const router = createStressRouter(5);
-
-    await router.start("/route0");
-
-    const { rerender, unmount } = render(
-      <RouterProvider router={router} announceNavigation={false}>
-        <div />
-      </RouterProvider>,
-    );
-
-    expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);
-
-    for (let i = 0; i < 50; i++) {
-      rerender(
-        <RouterProvider router={router} announceNavigation>
-          <div />
-        </RouterProvider>,
-      );
-
-      expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(1);
-
-      rerender(
-        <RouterProvider router={router} announceNavigation={false}>
-          <div />
-        </RouterProvider>,
-      );
-
-      expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);
-    }
-
-    unmount();
     router.stop();
   });
 

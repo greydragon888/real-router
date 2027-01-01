@@ -156,42 +156,4 @@ describe("R10 — viewTransitions lifecycle stress", () => {
 
     router.stop();
   });
-
-  it("10.4: toggle viewTransitions prop on/off 50 times — destroy/recreate without orphan handlers", async () => {
-    const router = createStressRouter(3);
-
-    await router.start("/route0");
-
-    const { rerender, unmount } = render(
-      <RouterProvider router={router} viewTransitions={false}>
-        <div />
-      </RouterProvider>,
-    );
-
-    for (let i = 0; i < 50; i++) {
-      rerender(
-        <RouterProvider router={router} viewTransitions={i % 2 === 0}>
-          <div />
-        </RouterProvider>,
-      );
-    }
-
-    // After all the flips, only the last enabled-state determines whether
-    // a navigation will trigger VT. Snapshot the count, navigate, verify
-    // the delta matches the final state.
-    const before = recordedTransitions.length;
-
-    await act(async () => {
-      await router.navigate("route1").catch(() => {});
-    });
-
-    // After 50 flips starting from `false`, the final state is
-    // `i=49` → viewTransitions={false}, so navigate must NOT add a VT.
-    // (If the cleanup leaked handlers from prior `true` mounts, the
-    // count would jump.)
-    expect(recordedTransitions.length - before).toBe(0);
-
-    unmount();
-    router.stop();
-  });
 });

@@ -19,7 +19,6 @@
   import type {
     RouteAnnouncerOptions,
     ScrollRestorationOptions,
-    ScrollSpy,
     ScrollSpyOptions,
   } from "./dom-utils/index.js";
   import type { Router } from "@real-router/core";
@@ -59,133 +58,91 @@
     };
   });
 
+  // An app may spread its options with the router among them: `$derived` tells another
+  // router from another object.
+  const currentRouter = $derived(router);
+
+  /**
+   * Makes a helper as the provider mounts, and again for another router. No option is
+   * a dependency here: a helper made again for a new one has not heard the navigation
+   * that the last one was to scroll for, or to announce, in a later frame (#3353).
+   */
+  function mountHelper(
+    create: (given: Router) => { destroy: () => void } | undefined,
+  ): void {
+    $effect(() => {
+      const given = currentRouter;
+      const helper = untrack(() => create(given));
+
+      return () => {
+        helper?.destroy();
+      };
+    });
+  }
+
   // `announceNavigation` accepts `true` (default announcer) or a
   // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
   // custom announcement text.
-  const anEnabled = $derived(
-    announceNavigation !== false && announceNavigation !== undefined,
+  mountHelper((given) =>
+    announceNavigation
+      ? createRouteAnnouncer(
+          skipPageLoadCommits(given),
+          () => latest.announceNavigation,
+        )
+      : undefined,
   );
 
-  $effect(() => {
-    if (!anEnabled) {
-      return;
-    }
-
-    const announcer = createRouteAnnouncer(
-      skipPageLoadCommits(router),
-      () => latest.announceNavigation,
-    );
-
-    return () => {
-      announcer.destroy();
-    };
-  });
-
-  // $derived memoizes by === so inline `{ mode: "restore" }` doesn't thrash:
-  // each parent re-render produces a new object ref, but .mode stays "restore"
-  // → $derived returns the same primitive → $effect doesn't re-run.
-  const srEnabled = $derived(scrollRestoration !== undefined);
-  const srMode = $derived(scrollRestoration?.mode);
-  const srAnchor = $derived(scrollRestoration?.anchorScrolling);
-  const srBehavior = $derived(scrollRestoration?.behavior);
-  const srStorageKey = $derived(scrollRestoration?.storageKey);
-
-  $effect(() => {
-    if (!srEnabled) {
-      return;
-    }
-
-    // Pin primitive $derived deps as explicit dependencies of this effect
-    // BEFORE constructing the utility. The four `void srX` reads make
-    // intent unambiguous: even if `createScrollRestoration` throws after
-    // partial argument evaluation (e.g. invalid `mode` rejected), every
-    // srMode/srAnchor/srBehavior/srStorageKey is already in this effect's
-    // dependency set — the next change to any of them re-runs the effect
-    // and the utility gets rebuilt. Without these reads, the dependency
-    // tracking would depend on Svelte's argument-evaluation order inside
-    // the factory call, which is brittle. `scrollContainer` is no dependency:
-    // the utility reads it from `latest` at every use.
-    void srMode;
-    void srAnchor;
-    void srBehavior;
-    void srStorageKey;
-    const sr = createScrollRestoration(router, {
-      mode: srMode,
-      anchorScrolling: srAnchor,
-      behavior: srBehavior,
-      storageKey: srStorageKey,
-      get scrollContainer() {
-        return latest.srContainer;
-      },
-    });
-
-    return () => {
-      sr.destroy();
-    };
-  });
-
-  const spyEnabled = $derived(
-    scrollSpy !== undefined && scrollSpy.selector !== "",
+  mountHelper((given) =>
+    scrollRestoration
+      ? createScrollRestoration(given, {
+          mode: scrollRestoration.mode,
+          anchorScrolling: scrollRestoration.anchorScrolling,
+          behavior: scrollRestoration.behavior,
+          storageKey: scrollRestoration.storageKey,
+          get scrollContainer() {
+            return latest.srContainer;
+          },
+        })
+      : undefined,
   );
-  const spySelector = $derived(scrollSpy?.selector);
-  const spyRootMargin = $derived(scrollSpy?.rootMargin);
 
-  let spy: ScrollSpy | undefined;
+  mountHelper((given) => {
+    const options = scrollSpy;
 
-  $effect(() => {
-    if (!spyEnabled || !spySelector) {
+    if (!options?.selector) {
       return;
     }
 
-    const options: ScrollSpyOptions = {
-      selector: spySelector,
-      rootMargin: spyRootMargin,
+    const spy = createScrollSpy(given, {
+      selector: options.selector,
+      rootMargin: options.rootMargin,
       // The spy asks in frames and events of its own, when Svelte has updated the
       // page.
       get scrollContainer() {
         return scrollSpy?.scrollContainer;
       },
-    };
-    // The spy asks as it is made, too, and a new answer makes no new spy.
-    const given = router;
-    const made = untrack(() => createScrollSpy(given, options));
+    });
 
-    spy = made;
+    // Other options may name another container, and so may the same function when
+    // the state that it reads changes. It is called here for that state alone.
+    $effect(() => {
+      try {
+        scrollSpy?.scrollContainer?.();
+      } catch {
+        // The spy calls it, too, where an error stops nothing of the app.
+      }
 
-    return () => {
-      made.destroy();
-      // It would keep the page that it has seen last.
-      spy = undefined;
-    };
+      spy.askContainer();
+    });
+
+    return spy;
   });
 
-  // Other options may name another container, and so may the same function when
-  // the state that it reads changes. It is called here for that state alone.
-  $effect(() => {
-    if (!spyEnabled) {
-      return;
-    }
-
-    try {
-      scrollSpy?.scrollContainer?.();
-    } catch {
-      // The spy calls it, too, where an error stops nothing of the app.
-    }
-
-    spy?.askContainer();
-  });
-
-  $effect(() => {
-    if (!viewTransitions) {
-      return;
-    }
-
-    const vt = createViewTransitions(skipPageLoadCommits(router));
-
-    return () => {
-      vt.destroy();
-    };
-  });
+  mountHelper((given) =>
+    viewTransitions
+      ? createViewTransitions(skipPageLoadCommits(given))
+      : undefined,
+  );
 
   // svelte-ignore state_referenced_locally
   // The router instance is stable for the provider lifetime.
