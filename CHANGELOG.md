@@ -7,6 +7,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2027-01-01]
 
+### @real-router/core@0.194.0
+
+### Minor Changes
+
+- [#3508](https://github.com/greydragon888/real-router/pull/3508) [`bf42104`](https://github.com/greydragon888/real-router/commit/bf421045ca12660b7f6e9c76d4ee5a8c3975c566) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse a route whose URL cannot open the target of its static `forwardTo` ([#2572](https://github.com/greydragon888/real-router/issues/2572))
+
+  Registration follows a static `forwardTo` to the last route of its chain, and throws when the URL of the route that forwards cannot open that route:
+
+  ```ts
+  createRouter([
+    { name: "profile", path: "/profile", forwardTo: "user" },
+    { name: "user", path: "/users/:id" },
+  ]);
+  // [router.addRoute] forwardTo target "user" requires params [id] that are not available in source route "profile". …
+  ```
+
+  The table was accepted, and opening `/profile` failed with `[router.buildPath] Missing required param 'id'`.
+
+  **Breaking Change:** `createRouter`, `add`, `replace`, `update`, `remove` and `setRootPath` throw, and change nothing, in two cases:
+
+  - A path param of the last route has no value. It is neither in the URL of the route that forwards nor in the `defaultParams` along the chain, the last route's own included.
+  - The last route declares with `?` a name that arrives as a path param: from the URL of the route that forwards, as in `/old/:page` to `/list?page`, or from the `defaultParams` of a route that forwards. This is a `TypeError`.
+
+  `remove` throws when the chain of another route, cut short by the removal, would end at a route that it cannot open. Remove the route that forwards first.
+
+  Two things are left to the navigation: a chain that ends at a callback, and what a codec does, `decodeParams` of the route that forwards or `encodeParams` of the last one.
+
+  A forward to a `~` route from a route without `~` may wait for the root path to bind the param. `start()` judges it then, and rejects on every URL, so a server that clones the router per request fails on each one. Once the router runs, the calls above judge such a forward at once:
+
+  - In an `onStart` hook or a `start` interceptor, set the root path first and add the routes after it.
+  - A plugin that puts the old root path back in `teardown` cannot do it while a forward needs the new one. The router logs the error and keeps the root path. Remove the forward or stop the router first.
+
+  **Migration** for a forward that worked:
+
+  - Only the application gives the param: in `navigate("profile", { id })`, in the `defaultParams` option beside `defaultRoute`, or in an interceptor of `forwardState`. Write `forwardTo: () => "user"`.
+  - `update()` sets the default or the codec after the forward is in the table: set it before, or in the same call. Replace a default in one call, without `null` first.
+
+  For a forward that did not work the message names the ways. An old URL with the value in its query, `/user.php?id=7`, takes a `decodeParams` that returns `id` in `params`, and no `?id` in the path.
+
+### @real-router/validation-plugin@0.49.0
+
+### Minor Changes
+
+- [#3508](https://github.com/greydragon888/real-router/pull/3508) [`bf42104`](https://github.com/greydragon888/real-router/commit/bf421045ca12660b7f6e9c76d4ee5a8c3975c566) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave the params of a static `forwardTo` to core ([#2572](https://github.com/greydragon888/real-router/issues/2572))
+
+  `@real-router/core` refuses a forward whose last route cannot get its path params, with this plugin and without it. This plugin no longer judges them. Its check compared the URLs of one route and the next, and refused forwards that work. They are accepted now:
+
+  - `defaultParams` give the param, on the route that forwards, on the last one or on one between them: `/profile` to `/users/:id` with `defaultParams: { id: "me" }`.
+  - Only a route on the way has the param: `/f` to `/a/:id`, which forwards to `/b`.
+  - The next route forwards by a callback.
+  - A codec gives the param: `decodeParams` of the route that forwards or `encodeParams` of the last one.
+  - The root path binds the param, and `setRootPath("/:lang")` comes after the plugin: `/signin` to `~/login/:lang`.
+
+  **Breaking Change:**
+
+  - `usePlugin(validationPlugin())` no longer throws `[validation-plugin] validateForwardToConsistency: …`. `createRouter` throws earlier, with `[router.addRoute] forwardTo target "user" requires params [id] that are not available in source route "profile"`, so a `try` around `usePlugin` does not catch it.
+  - The message of `add`, `replace` and `update` goes on with what to do. For a chain it may name the route that the chain begins at, where it named the last one that forwards.
+  - A codec that leaves the param out is no longer reported at registration. The navigation throws `[router.buildPath] Missing required param 'id'`.
+
+### Patch Changes
+
+- Updated dependencies [[`bf42104`](https://github.com/greydragon888/real-router/commit/bf421045ca12660b7f6e9c76d4ee5a8c3975c566)]:
+  - @real-router/core@0.194.0
+
+### @real-router/persistent-params-plugin@0.11.1
+
+### Patch Changes
+
+- [#3508](https://github.com/greydragon888/real-router/pull/3508) [`bf42104`](https://github.com/greydragon888/real-router/commit/bf421045ca12660b7f6e9c76d4ee5a8c3975c566) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave the root path to core when the installation fails ([#2572](https://github.com/greydragon888/real-router/issues/2572))
+
+  `usePlugin` throws `[@real-router/persistent-params-plugin] Failed to initialize: …` when a route holds a tracked key in its `defaultParams` and does not bind it in its path. Core refuses the new root path before it changes anything, so the plugin no longer puts the old one back. The router keeps its root path and its routes, as before.
+
+  With the core of this release it also throws when a static `forwardTo` takes a tracked key to a route that does not have it in its path: with `lang` tracked, a route `/:lang/home` that forwards to `/`. Opening that route failed before. Return the value in `search` from its `decodeParams`.
+
+- Updated dependencies [[`bf42104`](https://github.com/greydragon888/real-router/commit/bf421045ca12660b7f6e9c76d4ee5a8c3975c566)]:
+  - @real-router/core@0.194.0
+
+
 ### @real-router/preact@0.34.0
 
 ### Minor Changes
