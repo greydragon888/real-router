@@ -239,12 +239,14 @@ and generic names are exactly what applications pick, so two independently
 authored mounts colliding is the ordinary case rather than an exotic one.
 
 **Give each router on a page distinct key names.** A second
-claimant on a key is reported once per key with `console.warn`; the promise is
-still shared, because that is what the wire format allows. Splitting it would be
-worse — the settle script resolves exactly one entry, so the second promise would
-never settle at all. Real isolation needs a per-router prefix in the wire format,
-which needs an identity surviving SSR → client that `SerializedRouterState` does
-not carry; #2061 records why that was not taken.
+claimant on a key is reported once per key with `console.warn`, but only where
+the first router hydrated before the settle script of that key ran: an entry the
+page bootstrap created records no claimant, and a collision on it is silent. The
+promise is shared either way, because that is what the wire format allows.
+Splitting it would be worse — the settle script resolves exactly one entry, so
+the second promise would never settle at all. Real isolation needs a per-router
+prefix in the wire format, which needs an identity surviving SSR → client that
+`SerializedRouterState` does not carry; #2061 records why that was not taken.
 
 
 **Shallow-snapshot freeze (security invariant).** `defer()` takes **one** shallow snapshot of the caller's deferred map, validates that snapshot, and freezes **that same object** into the payload (#1914). Three guarantees follow:
