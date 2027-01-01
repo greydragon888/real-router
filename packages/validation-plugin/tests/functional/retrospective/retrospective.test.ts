@@ -14,8 +14,8 @@ import type { Options, Route, Router } from "@real-router/core";
  * ⚠ What core refuses at construction never reaches the pass, so it has no
  * cell here: a route without a name or with a non-string path, a forwardTo to a
  * route the table lacks, a forwardTo cycle or a chain past core's depth, a
- * parameter name a route declares twice, and a falsy default bag, which core
- * drops.
+ * forwardTo whose target the URL of its route cannot open, a parameter name a
+ * route declares twice, and a falsy default bag, which core drops.
  */
 function install(
   routes: Route[],
@@ -28,47 +28,6 @@ function install(
 
   return router;
 }
-
-describe("forwardTo targets", () => {
-  it("passes a router that forwards nowhere, and one whose target exists", () => {
-    expect(() => install([{ name: "home", path: "/home" }])).not.toThrow();
-    expect(() =>
-      install([
-        { name: "home", path: "/home", forwardTo: "about" },
-        { name: "about", path: "/about" },
-      ]),
-    ).not.toThrow();
-  });
-
-  it("refuses a target that requires params the source lacks", () => {
-    expect(() =>
-      install([
-        { name: "home", path: "/home", forwardTo: "product" },
-        { name: "product", path: "/product/:id" },
-      ]),
-    ).toThrow(
-      '[validation-plugin] validateForwardToConsistency: forwardTo target "product" requires params [id] not available in source route "home"',
-    );
-  });
-
-  it("a splat is a param like any other: a target requiring one the source lacks is refused", () => {
-    expect(() =>
-      install([
-        { name: "home", path: "/home", forwardTo: "files" },
-        { name: "files", path: "/files/*path" },
-      ]),
-    ).toThrow(/requires params \[path] not available in source route "home"/);
-  });
-
-  it("passes a target whose params the source has", () => {
-    expect(() =>
-      install([
-        { name: "user", path: "/user/:id", forwardTo: "product" },
-        { name: "product", path: "/product/:id" },
-      ]),
-    ).not.toThrow();
-  });
-});
 
 describe("route properties", () => {
   function transpiledDecoder() {

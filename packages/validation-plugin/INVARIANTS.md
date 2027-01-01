@@ -112,23 +112,17 @@ The property's tables never forward to `p`, whose removal would leave no table t
 
 Its params are named as words (`:id`) or not (`:user-id`): a route is read by core's grammar whether it is the table's or the batch's (#2569).
 
-## Route batches — forward params
-
-A forward is refused when its target's URL needs a param its source's URL does not carry (#2569, #2570). Tested in `param-names.properties.ts`, and over root paths, `~` paths and splats in `route-table-oracle.properties.ts`.
-
-| #   | Invariant | Runs |
-| --- | --------- | ---- |
-| 1   | A forward from `c` to `d`, each declaring one name as a path param or as a query param (plain or `?:name`), is refused exactly when `d`'s path declares a path param `c`'s path does not — for a target in the table and one in the batch, over names core reads as one param each | 100  |
-
 ## Route tables — the plugin against bare core
 
-The plugin's verdict on a route table is held to what bare core's resulting table runs (#2577). Tested in `route-table-oracle.properties.ts`.
+The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). Whether a navigation can follow a static `forwardTo` is core's rule alone (#2572, core's `INVARIANTS.md` § Route Management). Tested in `route-table-oracle.properties.ts`.
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
-| 1   | One operation at one of five doors (`createRouter`, `add`, `add` under `{ parent }`, `replace`, `update`), under a root path with a param, without one or under none: where the plugin's verdict differs from bare core's table — every route builds with its own URL params and matches back to itself — the difference is a mechanism `KNOWN_DIVERGENCES` registers, with the issue that removes it | 500  |
+| 1   | One operation at one of seven doors (`createRouter`, `setRootPath`, `add`, `add` under `{ parent }`, `replace`, `update`, `remove`), then `start()`: a router with the plugin and one without it take the table, or refuse it at the same call | 500  |
+| 2   | A table both take works: every route builds with its own URL params and matches back to itself. A forward that a codec at either end answers for is left out | 500  |
+| 3   | A table both refuse does not work: with each `forwardTo` a callback answering the same name, which registration does not judge, it is refused for something else, or it holds a route that does not build or match back | 500  |
 
-A registered mechanism that the anchor's sample no longer reaches fails the anchor, so the register only shrinks.
+The anchor counts what the cases reach — each door, both verdicts, a refused forward at each door and at `start()`, and the tables that work only by a default, by the root path or past a route the chain could not stop at — so a generator that stops reaching one fails it.
 
 ## State namespace
 

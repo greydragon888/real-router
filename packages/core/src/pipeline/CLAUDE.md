@@ -124,11 +124,12 @@ split by what is knowable when:
 - **Registration** — `assertRouteDefaultChannels`, core's config-time check: a
   route's own `defaultParams` naming a key the route declares with `?`. Both sides
   are known at every registration door, so it fails at config time with the slot
-  to move to, and every door runs it prepare-then-commit.
-- **Resolution** — the `forwardState` seam: a hop's `defaultParams` naming a key
-  the TARGET declares, which registration cannot see through a dynamic
-  `forwardTo`. The error names the key, the route, and the route the caller
-  actually named.
+  to move to, and every door runs it prepare-then-commit. So is the target of a
+  static `forwardTo` chain: `forwardRule.ts` refuses a hop's `defaultParams`, or a
+  param of the source's URL, that the target declares with `?` (#2572).
+- **Resolution** — the `forwardState` seam: the same key on a chain that goes
+  through a callback, whose target registration cannot see. The error names the
+  key, the route, and the route the caller actually named.
 
 Stage ③ (route default UNDER the caller's value) has exactly ONE implementation,
 `canonicalize`. The two channels are frozen by DIFFERENT owners — `query` at the

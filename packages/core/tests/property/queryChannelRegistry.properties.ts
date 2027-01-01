@@ -6,7 +6,7 @@ import { getPluginApi } from "@real-router/core/api";
 
 import { NUM_RUNS } from "./helpers";
 
-import type { Params, SearchParams } from "@real-router/core";
+import type { Params, Route, Router, SearchParams } from "@real-router/core";
 
 /**
  * ONE registration stands behind both channel questions (#1556).
@@ -234,19 +234,26 @@ describe("query-channel registry properties (#1556)", () => {
 
       router.stop();
 
-      // The other spelling is REFUSED, not silently re-channelled. Registration
-      // cannot see it — only the resolved target declares these names — so the
-      // refusal comes from the seam, at the first navigation.
-      const misChannelled = createRouter([
-        { name: "home", path: "/home" },
-        { name: "dst", path: target },
-        {
-          name: "src",
-          path: "/src",
-          forwardTo: "dst",
-          defaultParams: { ...pathDefaults, ...queryDefaults },
-        },
-      ]);
+      // The other spelling is REFUSED, not silently re-channelled: by
+      // registration on a static forward, and by the seam at the first
+      // navigation once a callback has answered.
+      const misChannelledOver = (
+        forwardTo: NonNullable<Route["forwardTo"]>,
+      ): Router =>
+        createRouter([
+          { name: "home", path: "/home" },
+          { name: "dst", path: target },
+          {
+            name: "src",
+            path: "/src",
+            forwardTo,
+            defaultParams: { ...pathDefaults, ...queryDefaults },
+          },
+        ]);
+
+      expect(() => misChannelledOver("dst")).toThrow(/declares `/);
+
+      const misChannelled = misChannelledOver(() => "dst");
 
       await misChannelled.start("/home");
 

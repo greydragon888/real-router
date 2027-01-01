@@ -521,7 +521,10 @@ export interface Route<
   /**
    * Redirects navigation to another route: its full dotted name, or a callback
    * that returns one. Registration throws on a name the route table does not
-   * hold; a callback's answer is checked when the forward is resolved.
+   * hold, and on a chain whose last route this one cannot fill: its URL needs a
+   * param that neither this route's URL nor the `defaultParams` on the way give,
+   * or it declares with `?` a param of this route's path. The navigation checks
+   * what a callback answers and what a codec returns.
    *
    * IMPORTANT: forwardTo creates a URL alias, not a transition chain.
    * Guards (canActivate) on the source route are NOT executed.
@@ -585,7 +588,8 @@ export interface Route<
    * `setRootPath` throw, naming the key and telling you to move it to
    * {@link defaultSearch}. Without that check the router would build a state out
    * of config it had just accepted and its own always-on channel guard would
-   * reject it on `start()`.
+   * reject it on `start()`. On a route with a static {@link forwardTo}, a name
+   * the last route of the chain declares with `?` is refused the same way.
    *
    * A key the route declares NOWHERE is legitimate here and stays in
    * `state.params` as app-level data — it never reaches the URL, which

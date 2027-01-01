@@ -86,7 +86,7 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "addRoute",
-    what: "forwardTo target needs a param the source lacks",
+    what: "forwardTo target needs a param the source lacks — core's message",
     says: /requires params \[id\] that are not available in source route "x"/,
     trigger: (routes) => {
       routes.add([{ name: "x", path: "/x", forwardTo: "needsId" }]);
@@ -111,7 +111,7 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "replaceRoutes",
-    what: "forwardTo target needs a param the source lacks",
+    what: "forwardTo target needs a param the source lacks — core's message",
     says: /requires params \[id\] that are not available in source route "x"/,
     registered: "[router.addRoute]",
     trigger: (routes) => {
@@ -159,7 +159,7 @@ const CELLS: readonly Cell[] = [
   },
   {
     door: "updateRoute",
-    what: "forwardTo target needs a param the source lacks",
+    what: "forwardTo target needs a param the source lacks — core's message",
     says: /requires params \[id\] that are not available in source route "plain"/,
     trigger: (routes) => {
       routes.update("plain", { forwardTo: "needsId" });

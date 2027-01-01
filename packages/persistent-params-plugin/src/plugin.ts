@@ -52,42 +52,37 @@ export class PersistentParamsPlugin {
     this.#originalRootPath = originalRootPath;
     this.#claim = api.claimContextNamespace("persistentParams");
 
-    let removeForwardState: (() => void) | undefined;
-
     try {
       api.setRootPath(`${originalRootPath}?${[...paramNamesSet].join("&")}`);
-
-      removeForwardState = api.addInterceptor(
-        "forwardState",
-        (next, routeName, routeParams, routeSearch) => {
-          // Forward both channels through the chain (RFC-4 M2 / #1548) so a
-          // downstream search-schema interceptor still sees the matched query on
-          // the URL→State path, then inject the persistent params into the QUERY
-          // channel of the result — the channel this plugin itself declared them
-          // in (`setRootPath("?a&b")` above), never the path bag (#1563).
-          const result = next(routeName, routeParams, routeSearch);
-
-          return {
-            ...result,
-            search: this.#forwardStateSearch(
-              result.name,
-              result.search,
-              result.params,
-            ),
-          };
-        },
-      );
-    } /* v8 ignore start -- @preserve: rollback on partial initialization failure */ catch (error) {
-      removeForwardState?.();
-      api.setRootPath(originalRootPath);
-
+    } catch (error) {
+      // A table that carries a tracked key in its path channel (#2572). Core
+      // refuses the root path before it changes it, so there is none to restore.
       throw new Error(
-        `${ERROR_PREFIX} Failed to initialize: ${error instanceof Error ? error.message : String(error)}`,
+        `${ERROR_PREFIX} Failed to initialize: ${(error as Error).message}`,
         { cause: error },
       );
-    } /* v8 ignore stop */
+    }
 
-    this.#removeForwardStateInterceptor = removeForwardState;
+    this.#removeForwardStateInterceptor = api.addInterceptor(
+      "forwardState",
+      (next, routeName, routeParams, routeSearch) => {
+        // Forward both channels through the chain (RFC-4 M2 / #1548) so a
+        // downstream search-schema interceptor still sees the matched query on
+        // the URL→State path, then inject the persistent params into the QUERY
+        // channel of the result — the channel this plugin itself declared them
+        // in (`setRootPath("?a&b")` above), never the path bag (#1563).
+        const result = next(routeName, routeParams, routeSearch);
+
+        return {
+          ...result,
+          search: this.#forwardStateSearch(
+            result.name,
+            result.search,
+            result.params,
+          ),
+        };
+      },
+    );
   }
 
   getPlugin(): Plugin {
@@ -247,6 +242,9 @@ export class PersistentParamsPlugin {
       // Expected during router.dispose(): FSM enters DISPOSED before plugin teardown,
       // so setRootPath's throwIfDisposed() check throws. Restoring rootPath on a
       // destroyed router is unnecessary — swallow silently.
+      //
+      // Core also refuses the restore on a running router whose table holds a
+      // forward that `start()` has refused (#2572): the keys then stay declared.
     }
     /* v8 ignore stop */
   }

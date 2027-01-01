@@ -224,6 +224,7 @@ matcher.buildPath(name, params, search, opts) → string
 matcher.getSegmentsByName(name) → RouteTree[] | undefined
 matcher.getMetaByName(name) → RouteTreeStateMeta | undefined
 matcher.hasRoute(name) → boolean
+matcher.getBuildParams(name) → ReadonlySet<string> | undefined  // the slots of the route's URL
 ```
 
 ### CreateMatcherOptions

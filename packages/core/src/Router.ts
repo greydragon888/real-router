@@ -782,7 +782,7 @@ export class Router<
       checks: checksMap,
       setRootPath: (rootPath) => {
         runChecks(checksMap, POSITION["setRootPath:entry"], rootPath);
-        this.#routes.setRootPath(rootPath);
+        this.#routes.setRootPath(rootPath, this.#eventBus.isActive());
       },
       getRootPath: () => this.#routes.getStore().rootPath,
       getTree: () => this.#routes.getStore().tree,

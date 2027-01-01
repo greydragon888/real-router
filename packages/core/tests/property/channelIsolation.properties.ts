@@ -6,7 +6,7 @@ import { getPluginApi } from "@real-router/core/api";
 
 import { NUM_RUNS } from "./helpers";
 
-import type { Params, Router, SearchParams } from "@real-router/core";
+import type { Params, Route, Router, SearchParams } from "@real-router/core";
 
 /**
  * THE invariant the channel split exists for: **`params` and `search` meet only
@@ -421,9 +421,8 @@ describe("channel isolation — params and search meet only in the URL", () => {
 
   // 7. A FORWARDING HOP's defaults, the other bag the caller never wrote. Its
   //    channel comes from the SLOT, not from the target's declaration — and the
-  //    mis-channelled spelling is refused at the seam, where the target is
-  //    finally known. Registration cannot see this one: the hop's own
-  //    declarations are clean.
+  //    mis-channelled spelling is refused: by registration on a static forward
+  //    (#2572), at the seam once a callback has answered with the target.
   test.prop([arbShape, arbMode], { numRuns: NUM_RUNS.standard })(
     "a hop's defaults keep their slot's channel, and the mis-channelled spelling is refused",
     async (shape, mode) => {
@@ -460,23 +459,30 @@ describe("channel isolation — params and search meet only in the URL", () => {
         legal.stop();
       }
 
-      // The same intent spelled into the path bag. The hop declares none of
-      // these names, so registration passes and the seam is the only guard.
-      const misChannelled = createRouter(
-        [
-          { name: "dst", path: target },
-          {
-            name: "src",
-            path: "/src",
-            forwardTo: "dst",
-            defaultParams: {
-              ...bagOf(shape.pathSlots),
-              ...bagOf(shape.queryNames),
+      // The same intent spelled into the path bag. Registration refuses it on a
+      // static forward, and the seam once a callback has answered.
+      const misChannelledOver = (
+        forwardTo: NonNullable<Route["forwardTo"]>,
+      ): Router =>
+        createRouter(
+          [
+            { name: "dst", path: target },
+            {
+              name: "src",
+              path: "/src",
+              forwardTo,
+              defaultParams: {
+                ...bagOf(shape.pathSlots),
+                ...bagOf(shape.queryNames),
+              },
             },
-          },
-        ],
-        { queryParamsMode: mode },
-      );
+          ],
+          { queryParamsMode: mode },
+        );
+
+      expect(() => misChannelledOver("dst")).toThrow(/declares `/);
+
+      const misChannelled = misChannelledOver(() => "dst");
 
       await expect(misChannelled.start("/src")).rejects.toThrow(/declares `/);
 

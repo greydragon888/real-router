@@ -35,18 +35,25 @@ const SRC_DIR = path.resolve(__dirname, "../../../../src");
 /** The two maps whose entries the router calls a codec through. */
 const CODEC_MAPS = new Set(["decoders", "encoders"]);
 
-/** The helpers a codec map is handed to, each deleting its entries. */
-const DELETERS = new Set(["clearConfigEntries"]);
+/** What a call does with a codec map it takes as its first argument. */
+const MAP_CALLS: ReadonlyMap<string, CodecMapUse> = new Map([
+  ["clearConfigEntries", "delete"],
+  ["hasOwn", "membership"],
+  ["patchedSlot", "copy to judge"],
+]);
 
 /**
  * What one reference to a codec map does. A write must be recorded, and a
  * form the scan does not know is reported rather than skipped: a write
  * through an alias or a helper would otherwise pass unseen. A read takes the
  * wrapper out of the map unless it only asks whether an entry exists, keys
- * the record, or reads the codec back through `registeredCodec`.
+ * the record, or reads the codec back through `registeredCodec`. A copy made
+ * to judge a patch holds the patch's codec without a record, so it may not be
+ * stored: the sites that make one are pinned.
  */
 type CodecMapUse =
   | "membership"
+  | "copy to judge"
   | "record key"
   | "read through the record"
   | "wrapper read"
@@ -161,14 +168,9 @@ function useOf(map: ts.Expression): CodecMapUse {
     return "membership";
   }
 
-  if (
-    ts.isCallExpression(parent) &&
-    DELETERS.has(parent.expression.getText())
-  ) {
-    return "delete";
-  }
-
-  return "unknown form";
+  return ts.isCallExpression(parent) && parent.arguments[0] === map
+    ? (MAP_CALLS.get(parent.expression.getText()) ?? "unknown form")
+    : "unknown form";
 }
 
 /** Every reference to a codec map in `text`, a destructured one included. */
@@ -262,6 +264,9 @@ describe("a codec wrapper is recorded where it is stored and read back where a c
       "  const entry = config[`decoders`][n];",
       '  const { "decoders": quoted } = config;',
       '  const { ["encoders"]: computed } = config;',
+      "  if (hasOwn(config.decoders, n)) { c(); }",
+      "  if (hasOwn(c, config.decoders)) { c(); }",
+      "  judge(patchedSlot<unknown>(config.encoders, n, c));",
       "}",
     ].join("\n");
 
@@ -292,6 +297,9 @@ describe("a codec wrapper is recorded where it is stored and read back where a c
       "wrapper read",
       "unknown form",
       "unknown form",
+      "membership",
+      "unknown form",
+      "copy to judge",
     ]);
   });
 
@@ -311,6 +319,15 @@ describe("a codec wrapper is recorded where it is stored and read back where a c
       "namespaces/RoutesNamespace/RoutesNamespace.ts · this.#store.config.encoders",
       "wiring/wireNamespaces.ts · store.config.decoders",
       "wiring/wireNamespaces.ts · store.config.encoders",
+    ]);
+  });
+
+  it("only the rule that judges a patch of `update` is handed a copy of a map", () => {
+    expect(
+      sitesOf("copy to judge").toSorted((a, b) => a.localeCompare(b)),
+    ).toStrictEqual([
+      "namespaces/RoutesNamespace/routesStore.ts · config.decoders",
+      "namespaces/RoutesNamespace/routesStore.ts · config.encoders",
     ]);
   });
 

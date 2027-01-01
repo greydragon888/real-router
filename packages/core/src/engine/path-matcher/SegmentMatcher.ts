@@ -457,6 +457,16 @@ export class SegmentMatcher {
     return this.#routesByName.get(name)?.declaredQueryParams;
   }
 
+  /**
+   * The params the route's URL is built of: the slots {@link buildPath} asks the
+   * bag to fill, in the order it prints them. The root path's are among them
+   * unless a `~` path starts the URL over, and a splat is only as the last
+   * segment (#1568).
+   */
+  getBuildParams(name: string): ReadonlySet<string> | undefined {
+    return this.#routesByName.get(name)?.buildParamNamesSet;
+  }
+
   hasRoute(name: string): boolean {
     return this.#routesByName.has(name);
   }

@@ -492,6 +492,9 @@ function wireRouterLifecycle<Dependencies extends DefaultDependencies>(
     // deactivation consult (#1643) short-circuits on an absent `fromState`.
     navigateToNotFound: (path) => ns.navigation.bootToNotFound(path),
     matchPath: (path) => ns.routes.matchPath(path, ns.options.get()),
+    assertForwardsFollowable: () => {
+      ns.routes.assertForwardsFollowable();
+    },
     hasRoute: (name) => ns.routes.hasRoute(name),
     reportFailure: (error) => ns.navigation.reportFailure(error),
     completeStart: () => {

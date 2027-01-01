@@ -1,22 +1,21 @@
-import { createRouter } from "@real-router/core";
-import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
-import { validationPlugin } from "@real-router/validation-plugin";
+import { createRouter } from "@real-router/core";
+import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 
 import type { Route, Router } from "@real-router/core";
 
 /**
- * A forward's param check reads each end's params off its URL (#2570).
+ * The params of a forward's two ends are those of their URLs (#2570).
  *
- * The check refuses a forward whose target needs a param its source does not
- * hold. The root path's params are in every URL, a `~` path starts its URL over,
- * and a splat is in a URL only as its last segment — so the params a route is
- * under are not the params its URL carries.
+ * The root path's params are in every URL below it, a `~` path starts its URL
+ * over, and a splat is in a URL only as its last segment: what a route is under
+ * is not what its URL carries. A row is about where a param of one end comes
+ * from; `forward-params-2572.test.ts` holds the rule that compares the two.
  *
- * ⚑ A cell pins what bare core opens next to the plugin's verdict. Bare core
- * checks no params at registration: the accepted rows are the forwards it opens,
- * and the refused ones are those whose page it cannot build.
+ * ⚑ A cell pins what the navigation does beside the door's verdict: a forward a
+ * door takes opens its target, and the page of a refused one cannot be built,
+ * as the same forward spelled as a callback shows.
  */
 interface Row {
   readonly what: string;
@@ -25,10 +24,17 @@ interface Row {
   readonly routes: (forward: Pick<Route, "forwardTo">) => Route[];
   readonly from: string;
   readonly to: string;
-  /** The source's own URL, and the target's one it opens or the missing param. */
+  /** The source's own URL. */
   readonly url: string;
-  readonly opens?: string;
-  readonly missing?: string;
+}
+
+interface Opened extends Row {
+  /** The URL of the target the source's one opens. */
+  readonly opens: string;
+}
+
+interface Refused extends Row {
+  readonly missing: string;
 }
 
 const files = (child: Route): Route => ({
@@ -37,7 +43,7 @@ const files = (child: Route): Route => ({
   children: [child],
 });
 
-const ROWS: readonly Row[] = [
+const OPENED: readonly Opened[] = [
   {
     what: "a page to an absolute one that repeats the root path's param",
     rootPath: "/:lang",
@@ -142,6 +148,9 @@ const ROWS: readonly Row[] = [
     url: "/users/7/old",
     opens: "/profile/7",
   },
+];
+
+const REFUSED: readonly Refused[] = [
   {
     what: "an absolute page below a splat to one that needs the splat",
     rootPath: "",
@@ -194,166 +203,148 @@ const ROWS: readonly Row[] = [
 
 interface Door {
   readonly door: string;
-  /** The routes the router holds when the plugin arrives. */
-  readonly held: (row: Row) => Route[];
-  /** Whether the plugin arrives last, so that its arrival is the check. */
-  readonly pluginLast?: true;
-  readonly act: (router: Router, row: Row) => void;
-  readonly refusal: (row: Row) => string;
+  /** The door its refusals name. */
+  readonly names: string;
+  /** Registers the table through the door, on a router of its own. */
+  readonly register: (row: Row) => Router;
 }
-
-const requires = ({ from, to, missing }: Row, head: string): string =>
-  `[${head}] forwardTo target "${to}" requires params [${missing}] that are not available in source route "${from}"`;
 
 const wired = (row: Row): Route[] => row.routes({ forwardTo: row.to });
 
-const DOORS: readonly Door[] = [
-  {
-    door: "usePlugin",
-    held: wired,
-    pluginLast: true,
-    act: (router) => {
-      router.usePlugin(validationPlugin());
-    },
-    refusal: ({ from, to, missing }) =>
-      `[validation-plugin] validateForwardToConsistency: forwardTo target "${to}" requires params [${missing}] not available in source route "${from}"`,
-  },
-  {
-    door: "add, both ends in the batch",
-    held: () => [],
-    act: (router, row) => {
-      getRoutesApi(router).add(wired(row));
-    },
-    refusal: (row) => requires(row, "router.addRoute"),
-  },
-  {
-    door: "add, the target in the table",
-    held: (row) => wired(row).slice(1),
-    act: (router, row) => {
-      getRoutesApi(router).add(wired(row).slice(0, 1));
-    },
-    refusal: (row) => requires(row, "router.addRoute"),
-  },
-  {
-    door: "replace",
-    held: () => [{ name: "before", path: "/before" }],
-    act: (router, row) => {
-      getRoutesApi(router).replace(wired(row));
-    },
-    refusal: (row) => requires(row, "router.addRoute"),
-  },
-  {
-    door: "update",
-    held: (row) => row.routes({}),
-    act: (router, row) => {
-      getRoutesApi(router).update(row.from, { forwardTo: row.to });
-    },
-    refusal: (row) => requires(row, "router.updateRoute"),
-  },
-];
-
-const UNDER_PARENT: Door = {
-  door: "add under { parent }",
-  held: (row) => {
-    const [{ name, path }, ...rest] = wired(row);
-
-    return [{ name, path }, ...rest];
-  },
-  act: (router, row) => {
-    const [{ name, children = [] }] = wired(row);
-
-    getRoutesApi(router).add(children, { parent: name });
-  },
-  refusal: (row) => requires(row, "router.addRoute"),
-};
-
-function routerOver(rootPath: string, routes: Route[]): Router {
-  const router = createRouter();
+/** A router that holds `held` under the root path of the row. */
+function routerOver({ rootPath }: Row, held: readonly Route[]): Router {
+  const router = createRouter([...held]);
 
   getPluginApi(router).setRootPath(rootPath);
-
-  if (routes.length > 0) {
-    getRoutesApi(router).add(routes);
-  }
 
   return router;
 }
 
-function verdict({ held, pluginLast, act }: Door, row: Row): string {
-  const router = routerOver(row.rootPath, held(row));
+const DOORS: readonly Door[] = [
+  {
+    door: "createRouter, the root path after it",
+    names: "addRoute",
+    register: (row) => routerOver(row, wired(row)),
+  },
+  {
+    door: "add, both ends in the batch",
+    names: "addRoute",
+    register: (row) => {
+      const router = routerOver(row, []);
 
-  if (pluginLast === undefined) {
-    router.usePlugin(validationPlugin());
-  }
+      getRoutesApi(router).add(wired(row));
 
-  try {
-    act(router, row);
+      return router;
+    },
+  },
+  {
+    door: "add, the target in the table",
+    names: "addRoute",
+    register: (row) => {
+      const [source, ...rest] = wired(row);
+      const router = routerOver(row, rest);
 
-    return "accepted";
-  } catch (error) {
-    return (error as Error).message;
-  }
-}
+      getRoutesApi(router).add(source);
 
-/** The path bare core opens on the source's URL, or why it opens none. */
-const opened = (row: Row): Promise<string> =>
-  routerOver(row.rootPath, wired(row))
-    .start(row.url)
-    .then(
-      ({ path }) => path,
-      (error: unknown) => (error as Error).message,
-    );
+      return router;
+    },
+  },
+  {
+    door: "replace",
+    names: "addRoute",
+    register: (row) => {
+      const router = routerOver(row, [{ name: "before", path: "/before" }]);
 
-describe("a forward's param check reads each end's params off its URL (#2570)", () => {
-  it.each(ROWS)("bare core, forwarding $what", async (row) => {
-    await expect(opened(row)).resolves.toBe(
-      row.opens ?? `[router.buildPath] Missing required param '${row.missing}'`,
-    );
+      getRoutesApi(router).replace(wired(row));
+
+      return router;
+    },
+  },
+  {
+    door: "update",
+    names: "updateRoute",
+    register: (row) => {
+      const router = routerOver(row, row.routes({}));
+
+      getRoutesApi(router).update(row.from, { forwardTo: row.to });
+
+      return router;
+    },
+  },
+];
+
+/** The source arrives under a parent the table holds. */
+const UNDER_PARENT: Door = {
+  door: "add under { parent }",
+  names: "addRoute",
+  register: (row) => {
+    const [{ name, path, children = [] }, ...rest] = wired(row);
+    const router = routerOver(row, [{ name, path }, ...rest]);
+
+    getRoutesApi(router).add(children, { parent: name });
+
+    return router;
+  },
+};
+
+const isNested = ({ from }: Row): boolean => from.includes(".");
+
+/** Each door, and which rows it can bring. */
+const BROUGHT: readonly (Door & { brings: (row: Row) => boolean })[] = [
+  ...DOORS.map((door) => ({ ...door, brings: () => true })),
+  { ...UNDER_PARENT, brings: isNested },
+];
+
+describe("a forward's params are read off the URLs of its two ends (#2570)", () => {
+  it("covers every row at every door that can bring it", () => {
+    // Anti-vacuum: an emptied table registers no cell and passes silently.
+    expect(OPENED).toHaveLength(8);
+    expect(REFUSED).toHaveLength(4);
+    expect(BROUGHT).toHaveLength(6);
+    expect(
+      BROUGHT.map(
+        ({ brings }) =>
+          [...OPENED, ...REFUSED].filter((row) => brings(row)).length,
+      ),
+    ).toStrictEqual([12, 12, 12, 12, 12, 4]);
   });
 
-  describe.each(DOORS)("$door", (door) => {
-    it.each(ROWS)("judges a forward from $what", (row) => {
-      expect(verdict(door, row)).toBe(
-        row.missing === undefined ? "accepted" : door.refusal(row),
-      );
-    });
-  });
+  describe.each(BROUGHT)("$door", ({ names, register, brings }) => {
+    it.each(OPENED.filter((row) => brings(row)))(
+      "takes a forward from $what",
+      async (row) => {
+        const router = register(row);
 
-  it("leaves an absolute target that drops a param to core, whose refusal says so", () => {
-    const routes = [
-      { name: "go", path: "/go", forwardTo: "user.list" },
-      {
-        name: "user",
-        path: "/user/:id",
-        children: [{ name: "list", path: "~/list" }],
+        await expect(router.start(row.url)).resolves.toMatchObject({
+          path: row.opens,
+        });
+
+        router.dispose();
       },
-    ];
-    const refusal = (withPlugin: boolean): string => {
-      const router = routerOver("", []);
+    );
 
-      if (withPlugin) {
-        router.usePlugin(validationPlugin());
-      }
-
-      try {
-        getRoutesApi(router).add(routes);
-
-        return "accepted";
-      } catch (error) {
-        return (error as Error).message;
-      }
-    };
-
-    expect(refusal(false)).toContain("':id' (bound by \"/user/:id\")");
-    expect(refusal(true)).toBe(refusal(false));
+    it.each(REFUSED.filter((row) => brings(row)))(
+      "refuses a forward from $what",
+      (row) => {
+        expect(() => register(row)).toThrow(
+          new Error(
+            `[router.${names}] forwardTo target "${row.to}" requires params [${row.missing}] that are not available in source route "${row.from}". Add them to its path, give them a value in its \`defaultParams\`, or return them from its \`decodeParams\`.`,
+          ),
+        );
+      },
+    );
   });
 
-  it.each(ROWS.filter(({ from }) => from.includes(".")))(
-    "add under { parent } judges a forward from $what",
-    (row) => {
-      expect(verdict(UNDER_PARENT, row)).toBe(
-        row.missing === undefined ? "accepted" : UNDER_PARENT.refusal(row),
+  it.each(REFUSED)(
+    "the navigation cannot follow a forward from $what",
+    async (row) => {
+      const router = routerOver(row, row.routes({ forwardTo: () => row.to }));
+
+      await expect(router.start(row.url)).rejects.toThrow(
+        `[router.buildPath] Missing required param '${row.missing}'`,
       );
+
+      router.dispose();
     },
   );
 });

@@ -198,20 +198,6 @@ describe("routes validators — through the doors", () => {
       );
     });
 
-    it("refuses a forwardTo target that requires params the source lacks", () => {
-      expect(() => {
-        routes.update("home", { forwardTo: "items" });
-      }).toThrow(
-        '[router.updateRoute] forwardTo target "items" requires params [id] that are not available in source route "home"',
-      );
-    });
-
-    it("passes a forwardTo target whose params the source has", () => {
-      expect(() => {
-        routes.update("users", { forwardTo: "items" });
-      }).not.toThrow();
-    });
-
     it("refuses a forwardTo that closes a cycle, walking it from the updated route", () => {
       routes.update("about", { forwardTo: "home" });
 

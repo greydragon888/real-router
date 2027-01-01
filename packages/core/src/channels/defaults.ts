@@ -146,8 +146,9 @@ export function withholdFilledSlots(
  * router builds a state out of its OWN config that its OWN always-on channel
  * guard then rejects — `start()` throwing `WRONG_CHANNEL` about a bag the user
  * never passed, which is the deferred-crash shape core's invariant guards exist
- * to prevent. The dynamic half (a forwarding hop whose target is only known at
- * resolution) is caught at the `forwardState` seam instead.
+ * to prevent. A forwarding hop against the target of its chain is another
+ * question: registration asks it of a static chain (`forwardRule.ts`, #2572), and
+ * the `forwardState` seam where a callback answers with the target.
  *
  * Runs over the WHOLE config after every rebuild rather than over the routes
  * just added: `setRootPath("?lang")` declares a name on every route at once, so

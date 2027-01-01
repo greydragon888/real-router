@@ -21,7 +21,6 @@ import {
   PARAM_VALUE_KINDS,
 } from "../type-guards";
 import {
-  missingForwardParams,
   nameInTable,
   validateForwardToTargets,
   validateRouteProperties,
@@ -486,7 +485,7 @@ export function validateShouldUpdateNodeArgs(
  *
  * @param routes - Routes to validate
  * @param tree - The tree of the table the batch joins, if it joins one
- * @param lookup - Existence and paths of that table's routes
+ * @param lookup - Existence of that table's routes
  * @param forwardMap - That table's ONE-HOP forward map
  * @param parentName - Optional parent route fullName for nesting via `add(routes, { parent })`
  */
@@ -523,33 +522,6 @@ export function validateRoutes<Dependencies extends DefaultDependencies>(
 // ============================================================================
 
 /**
- * Validates that forwardTo target doesn't require params that source doesn't have.
- *
- * ⚠ The `update` door is the only one that reaches this, so the message names
- * it. The batch doors carry their own copy in `forwardTo.ts`, which also
- * resolves a target the tree does not hold YET from the batch being registered
- * — and names `addRoute`, as the batch copy of this check does.
- *
- * @param sourceName - Source route name
- * @param targetName - Target route name
- * @param lookup - Paths of routes that already exist
- */
-export function validateForwardToParamCompatibility(
-  sourceName: string,
-  targetName: string,
-  lookup: RouteLookup,
-): void {
-  const missingParams = missingForwardParams(
-    lookup.pathsTo(sourceName),
-    lookup.pathsTo(targetName),
-  );
-
-  if (missingParams.length > 0) {
-    throw atUpdateRoute.plain`forwardTo target "${targetName}" requires params [${missingParams.join(", ")}] that are not available in source route "${sourceName}"`;
-  }
-}
-
-/**
  * Validates that adding forwardTo doesn't create a cycle.
  * Creates a test map with the new entry and uses resolveForwardChain
  * to detect cycles before any mutation happens.
@@ -578,7 +550,7 @@ export function validateForwardToCycle(
  *
  * @param name - Route name (already validated by static method)
  * @param forwardTo - Cached forwardTo value
- * @param lookup - Existence and paths of routes that already exist
+ * @param lookup - Existence of the table's routes
  * @param forwardMap - The ONE-HOP forward map
  */
 export function validateUpdateRoute<
@@ -604,9 +576,6 @@ export function validateUpdateRoute<
     if (!lookup.hasRoute(forwardTo)) {
       throw atUpdateRoute.plain`forwardTo target "${forwardTo}" does not exist for route "${name}"`;
     }
-
-    // Check forwardTo param compatibility
-    validateForwardToParamCompatibility(name, forwardTo, lookup);
 
     // Check for cycle detection
     validateForwardToCycle(name, forwardTo, forwardMap);

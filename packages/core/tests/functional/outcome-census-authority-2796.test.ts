@@ -825,6 +825,7 @@ const LEDGER = new Map<string, string>([
   ["Router.ts › isActive › phase:isActive", NOT],
   ["Router.ts › isTransitioning › phase:isTransitioning", NOT],
   ["Router.ts › navigateToNotFound › phase:isActive", NOT],
+  ["Router.ts › setRootPath › phase:isActive", NOT], // as the route CRUD below
   ["Router.ts › stop › phase:isReady", SLOT], // row 8
   ["Router.ts › stop › phase:isStarting", SLOT], // row 8
   ["Router.ts › stop › phase:isTransitioning", SLOT], // row 8
@@ -837,6 +838,11 @@ const LEDGER = new Map<string, string>([
   ["api/getRoutesApi.ts › remove › phase:isTransitioning", NOT],
   ["api/getRoutesApi.ts › replace › phase:isTransitioning", NOT],
   ["api/getRoutesApi.ts › update › phase:isTransitioning", NOT],
+  // Whether the root path may still fill a forward (#2572).
+  ["api/getRoutesApi.ts › add › phase:isActive", NOT],
+  ["api/getRoutesApi.ts › remove › phase:isActive", NOT],
+  ["api/getRoutesApi.ts › replace › phase:isActive", NOT],
+  ["api/getRoutesApi.ts › update › phase:isActive", NOT],
   [
     "api/getRoutesApi.ts › commitRevalidated › send:systemCommit",
     BAN_REVALIDATION, // row 16

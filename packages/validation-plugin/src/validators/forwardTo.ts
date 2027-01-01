@@ -1,8 +1,7 @@
 // packages/validation-plugin/src/validators/forwardTo.ts
 
 import { resolveForwardChain } from "@real-router/core";
-import { internalDefect, raiser, putField } from "@real-router/core/utils";
-import { buildParamMeta } from "@real-router/core/validation";
+import { raiser, putField } from "@real-router/core/utils";
 
 import { getTypeDescription } from "../type-guards";
 
@@ -13,18 +12,12 @@ const atAddRoute = raiser("router", "addRoute");
 /**
  * What a route validator asks about the table that ALREADY exists (#2382).
  *
- * ⚑ Two questions, both data — so the route matcher is not handed to them. For
- * the registered table both are answered by a walk of `PluginApi.getTree()`. The
- * table a `replace()` batch joins holds the root path and no route, and its
- * lookup answers accordingly (#2562).
+ * ⚑ One question, so the route matcher is not handed to them. For the registered
+ * table a walk of `PluginApi.getTree()` answers it. The table a `replace()` batch
+ * joins holds no route, and its lookup answers accordingly (#2562).
  */
 export interface RouteLookup {
   hasRoute: (name: string) => boolean;
-  /**
-   * The paths from the root path down to a route the table holds, as declared.
-   * `""` is the root node's name, so it asks for the root path alone.
-   */
-  pathsTo: (name: string) => string[];
 }
 
 /**
@@ -125,67 +118,6 @@ export function validateRouteProperties<
 // ForwardTo Validation
 // ============================================================================
 
-/** A splat with a segment after it: a URL carries one only as its last segment. */
-const INNER_SPLAT = /\/\*[^/]+(?=\/+[^/])/gu;
-
-/**
- * The params a route's URL carries, given the paths from the root path down to
- * it (#2570). A `~` path starts the URL over, and a splat inside it is left out,
- * so these are not the params declared on the way: `PluginApi.getUrlParams` lists
- * those, and leaves the root path's out. Each path is read with core's
- * `buildParamMeta`, so a name is core's own reading of it (#2569).
- */
-function urlParamsOf(paths: readonly string[]): Set<string> {
-  let url = "";
-
-  for (const path of paths) {
-    const above = path.startsWith("~") ? "" : url;
-
-    url = `${above}/${buildParamMeta(path).pathPattern}`;
-  }
-
-  return new Set(buildParamMeta(url.replaceAll(INNER_SPLAT, "")).urlParams);
-}
-
-/** The params a forward's target needs that its source does not hold. */
-export function missingForwardParams(
-  sourcePaths: readonly string[],
-  targetPaths: readonly string[],
-): string[] {
-  const held = urlParamsOf(sourcePaths);
-
-  return [...urlParamsOf(targetPaths)].filter((param) => !held.has(param));
-}
-
-function collectPathsToRoute<Dependencies extends DefaultDependencies>(
-  routes: readonly Route<Dependencies>[],
-  routeName: string,
-  parentName = "",
-  paths: string[] = [],
-): string[] {
-  for (const route of routes) {
-    const fullName = parentName ? `${parentName}.${route.name}` : route.name;
-    const currentPaths = [...paths, route.path];
-
-    if (fullName === routeName) {
-      return currentPaths;
-    }
-
-    if (route.children && routeName.startsWith(`${fullName}.`)) {
-      // eslint-disable-next-line unicorn/no-useless-recursion -- intentional route-tree descent; a loop rewrite needs a labeled break and obscures path resolution
-      return collectPathsToRoute(
-        route.children,
-        routeName,
-        fullName,
-        currentPaths,
-      );
-    }
-  }
-
-  /* v8 ignore next -- @preserve unreachable: callers validate existence */
-  throw internalDefect.plain`collectPathsToRoute: route "${routeName}" not found`;
-}
-
 function collectRouteNames<Dependencies extends DefaultDependencies>(
   routes: readonly Route<Dependencies>[],
   parentName = "",
@@ -233,32 +165,17 @@ function collectForwardMappings<Dependencies extends DefaultDependencies>(
   return mappings;
 }
 
-/** `RouteLookup.pathsTo` for a route of the batch. */
-type BatchPaths = RouteLookup["pathsTo"];
-
-function validateSingleForward(
+// Core refuses the same targets in the same words, below this check (#3063);
+// `bare-core-message-parity.test.ts` holds the two answers together. Whether a
+// navigation can follow the forward is core's question alone (#2572).
+function validateForwardTarget(
   fromRoute: string,
   targetRoute: string,
-  pathsTo: BatchPaths,
   batchNames: Set<string>,
   lookup: RouteLookup,
 ): void {
-  const exists = lookup.hasRoute(targetRoute);
-  const existsInBatch = batchNames.has(targetRoute);
-
-  // Core refuses the same targets in the same words, below this check (#3063);
-  // `bare-core-message-parity.test.ts` holds the two answers together.
-  if (!exists && !existsInBatch) {
+  if (!lookup.hasRoute(targetRoute) && !batchNames.has(targetRoute)) {
     throw atAddRoute.plain`forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
-  }
-
-  const missingParams = missingForwardParams(
-    pathsTo(fromRoute),
-    exists ? lookup.pathsTo(targetRoute) : pathsTo(targetRoute),
-  );
-
-  if (missingParams.length > 0) {
-    throw atAddRoute.plain`forwardTo target "${targetRoute}" requires params [${missingParams.join(", ")}] that are not available in source route "${fromRoute}"`;
   }
 }
 
@@ -272,23 +189,9 @@ export function validateForwardToTargets<
 ): void {
   // ⚑ Added under { parent }, a batch route is the table's
   // `${parent}.${short}`, and a `forwardTo` names routes by those full names.
-  // So every question about the batch — which names it holds, the paths down
-  // to one of them, the key its forward sits under — starts from the parent
-  // (#1224, #2566).
+  // So both questions about the batch — which names it holds, and the key its
+  // forward sits under — start from the parent (#1224, #2566).
   const batchNames = collectRouteNames(routes, parentName);
-  // The table holds the parent: the check at the batch position refuses one it
-  // does not hold before this walk runs.
-  const pathsAbove = lookup.pathsTo(parentName ?? "");
-  // The paths walk starts inside the batch, so the parent is cut off the name
-  // once here rather than joined to every name the walk compares.
-  const pathsTo: BatchPaths = (fullName) => [
-    ...pathsAbove,
-    ...collectPathsToRoute(
-      routes,
-      parentName ? fullName.slice(parentName.length + 1) : fullName,
-    ),
-  ];
-
   const batchForwards = collectForwardMappings(routes, parentName);
 
   const combinedForwardMap: Record<string, string> = { ...existingForwardMap };
@@ -301,7 +204,7 @@ export function validateForwardToTargets<
   }
 
   for (const [fromRoute, targetRoute] of batchForwards) {
-    validateSingleForward(fromRoute, targetRoute, pathsTo, batchNames, lookup);
+    validateForwardTarget(fromRoute, targetRoute, batchNames, lookup);
   }
 
   for (const fromRoute of objectKeys(combinedForwardMap)) {

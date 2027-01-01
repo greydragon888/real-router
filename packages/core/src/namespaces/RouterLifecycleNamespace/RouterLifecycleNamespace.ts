@@ -108,6 +108,11 @@ export class RouterLifecycleNamespace {
     // for a start that is over.
     this.#refuseEnded(run);
 
+    // ⚑ Here the root path is final for this start, so a forward the doors left
+    // open to it is judged (#2572). Before the address is read: the table is
+    // refused on every one, not on the first that meets the forward.
+    deps.assertForwardsFollowable();
+
     // ⚑ Read AFTER the launch, so what an `onStart` hook does to the tree — a
     // route it adds or removes, a root it moves (#1750, #1752) — is what the
     // address is matched against. Read and decided as `PluginApi.readPath`

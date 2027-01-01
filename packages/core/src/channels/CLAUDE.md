@@ -36,7 +36,7 @@ The distinction inside `guard` is load-bearing (#1581): `assertChannelCorrect` n
 
 ## Why a subsystem and not a namespace method
 
-Each of the other always-on guards in [../../CLAUDE.md](../../CLAUDE.md) § Invariant Guards belongs to the door or module that raises it. This one has no owner, and its callers are more numerous than they look — **sixteen sites in ten modules**, counted rather than recalled:
+Each of the other always-on guards in [../../CLAUDE.md](../../CLAUDE.md) § Invariant Guards belongs to the door or module that raises it. This one has no owner, and its callers are more numerous than they look — **nineteen sites in eleven modules**, counted rather than recalled:
 
 | Site                                                          | Module                                                                                                                                                     | Mechanism                                        |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -47,6 +47,7 @@ Each of the other always-on guards in [../../CLAUDE.md](../../CLAUDE.md) § Inva
 | the `decodeParams` boundary                                   | `RoutesNamespace.ts`                                                                                                                                       | `assertChannelCorrect`                           |
 | `updateRoute`'s incoming `defaultParams`                      | `routesStore.ts`                                                                                                                                           | `assertChannelCorrect`                           |
 | four registration entry points                                | `routesStore.ts` ×2 (`setRootPath`, `addRoute`), `getRoutesApi.ts` ×2                                                                                      | `assertRouteDefaultChannelsFor`                  |
+| registration's verdict on a static `forwardTo` (#2572)        | `RoutesNamespace/forwardRule.ts` (×3: the predicate and two messages)                                                                                      | `findMisChanneledKey` / `misChanneledKeyMessage` |
 | the four State-PUBLISHING doors, on the bag they ship (#1927) | `wiring/wireNamespaces.ts` (`navigate`), `StateNamespace.ts` (`makeState`), `getPluginApi.ts` (`buildNavigationState`), `RoutesNamespace.ts` (`matchPath`) | `assertShippedChannelCorrect`                    |
 | the store-layer adapter those four reach it through           | `RoutesNamespace/helpers.ts`                                                                                                                               | `assertRouteDefaultChannels`                     |
 

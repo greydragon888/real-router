@@ -14,10 +14,11 @@ import { assertRouteNameIsString } from "../../guards";
 import { copyOwnData } from "../../helpers";
 import { perBuild } from "../../perBuild";
 import { raiser } from "../../RouterError";
-import { putField } from "../../utils/ingest";
+import { copyFields, emptyRecord, putField } from "../../utils/ingest";
 import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 import { DEFAULT_ROUTE_NAME, STANDARD_ROUTE_KEYS } from "./constants";
-import { resolveForwardChain } from "./forwardChain";
+import { isOnStaticChain, resolveForwardChain } from "./forwardChain";
+import { assertForwardsFollowable } from "./forwardRule";
 import {
   anyForwardConfigured,
   assertRouteDefaultChannelsFor,
@@ -243,12 +244,18 @@ export function rebuildTreeInPlace<
  * A root `?`-declaration declares the name on EVERY route at once, so a
  * `defaultParams` that was legal a moment ago can stop being legal without any
  * route changing — the one mutation where re-checking the WHOLE config is not
- * redundant. Built into locals first so a rejected root path leaves the store
- * exactly as it was, matching the atomicity `add` / `replace` promise.
+ * redundant. The same holds for a `forwardTo`, and there a root param counts as
+ * well: it is in the URL of every route without `~` (#2572). Built into locals
+ * first so a rejected root path leaves the store exactly as it was, matching the
+ * atomicity `add` / `replace` promise.
  */
 export function applyRootPath<
   Dependencies extends DefaultDependencies = DefaultDependencies,
->(store: RoutesStore<Dependencies>, newRootPath: string): void {
+>(
+  store: RoutesStore<Dependencies>,
+  newRootPath: string,
+  isActive: boolean,
+): void {
   const prepared = rebuildTree(
     store.definitions,
     newRootPath,
@@ -256,6 +263,10 @@ export function applyRootPath<
   );
 
   assertRouteDefaultChannelsFor(prepared.matcher, store.config, "setRootPath");
+  assertForwardsFollowable(prepared.matcher, store.config, {
+    method: "setRootPath",
+    isActive,
+  });
 
   store.rootPath = newRootPath;
   store.tree = prepared.tree;
@@ -1238,13 +1249,14 @@ export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
  * COMMIT core for `update()` — the field-patch counterpart to
  * {@link adoptRouteArtifacts} (add/replace) / {@link commitTreeChanges} (remove)
  * / {@link resetStore} (clear), co-located here so all four route-CRUD commit
- * cores live in one file. Stays **NO_TREE_REBUILD**: an O(1) per-field patch
- * that never rebuilds the tree/matcher (so it must NOT funnel through
+ * cores live in one file. Stays **NO_TREE_REBUILD**: a per-field patch that
+ * never rebuilds the tree/matcher (so it must NOT funnel through
  * `adoptRouteArtifacts`).
  *
  * Prepare-then-commit (#951): every throwing step runs in PREPARE, before any
  * store write, so a rejected update leaves the route's prior config fully intact
  * — a `forwardTo` that is async or cyclic (#967) or names no route (#3063), a
+ * patch that leaves a forward whose target the URL cannot open (#2572), a
  * guard factory that throws on compile (#956 seam), a throwing custom-field
  * getter, and the #961 handler-limit pre-flight (#1046). Returns the structural
  * fields for the caller's conditional TREE_CHANGED emit, computed from the single
@@ -1296,6 +1308,7 @@ export function commitRouteUpdate<Dependencies extends DefaultDependencies>(
   lifecycle: RouteLifecycleNamespace<Dependencies>,
   name: string,
   updates: RouteConfigUpdate<Dependencies>,
+  isActive: boolean,
 ): {
   forwardTo?: string | ForwardToCallback<Dependencies> | null | undefined;
   defaultParams?: Params | null | undefined;
@@ -1365,6 +1378,13 @@ export function commitRouteUpdate<Dependencies extends DefaultDependencies>(
     forwardTo === undefined
       ? undefined
       : prepareForwardTo(name, forwardTo, store.config, store.matcher);
+
+  assertUpdateKeepsForwards(
+    store,
+    name,
+    { forwardToPlan, defaultParams, decodeParams, encodeParams },
+    isActive,
+  );
 
   const nextCustomFields = prepareCustomFields(store, name, updates);
 
@@ -1487,6 +1507,60 @@ function prepareForwardTo<
 }
 
 /**
+ * PREPARE step for the forwards an update touches (#2572): each static chain the
+ * route is on, over the config as the patch will leave it. A patch without a
+ * field a forward is judged by moves none of them, so it is not judged.
+ */
+function assertUpdateKeepsForwards<Dependencies extends DefaultDependencies>(
+  { matcher, config }: RoutesStore<Dependencies>,
+  name: string,
+  {
+    forwardToPlan,
+    defaultParams,
+    decodeParams,
+    encodeParams,
+  }: {
+    forwardToPlan: Pick<RouteConfig, "forwardMap" | "forwardFnMap"> | undefined;
+    defaultParams: Params | null | undefined;
+    decodeParams: unknown;
+    encodeParams: unknown;
+  },
+  isActive: boolean,
+): void {
+  if (
+    forwardToPlan === undefined &&
+    defaultParams === undefined &&
+    decodeParams === undefined &&
+    encodeParams === undefined
+  ) {
+    return;
+  }
+
+  const { forwardMap, forwardFnMap } = forwardToPlan ?? config;
+  const sources = objectKeys(forwardMap).filter((source) =>
+    isOnStaticChain(forwardMap, source, name),
+  );
+
+  // No chain meets the route: the verdict is known before a slot is copied.
+  if (sources.length === 0) {
+    return;
+  }
+
+  assertForwardsFollowable(
+    matcher,
+    {
+      forwardMap,
+      forwardFnMap,
+      defaultParams: patchedSlot(config.defaultParams, name, defaultParams),
+      decoders: patchedSlot<unknown>(config.decoders, name, decodeParams),
+      encoders: patchedSlot<unknown>(config.encoders, name, encodeParams),
+    },
+    { method: "updateRoute", isActive },
+    sources,
+  );
+}
+
+/**
  * PREPARE step for a route's plugin-defined **custom fields** (#951) — the
  * `update` counterpart to how `add`/`replace` register them
  * (`registerSingleRouteHandlers`). A custom field is any patch key not in
@@ -1592,6 +1666,20 @@ function commitScalarField<T>(
   } else {
     map[name] = value;
   }
+}
+
+/** One slot of the config as {@link commitScalarField} will leave it. */
+function patchedSlot<T>(
+  slot: Readonly<Record<string, T>>,
+  name: string,
+  value: T | null | undefined,
+): Readonly<Record<string, T>> {
+  const next = emptyRecord<T>();
+
+  copyFields(next, slot);
+  commitScalarField(next, name, value);
+
+  return next;
 }
 
 /**
@@ -1745,6 +1833,10 @@ export function createRoutesStore<
   // constructor is not the one population entry point that accepts a config
   // whose own state the router would then reject on `start()`.
   assertRouteDefaultChannelsFor(store.matcher, store.config, "addRoute");
+  assertForwardsFollowable(store.matcher, store.config, {
+    method: "addRoute",
+    isActive: false,
+  });
 
   // ⚑ The SLOT, not only what it holds. `matcherOptions` is a frozen snapshot,
   // and `routeGetStore()` hands the whole store out by reference, so a freeze

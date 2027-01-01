@@ -1954,7 +1954,7 @@ describe("the revalidation window refuses what the commit door used to catch (#1
       });
     });
 
-    it("the batch installs a forward to a route with a param the source lacks", async () => {
+    it("the batch installs a callback that forwards to a route with a param the source lacks", async () => {
       const r = createRouter([
         { name: "cur", path: "/c" },
         { name: "user", path: "/user/:id" },
@@ -1963,7 +1963,7 @@ describe("the revalidation window refuses what the commit door used to catch (#1
       await r.start("/c");
 
       const outcome = replaceOver(r, [
-        { name: "cur", path: "/c", forwardTo: "user" },
+        { name: "cur", path: "/c", forwardTo: () => "user" },
         { name: "user", path: "/user/:id" },
       ]);
 

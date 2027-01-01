@@ -111,18 +111,44 @@ read that resemblance as ancestry. `route-utils`'s exported `areRoutesRelated`
 takes names ONLY and has no tree to consult, so no local fix could ever reach it.
 Refusing to CREATE the shape makes every reader correct by construction.
 
+## The URL of a route opens the target of its static `forwardTo` (#2572)
+
+INVARIANTS "Route Management" #24 states the rule, and `forwardRule.ts` holds it.
+Each door asks it in PREPARE, on the table it is about to install:
+
+| Asked by                                          | About                                                    |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| `createRouter`, `replace`, `setRootPath`, `start` | every static chain                                       |
+| `add`                                             | the chains that begin in its batch                       |
+| `update`                                          | the chains its route is on, as the patch will leave them |
+| `remove`                                          | the chains it cuts short                                 |
+
+⚠ **A door answers for what it changes.** A forward `start()` has refused stands on
+a running router, and a later `add` beside it is not refused for it.
+
+⚠ **Until the router runs, one shape is left open**: a forward from a route outside
+`~` to one under it, whose target has a param the root path may yet bind.
+`createRouter` takes no root path, so refusing the forward there would refuse a
+table that `setRootPath` completes a line later. `start()` judges the whole table,
+and a door of a running router judges the shape at once.
+
+⚑ **Each part is read where the navigation reads it** — the slots of the URL from
+the matcher, the query names from the channel registry, the defaults through the
+navigation's own fold. A reading of the definitions instead parts from the
+navigation on a root path, a `~` path or a splat above the route.
+
 ## Atomic Route Replacement: replace()
 
 `getRoutesApi(router).replace(routes)` is prepare-then-commit:
 
 1. **Blocking** — throws if disposed; a logged no-op during active navigation.
 2. **Validation** — fail-fast structural guards, tree unchanged on error.
-3. **Build artifacts into locals** — a `forwardTo` that is circular, async or
-   names no route, or an invalid path, throws HERE, before the store is touched,
-   so atomicity holds without the validation plugin. Two pre-flights run here
-   too: the **handler-limit** check projected against the surviving external
-   guards, and the **guard-compile** of the new batch — so a malformed batch
-   aborts with both the tree AND the old definition guards intact.
+3. **Build artifacts into locals** — a `forwardTo` that is circular, async, names
+   no route or cannot be followed, or an invalid path, throws HERE, before the
+   store is touched, so atomicity holds without the validation plugin. Two
+   pre-flights run here too: the **handler-limit** check projected against the
+   surviving external guards, and the **guard-compile** of the new batch — so a
+   malformed batch aborts with both the tree AND the old definition guards intact.
 4. **Clear definition guards** — preserves external ones; a both-slot name
    re-derives its compiled slot by READING the surviving external guard's stored
    form, so this step executes no application code.
@@ -220,8 +246,8 @@ statement later would.
 `update(name, ...)` mutates config in place and does **not** rebuild the tree or
 recompute the current state, so updating the currently-active route's codecs or
 defaults leaves `getState().path` built by the OLD config until the next
-navigation. By design — `update` is O(1), not a re-navigation. To rebuild the
-path, reload with the active state's own bags:
+navigation. By design — `update` patches fields, it is not a re-navigation. To
+rebuild the path, reload with the active state's own bags:
 `navigate(state.name, state.params, state.search, { reload: true })`. The new
 config prints those values: a changed codec applies, but a default the state
 already holds is a value in its bag and stays — leave its key out to take the

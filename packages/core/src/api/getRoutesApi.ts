@@ -8,6 +8,10 @@ import {
   throwIfDisposed,
 } from "../internals";
 import {
+  assertForwardsFollowable,
+  assertRemovalKeepsForwards,
+} from "../namespaces/RoutesNamespace/forwardRule";
+import {
   assertRouteDefaultChannelsFor,
   clearConfigEntries,
   spliceSubtree,
@@ -79,6 +83,7 @@ const freeze = Object.freeze;
  * loads". It does not close it — a shim evaluated ahead of core still wins
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
+const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
 
 // ============================================================================
@@ -463,6 +468,7 @@ function addRoutes<
   batch: readonly Route<Dependencies>[],
   parentName: string | undefined,
   logger: RouterLogger,
+  isActive: boolean,
 ): void {
   // Prepare-then-commit (issue #698): reject the silent-corruption cases
   // up front (dup name vs existing, missing parent), build the merged tree /
@@ -480,6 +486,17 @@ function addRoutes<
     artifacts.matcher,
     artifacts.config,
     "addRoute",
+  );
+
+  // ⚑ The forwards this batch brings. The ones that stand were judged when they
+  // came, and a batch moves neither their ends nor their params.
+  assertForwardsFollowable(
+    artifacts.matcher,
+    artifacts.config,
+    { method: "addRoute", isActive },
+    objectKeys(artifacts.config.forwardMap).filter(
+      (source) => !hasOwn(store.config.forwardMap, source),
+    ),
   );
 
   // Pre-flight the #961 handler-limit into PREPARE so a limit-exceeding batch
@@ -563,6 +580,7 @@ function replaceRoutes<
   store: RoutesStore<Dependencies>,
   batch: readonly Route<Dependencies>[],
   ctx: RouterInternals<Dependencies>,
+  isActive: boolean,
   readState: () => State | undefined,
   onCommitted?: () => void,
 ): void {
@@ -597,6 +615,10 @@ function replaceRoutes<
     artifacts.config,
     "addRoute",
   );
+  assertForwardsFollowable(artifacts.matcher, artifacts.config, {
+    method: "addRoute",
+    isActive,
+  });
 
   // Pre-flight the #961 handler-limit BEFORE clearDefinitionGuards mutates, so a
   // limit-exceeding batch aborts with BOTH the tree and the definition guards
@@ -818,6 +840,7 @@ function removeRoute<
   store: RoutesStore<Dependencies>,
   name: string,
   wantSubtree: boolean,
+  isActive: boolean,
 ): readonly Route<Dependencies>[] | undefined {
   // `store.definitions` is a fresh tree-derived snapshot — mutate it locally,
   // then commit the mutated table as the new tree.
@@ -827,6 +850,8 @@ function removeRoute<
   if (removedNames === undefined) {
     return undefined;
   }
+
+  assertRemovalKeepsForwards(store, name, removedNames, isActive);
 
   // Between the splice and the two commits below: the store still holds the old
   // tree AND the config the payload reads, which is the only moment either is
@@ -926,7 +951,7 @@ export function getRoutesApi<
 
       runChecks(ctx.checks, POSITION["addRoute:batch"], batch, parentName);
 
-      addRoutes(store, batch, parentName, ctx.logger);
+      addRoutes(store, batch, parentName, ctx.logger, router.isActive());
 
       // ⚑ Again, between the write and the announcement (#1859). The batch
       // check, the guard checks and reports and the guard factories run
@@ -979,7 +1004,12 @@ export function getRoutesApi<
       // The payload is built INSIDE, between the splice and the commits — the
       // one moment the removed-name set, the old tree and the config coexist
       // (#1757). `undefined` means the name is not a route at all.
-      const removedSubtree = removeRoute(store, name, wantSubtree);
+      const removedSubtree = removeRoute(
+        store,
+        name,
+        wantSubtree,
+        router.isActive(),
+      );
 
       if (removedSubtree === undefined) {
         ctx.logger.warn(
@@ -1044,7 +1074,13 @@ export function getRoutesApi<
       // conditional emit below (each user getter read once inside).
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- guaranteed set after wiring
       const lifecycle = store.lifecycleNamespace!;
-      const structural = commitRouteUpdate(store, lifecycle, name, updates);
+      const structural = commitRouteUpdate(
+        store,
+        lifecycle,
+        name,
+        updates,
+        router.isActive(),
+      );
 
       // ⚑ Again, between the write and the announcement: see `add`.
       throwIfDisposed(ctx.isDisposed);
@@ -1168,6 +1204,7 @@ export function getRoutesApi<
         store,
         batch,
         ctx,
+        router.isActive(),
         () => router.getState(),
         before === undefined
           ? undefined

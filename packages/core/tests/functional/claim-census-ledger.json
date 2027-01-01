@@ -84,6 +84,7 @@
       "8b98cae65021",
       "e9bbab61abbf",
       "f09814a0db35",
+      "33f7adc8f686",
       "de517640c1de",
       "41a62af57ed6",
       "ff899ebdb890",
@@ -630,6 +631,7 @@
     ],
     "packages/core/src/namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts": [
       "97f1fc027783",
+      "d193c0f893c2",
       "03c428706b95",
       "09eb1de56030",
       "08105527f94e",
@@ -648,7 +650,12 @@
       "3bc4817fe541",
       "25b5b15317ef",
       "b7ebe751d75f",
-      "5db33b787ae3"
+      "5db33b787ae3",
+      "86302e507304"
+    ],
+    "packages/core/src/namespaces/RoutesNamespace/forwardRule.ts": [
+      "6f96dfe74f72",
+      "e9bf0bbd2c10"
     ],
     "packages/core/src/namespaces/RoutesNamespace/helpers.ts": [
       "e35456fdbab0",
@@ -663,7 +670,8 @@
       "3d27f7914b62",
       "a056a647c28a",
       "f6206ba66974",
-      "290d810dad34"
+      "290d810dad34",
+      "754c0017756f"
     ],
     "packages/core/src/namespaces/RoutesNamespace/noMatch.ts": [
       "d16d156fe416"
@@ -1006,7 +1014,7 @@
     ],
     "packages/core/src/types/router.ts": [
       "ce029bcd9dc3",
-      "e7ed81762024",
+      "0ce7e0783c0f",
       "8e43d6c8a68a"
     ],
     "packages/core/src/types/tree-changed.ts": [
@@ -1316,13 +1324,13 @@
       "8622be30601e"
     ],
     "packages/validation-plugin/src/validators/forwardTo.ts": [
-      "e9dc3d6226c0",
+      "312402657a60",
       "1a9864dfed80",
       "d7294177f708",
       "433b2c060ff5",
       "c589d21659e8",
       "89fb043f408a",
-      "b5e21d83d54f"
+      "6b657f697299"
     ],
     "packages/validation-plugin/src/validators/navigation.ts": [
       "1a9864dfed80",
@@ -1356,7 +1364,6 @@
       "1a9864dfed80",
       "d7294177f708",
       "ed67202bebe7",
-      "080621221686",
       "ec45074f0daf",
       "6141e683da17",
       "6c38af7e3981",
@@ -1374,8 +1381,7 @@
       "8ae279074f3b",
       "a232ef31f40b",
       "ebe7e0387910",
-      "f1ba4af5dd0a",
-      "3f46ffa2320d"
+      "f1ba4af5dd0a"
     ],
     "packages/validation-plugin/src/validators/state.ts": [
       "acf9cb3e010e",
@@ -2142,9 +2148,9 @@
       "e1b7d8e6da44",
       "0b7c3f219bc4",
       "6c27c53ce2df",
-      "2a70486434a4",
+      "f0c351388581",
       "b48ef019f6c1",
-      "7f48c46f2ff2",
+      "6a1d9b02b76c",
       "23b367096d4f",
       "f3043589c680",
       "090805907b51",
@@ -2153,6 +2159,7 @@
       "aa26b0e5ec97",
       "ec33eb0bfe53",
       "a97b9f9d2de4",
+      "781af6b42cc5",
       "4694132e6fa9",
       "a61af3c376ca",
       "3171ae86e2db",
@@ -2231,6 +2238,9 @@
       "6f371ae53446",
       "afacadd8b882",
       "60a7e030055c",
+      "603abf9b98b8",
+      "1b0555fc1cf5",
+      "7e0da43c091c",
       "eb33aa457acd",
       "15f6ff085e96",
       "9f3779b172e0",
@@ -2269,6 +2279,7 @@
     "packages/persistent-params-plugin/CLAUDE.md": [
       "f5133b87c405",
       "476a0fbed6d4",
+      "4ba734a0b777",
       "f71790816016"
     ],
     "packages/rsc-server-plugin/CLAUDE.md": [
@@ -2362,8 +2373,8 @@
       "6b5492f6821d",
       "f93691c0c5b8",
       "22c3b775052f",
-      "299cc5718fb5",
-      "91a32475f0c5",
+      "4aa74df69264",
+      "cf8be9a669fa",
       "dc007e60f534",
       "98ee03ee4daa",
       "4b329faca451",

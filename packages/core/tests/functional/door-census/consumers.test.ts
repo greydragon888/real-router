@@ -806,7 +806,7 @@ describe("consumer census (#2303)", () => {
       },
       "getRoutesApi.get()": {
         src: [],
-        tests: ["defaultParams", "forwardTo"],
+        tests: ["decodeParams", "forwardTo"],
       },
     });
   });
