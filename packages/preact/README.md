@@ -68,7 +68,7 @@ The API reference lives on the wiki: [Preact-Integration](https://github.com/gre
 | ----- | ------------ |
 | How it differs from the React adapter | [Key Differences from React](https://github.com/greydragon888/real-router/wiki/Preact-Integration#key-differences-from-react) |
 | Hooks and what each returns | [Hooks](https://github.com/greydragon888/real-router/wiki/Preact-Integration#hooks) |
-| Contexts and types | [Contexts](https://github.com/greydragon888/real-router/wiki/Preact-Integration#contexts) · [Types](https://github.com/greydragon888/real-router/wiki/Preact-Integration#types) |
+| Exported types | [Types](https://github.com/greydragon888/real-router/wiki/Preact-Integration#types) |
 | `RouterProvider` and its options | [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) |
 | `<Link>`: props, active state, `hash`, `to` | [Link](https://github.com/greydragon888/real-router/wiki/Link) |
 | `<RouteView>`: `Match`, `Self`, `NotFound` | [RouteView](https://github.com/greydragon888/real-router/wiki/Preact-Integration#routeview-same-pattern-as-react) · [RouteView page](https://github.com/greydragon888/real-router/wiki/RouteView) |

@@ -232,7 +232,7 @@ const PAGES = {
     ["clean", "clean"],
   ],
   // nor does another adapter's export. The two controls hold what the cell
-  // stands on: the React adapter does not export `RouterContext`, the Preact
+  // stands on: the React adapter does not export `RouterContext`, the Solid
   // one does.
   "adapter-scope.md": [
     tsx(
@@ -244,10 +244,8 @@ const PAGES = {
     tsx(`import { RouterContext } from "@real-router/react";`),
     ["finding"],
   ],
-  "adapter-scope-preact.md": [
-    tsx(
-      `import { RouterContext } from "@real-router/preact";\nexport const el = <RouterContext.Provider value={null}><div /></RouterContext.Provider>;`,
-    ),
+  "adapter-scope-solid.md": [
+    tsx(`import { RouterContext } from "@real-router/solid";`),
     ["clean"],
   ],
   // a `let` another fence assigns, and a reader's value a fence assigns

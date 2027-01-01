@@ -1,5 +1,6 @@
 import { getNavigator } from "@real-router/core";
 import { createRouteSource, primeErrorSource } from "@real-router/sources";
+import { Suspense } from "preact/compat";
 import {
   useContext,
   useEffect,
@@ -22,6 +23,8 @@ import {
   createViewTransitions,
   skipPageLoadCommits,
 } from "./dom-utils";
+import { mendSuspense } from "./mendSuspense";
+import { RouteReaders } from "./RouteReaders";
 import { useSyncExternalStore } from "./useSyncExternalStore";
 
 import type { Page } from "./context";
@@ -33,6 +36,9 @@ import type {
 } from "./dom-utils";
 import type { Router } from "@real-router/core";
 import type { FunctionComponent, ComponentChildren } from "preact";
+
+// The page has one `Suspense`, for the parts outside the provider as well.
+mendSuspense(Suspense);
 
 export interface RouteProviderProps {
   router: Router;
@@ -204,11 +210,8 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
   const around = useContext(PageContext);
   const shownRef = useRef(route);
   const root = useMemo<Page>(
-    () => ({
-      ...around,
-      shown: (asking) => (asking === router ? shownRef.current : undefined),
-    }),
-    [around, router],
+    () => ({ ...around, shown: () => shownRef.current }),
+    [around],
   );
 
   // In a microtask. Preact renders the provider ahead of the views, and a component
@@ -232,7 +235,9 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
     <RouterContext.Provider value={router}>
       <NavigatorContext.Provider value={navigator}>
         <RouteContext.Provider value={routeContextValue}>
-          <PageContext.Provider value={root}>{children}</PageContext.Provider>
+          <RouteReaders value={routeContextValue}>
+            <PageContext.Provider value={root}>{children}</PageContext.Provider>
+          </RouteReaders>
         </RouteContext.Provider>
       </NavigatorContext.Provider>
     </RouterContext.Provider>

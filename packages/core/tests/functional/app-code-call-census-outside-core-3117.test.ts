@@ -382,6 +382,8 @@ const HOPS = new Map<string, string>([
   ["packages/navigation-plugin/src/plugin.ts", OWN],
   ["packages/navigation-plugin/src/types.ts › NavigationSharedState", OWN],
   ["packages/persistent-params-plugin/src/plugin.ts", OWN],
+  ["packages/preact/src/RouteReaders.tsx › Provider", "a provider of Preact"],
+  ["packages/preact/src/RouteReaders.tsx › followRoute()", OWN],
   ["packages/preact/src/context.ts", OWN],
   ["packages/preact/src/hooks", OWN],
   ["packages/preact/src/useSyncExternalStore.ts", OWN],
@@ -527,6 +529,10 @@ const OWN_PROTOCOL = new Map<string, string>([
   [
     "packages/navigation-plugin/src/navigation-browser.ts › traverseTo › then:then",
     PLATFORMS,
+  ],
+  [
+    "packages/preact/src/mendSuspense.ts › mendSuspense › then:call",
+    "the method of Preact's `<Suspense>` that takes a component that waits",
   ],
   [
     "packages/preact/src/components/Link.tsx › handleClick › then:catch",

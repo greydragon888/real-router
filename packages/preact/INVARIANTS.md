@@ -198,3 +198,16 @@ render, read by the server after `renderToString`.
 |---|-----------|-----------------|
 | 1 | **Each call returns a fresh object** — N invocations produce N distinct references; writing `sink.code` on one never affects another | A regression returning a singleton (or module-level cached object) would cause cross-request status code leakage on a multi-tenant SSR server |
 | 2 | **Initial `code === undefined`** | The server interprets `undefined` as "no `<HttpStatusCode>` rendered" → default to 200. A non-undefined default would silently override the server's status decision |
+
+## A page that waits for its data
+
+File: `tests/property/waitingPage.properties.ts`
+
+Up to three parts under one `<Suspense>`, each of which waits for its own data and
+stands right in the boundary, in an element, in a layout or in a `memo()` inside one.
+The page is drawn anew, or taken over from the server. The user goes from one address
+to another, and the data come, in any order.
+
+| # | Invariant | Why it must hold |
+|---|-----------|-----------------|
+| 1 | **The page ends as that of its last address** — its markup is the markup of the same page opened there with its data loaded | A part that keeps the page the user has left, or lands beside another one, is on the screen until something else draws it. Preact does both to a hydrated page whose parts wait (#3479), and `mendSuspense()` mends it |
