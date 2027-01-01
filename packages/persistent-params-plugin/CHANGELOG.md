@@ -1,5 +1,18 @@
 # @real-router/persistent-params-plugin
 
+## 0.11.2
+
+### Patch Changes
+
+- [#3514](https://github.com/greydragon888/real-router/pull/3514) [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017) Thanks [@greydragon888](https://github.com/greydragon888)! - Work with a core that has no `getUrlParams` ([#2578](https://github.com/greydragon888/real-router/issues/2578))
+
+  Update this plugin together with `@real-router/core`. The plugin asked core for the path params of a route to tell what `{ lang: undefined }` in `params` means: remove the stored value, or reset the route's own `:lang` to its default. It asks whether the route has such a default now.
+
+  On a route below a splat named like the param, such as `/edit` under `/docs/*lang`, the `undefined` removes the stored value now. It removed nothing, although the URL of that route does not hold the splat.
+
+- Updated dependencies [[`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017), [`ce17c91`](https://github.com/greydragon888/real-router/commit/ce17c91c2f390bed27fb61ef43e8b3596cf4c017)]:
+  - @real-router/core@0.196.0
+
 ## 0.11.1
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@real-router/persistent-params-plugin",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "type": "commonjs",
   "description": "Persist query parameters across route transitions",
   "main": "./dist/cjs/index.js",
@@ -61,6 +61,6 @@
     "jsdom": "31.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.195.0"
+    "@real-router/core": "workspace:>=0.196.0"
   }
 }
