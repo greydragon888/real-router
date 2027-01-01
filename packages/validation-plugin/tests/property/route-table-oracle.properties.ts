@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { fc, test } from "@fast-check/vitest";
-import { createRouter } from "@real-router/core";
+import { createRouter, noMatch } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
@@ -9,7 +9,7 @@ import { validationPlugin } from "@real-router/validation-plugin";
 
 import { NUM_RUNS } from "./helpers";
 
-import type { Params, Route, Router } from "@real-router/core";
+import type { Params, Route, Router, State } from "@real-router/core";
 
 /**
  * The plugin's verdict on a route table, held to bare core's (#2577).
@@ -22,7 +22,8 @@ import type { Params, Route, Router } from "@real-router/core";
  * - a table they take works: every route builds through `buildNavigationState`
  *   with its own params, and the path it builds matches back to the same route
  *   with the same ones. A route's own params are the `:param`s bound on the way
- *   to it and the splat its URL ends with;
+ *   to it and the splat its URL ends with. A route with an index route under it
+ *   yields its URL to that one, and that one is judged like any other;
  * - a table they refuse does not. Registration judges no callback, so the same
  *   table with each `forwardTo` a callback answering the same name is refused
  *   for something else, or it holds a route that does not work.
@@ -46,7 +47,15 @@ type PathKind =
   | "query"
   | "markedQuery"
   | "absolute"
-  | "absoluteParam";
+  | "absoluteParam"
+  // `~/a/x`, `~/a/:id` and `~/a/x/*id`: URLs of the routes under a splat of `a`.
+  | "intoSplat"
+  | "intoSplatParam"
+  | "intoSplatRest"
+  // Index routes; with children, the first two are groups without a path.
+  | "empty"
+  | "emptyQuery"
+  | "slash";
 
 type Codec = "decodeParams" | "encodeParams";
 
@@ -153,7 +162,13 @@ const TOP_KINDS: readonly PathKind[] = [
   "markedQuery",
   "absolute",
 ];
-const CHILD_KINDS: readonly PathKind[] = [...TOP_KINDS, "absoluteParam"];
+const CHILD_KINDS: readonly PathKind[] = [
+  ...TOP_KINDS,
+  "absoluteParam",
+  "empty",
+  "emptyQuery",
+  "slash",
+];
 
 const topShapeArbitrary = shapeArbitrary(
   TOP_KINDS,
@@ -169,6 +184,24 @@ const topShapeArbitrary = shapeArbitrary(
   ),
 );
 
+/**
+ * A splat with a route or two under it, and a route at a URL they can have
+ * (#3381). Drawn apart, the three hardly ever meet.
+ */
+const splatTableArbitrary = fc.tuple(
+  shapeArbitrary(
+    ["splat"],
+    fc.array(shapeArbitrary(["static", "param", "splat"], fc.constant([])), {
+      minLength: 1,
+      maxLength: 2,
+    }),
+  ),
+  shapeArbitrary(
+    ["intoSplat", "intoSplatParam", "intoSplatRest"],
+    fc.constant([]),
+  ),
+);
+
 const pickArbitrary = fc.nat({ max: 30 });
 
 const caseArbitrary: fc.Arbitrary<CaseInput> = fc.record({
@@ -181,7 +214,13 @@ const caseArbitrary: fc.Arbitrary<CaseInput> = fc.record({
   ),
   root: fc.constantFrom(...ROOTS),
   names: fc.shuffledSubarray([...PARAMS], { minLength: 2, maxLength: 2 }),
-  table: fc.array(topShapeArbitrary, { minLength: 2, maxLength: 3 }),
+  table: fc.oneof(
+    {
+      arbitrary: fc.array(topShapeArbitrary, { minLength: 2, maxLength: 3 }),
+      weight: 4,
+    },
+    { arbitrary: splatTableArbitrary, weight: 1 },
+  ),
   batch: fc.array(topShapeArbitrary, { minLength: 1, maxLength: 2 }),
   forwards: fc.array(
     fc.oneof(
@@ -287,6 +326,24 @@ function pathOf(
     }
     case "absoluteParam": {
       return `~/${name}${repeated}/:${param}`;
+    }
+    case "intoSplat": {
+      return `~${repeated}/${TABLE_NAMES[0]}/${CHILD_NAMES[pick]}`;
+    }
+    case "intoSplatParam": {
+      return `~${repeated}/${TABLE_NAMES[0]}/:${param}`;
+    }
+    case "intoSplatRest": {
+      return `~${repeated}/${TABLE_NAMES[0]}/${CHILD_NAMES[pick]}/*${param}`;
+    }
+    case "empty": {
+      return "";
+    }
+    case "emptyQuery": {
+      return `?${param}`;
+    }
+    case "slash": {
+      return "/";
     }
   }
 }
@@ -706,7 +763,22 @@ const boundBy = (marker: ":" | "*", path: string): string[] =>
     .filter((segment) => segment.startsWith(marker))
     .map((segment) => segment.slice(1));
 
+/** The route `name` with every route above it, the root first. */
+function nodesTo(router: Router, name: string): TreeNode[] {
+  let node = getPluginApi(router).getTree() as TreeNode;
+  const nodes = [node];
+
+  for (const segment of name.split(".")) {
+    node = node.children.get(segment)!;
+    nodes.push(node);
+  }
+
+  return nodes;
+}
+
 const MISSING_PARAM = /Missing required param '([^']+)'/u;
+
+const SPLAT_VALUE = "rest";
 
 /**
  * The params of `name` a caller gives: every `:param` bound on the way to it,
@@ -714,14 +786,7 @@ const MISSING_PARAM = /Missing required param '([^']+)'/u;
  * core's own word on what the URL carries.
  */
 function ownParamsOf(router: Router, name: string): Params {
-  let node = getPluginApi(router).getTree() as TreeNode;
-  const paths = [node.path];
-
-  for (const segment of name.split(".")) {
-    node = node.children.get(segment)!;
-    paths.push(node.path);
-  }
-
+  const paths = nodesTo(router, name).map(({ path }) => path);
   const own: Params = {};
 
   for (const [i, param] of paths
@@ -736,12 +801,38 @@ function ownParamsOf(router: Router, name: string): Params {
       router.buildPath(name, { ...own, [splat]: own[splat] ?? null });
     } catch (error) {
       if (MISSING_PARAM.exec((error as Error).message)?.[1] === splat) {
-        own[splat] = "rest";
+        own[splat] = SPLAT_VALUE;
       }
     }
   }
 
   return own;
+}
+
+const isIndexPath = (path: string): boolean =>
+  ["", "/"].includes(path.split("?", 1)[0]);
+
+/** Whether `name` yields its URL to an index route under it. */
+const yieldsToIndex = (router: Router, name: string): boolean =>
+  [...nodesTo(router, name).at(-1)!.children.values()].some(({ path }) =>
+    isIndexPath(path),
+  );
+
+/**
+ * `state`, with a splat's value of one segment made longer: such a URL can be a
+ * param route's beside the splat, and the longer ones are the splat's own.
+ */
+function pastParamRoutes(router: Router, state: State): State {
+  const own = ownParamsOf(router, state.name);
+  const splat = Object.keys(own).find((key) => own[key] === SPLAT_VALUE) ?? "";
+  const value: unknown = state.params[splat];
+
+  return typeof value === "string" && /^[^/]+$/u.test(value)
+    ? getPluginApi(router).buildNavigationState(state.name, {
+        ...state.params,
+        [splat]: `${value}/${SPLAT_VALUE}`,
+      })!
+    : state;
 }
 
 /** Why `name` does not survive a build and a match, or `null` when it does. */
@@ -760,14 +851,19 @@ function breakageOf(router: Router, name: string): Breakage | null {
     return { route: name, how: "unknown", message: "" };
   }
 
-  const matched = api.matchPath(state.path);
-
-  if (matched?.name !== state.name) {
-    return { route: name, how: "match", message: state.path };
+  if (yieldsToIndex(router, state.name)) {
+    return null;
   }
 
-  const lost = Object.keys(ownParamsOf(router, state.name)).filter(
-    (key) => matched.params[key] !== state.params[key],
+  const sent = pastParamRoutes(router, state);
+  const matched = api.matchPath(sent.path);
+
+  if (matched?.name !== sent.name) {
+    return { route: name, how: "match", message: sent.path };
+  }
+
+  const lost = Object.keys(ownParamsOf(router, sent.name)).filter(
+    (key) => matched.params[key] !== sent.params[key],
   );
 
   return lost.length > 0
@@ -982,6 +1078,40 @@ function witnessesOf(testCase: Case): string[] {
   return shapes.filter(([, met]) => met).map(([shape]) => shape);
 }
 
+const SPLAT_URL = "a page under a splat refused for its URL (#3381)";
+const SPLAT_REST = "a catch-all under a splat refused for its URLs (#3381)";
+const ONE_PLACE = "two index routes refused at one place (#3381)";
+const YIELDED = "a route that yields its URL to its index route (#3381)";
+
+const ONE_URL =
+  /^\[router\] Duplicate route path: routes "([^"]+)" and "([^"]+)"/u;
+
+/** What a refusal of two routes at one URL is counted under; none for another. */
+function refusedPair(testCase: Case, { message }: Refusal): string[] {
+  const table = byName(tableAfter(testCase));
+  const pair = (ONE_URL.exec(message)?.slice(1) ?? []).map((name) => ({
+    path: table.get(name)!.path,
+    above: table.get(name.split(".").slice(0, -1).join("."))?.path,
+  }));
+  const underSplat = pair.find(
+    ({ path, above }) => above?.includes("*") && !path.startsWith("~"),
+  );
+
+  if (underSplat !== undefined) {
+    return [underSplat.path.includes("*") ? SPLAT_REST : SPLAT_URL];
+  }
+
+  return pair.length > 0 && pair.every(({ path }) => isIndexPath(path))
+    ? [ONE_PLACE]
+    : [];
+}
+
+/** Whether a route of the table has an index route under it. */
+const isYielding = (testCase: Case): boolean =>
+  [...byName(tableAfter(testCase))].some(
+    ([name, { path }]) => name.includes(".") && isIndexPath(path),
+  );
+
 const BY_DEFAULT = "a forward whose param a default fills (#2572)";
 const BY_ROOT = "a forward whose param the root path fills (#2572)";
 const PAST_ROUTE = "a forward past a route it could not stop at (#2572)";
@@ -1095,10 +1225,17 @@ function countedFor(testCase: Case, verdict: Verdict): string[] {
   const shapes = witnessesOf(testCase);
 
   if (verdict.kind !== "refused") {
-    return [...shapes, ...followedThrough(testCase)];
+    return [
+      ...shapes,
+      ...followedThrough(testCase),
+      ...(isYielding(testCase) ? [YIELDED] : []),
+    ];
   }
 
-  const refused = refusedForward(verdict);
+  const refused = [
+    ...refusedForward(verdict),
+    ...refusedPair(testCase, verdict),
+  ];
 
   return refused.length > 0
     ? [...shapes, ...refused]
@@ -1161,6 +1298,10 @@ describe("the plugin's verdict on a route table, held to bare core's (#2577)", (
       [PAST_ROUTE, SAMPLES / 100],
       [UNFILLED, SAMPLES / 100],
       [MISPLACED, SAMPLES / 200],
+      [SPLAT_URL, SAMPLES / 300],
+      [SPLAT_REST, SAMPLES / 1000],
+      [ONE_PLACE, SAMPLES / 300],
+      [YIELDED, SAMPLES / 30],
       ...[...TABLE_DOORS, ...CHANGE_DOORS, "start"].map(
         (door) => [`refused forwards: ${door}`, SAMPLES / 1000] as const,
       ),
@@ -1224,6 +1365,56 @@ describe("the oracle (#2577)", () => {
     ).toStrictEqual([{ route: "c", how: "roundtrip", message: "id" }]);
   });
 
+  it("finds a URL that opens another route", () => {
+    const declining = {
+      decodeParams: () => {
+        throw noMatch();
+      },
+    };
+
+    expect(
+      breakagesOf(
+        createRouter([
+          { name: "c", path: "/c/:id", ...declining },
+          {
+            name: "q",
+            path: "/q",
+            ...declining,
+            children: [{ name: "i", path: "/" }],
+          },
+          {
+            name: "p",
+            path: "/p",
+            children: [{ name: "i", path: "/", ...declining }],
+          },
+          {
+            name: "k",
+            path: "/k",
+            ...declining,
+            children: [{ name: "x", path: "/x" }],
+          },
+          { name: "rest", path: "/*rest" },
+        ]),
+      ),
+    ).toStrictEqual([
+      { route: "c", how: "match", message: "/c/v0" },
+      { route: "p.i", how: "match", message: "/p" },
+      { route: "k", how: "match", message: "/k" },
+    ]);
+  });
+
+  it("judges a splat past the URLs of the param route beside it", () => {
+    expect(
+      breakagesOf(
+        bareRouterOf([
+          { name: "c", path: "/c/:id", forwardTo: "d" },
+          { name: "d", path: "/d/*id" },
+          { name: "e", path: "/d/:id" },
+        ]),
+      ),
+    ).toStrictEqual([]);
+  });
+
   it("gives a route the splat its own URL ends with", () => {
     const router = bareRouterOf([
       {
@@ -1235,6 +1426,45 @@ describe("the oracle (#2577)", () => {
 
     expect(ownParamsOf(router, "s")).toStrictEqual({ rest: "rest" });
     expect(ownParamsOf(router, "s.z")).toStrictEqual({ tail: "rest" });
+  });
+
+  it("counts a route as yielding its URL to an index route under it alone", () => {
+    const page = (...children: RouteDef[]): Case =>
+      registered({ name: "p", path: "/p", children }, HOME);
+
+    expect(isYielding(page(HOME))).toBe(true);
+    expect(isYielding(page({ name: "x", path: "/x" }))).toBe(false);
+  });
+
+  it("counts a refusal of two routes at one URL by where they stand", async () => {
+    const countedAs = async (...table: RouteDef[]): Promise<string[]> => {
+      const testCase = registered(...table);
+
+      return refusedPair(testCase, (await judge(testCase)) as Refusal);
+    };
+    const splat = (path: string): RouteDef => ({
+      name: "a",
+      path: "/a/*id",
+      children: [{ name: "x", path }],
+    });
+
+    await expect(
+      Promise.all([
+        countedAs(splat("/x"), { name: "b", path: "/a/x" }),
+        countedAs(splat("/x/*id"), { name: "b", path: "/a/x/*id" }),
+        countedAs(splat("~/b"), { name: "b", path: "/b" }),
+        countedAs({ name: "b", path: "" }, HOME),
+        countedAs({ name: "b", path: "/b" }, { name: "c", path: "/b/" }),
+        countedAs({ name: "b", path: "/b", forwardTo: "none" }),
+      ]),
+    ).resolves.toStrictEqual([
+      [SPLAT_URL],
+      [SPLAT_REST],
+      [],
+      [ONE_PLACE],
+      [],
+      [],
+    ]);
   });
 
   it("tells a forward a navigation follows from one it cannot, with nobody to refuse either", () => {

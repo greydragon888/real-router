@@ -12,9 +12,10 @@ import type { Route } from "@real-router/core";
  * `throw noMatch()` against a table that has no such answer (#3017).
  *
  * ⚑ The reference is the matcher's own fallback, run without the codecs: a
- * route that must not take the URL is moved one segment deeper, past `END`,
- * which no URL here carries. Its nodes stay where they were, so the walk takes
- * the same branches and ends on no route there, as on a URL no route matches.
+ * route that must not take the URL is moved one segment deeper, past an `END` of
+ * its own, which no URL here carries. Its nodes stay where they were, so the walk
+ * takes the same branches and ends on no route there, as on a URL no route
+ * matches.
  */
 const END = "end";
 
@@ -75,6 +76,25 @@ const arbTable = fc
       : shapes,
   );
 
+/** Whether registration takes the table: two routes at one URL it refuses (#3381). */
+function isTaken(routes: Route[]): boolean {
+  try {
+    createRouter(routes);
+
+    return true;
+  } catch (error) {
+    if ((error as Error).message.startsWith("[router] Duplicate route path")) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/** Whether registration takes the table, and its reference too. */
+const isUsable = (table: Table): boolean =>
+  isTaken(routesOf(table)) && isTaken(fallbackRoutesOf(table));
+
 const arbUrl = fc
   .array(fc.constantFrom("a", "b", "a", "b", "c"), { maxLength: 3 })
   .map((segments) => `/${segments.join("/")}`);
@@ -113,19 +133,20 @@ const answerOf = (routes: Route[], url: string): Answer => {
   return state === undefined ? undefined : [state.name, state.params];
 };
 
+/** The table with no route that takes a URL past the matcher's first answer. */
+const fallbackRoutesOf = (table: Table): Route[] =>
+  table.map((shape, position) => ({
+    name: `r${position}`,
+    path: pathOf(
+      isCatchAll(shape) && !shape.declines
+        ? shape.segments
+        : [...shape.segments, `${END}${position}`],
+    ),
+  }));
+
 /** What the matcher's own fallback answers once its first route declined. */
 const fallbackOf = (table: Table, url: string): Answer =>
-  answerOf(
-    table.map((shape, position) => ({
-      name: `r${position}`,
-      path: pathOf(
-        isCatchAll(shape) && !shape.declines
-          ? shape.segments
-          : [...shape.segments, END],
-      ),
-    })),
-    url,
-  );
+  answerOf(fallbackRoutesOf(table), url);
 
 /** What must answer `url`, and which way it came to. */
 const referenceOf = (
@@ -151,6 +172,8 @@ describe("noMatch() — a declined URL goes to a catch-all or to no route (#3017
   test.prop([arbTable, arbUrl], { numRuns: NUM_RUNS.thorough })(
     "a declined URL ends where the matcher's fallback takes it, and no codec is asked twice",
     (table, url) => {
+      fc.pre(isUsable(table));
+
       const decliners = declinersOf(table);
       const asked: string[] = [];
       const routes = routesOf(table, (name) => ({
@@ -172,13 +195,15 @@ describe("noMatch() — a declined URL goes to a catch-all or to no route (#3017
     },
   );
 
-  it("CONTROL — the generated tables come to an answer each way", async () => {
-    const inputs = await fc.sample(fc.tuple(arbTable, arbUrl), {
+  it("CONTROL — most tables are taken, and they come to an answer each way", async () => {
+    const drawn = await fc.sample(fc.tuple(arbTable, arbUrl), {
       numRuns: NUM_RUNS.standard,
       seed: 3017,
     });
+    const inputs = drawn.filter(([table]) => isUsable(table));
     const ways = inputs.map(([table, url]) => referenceOf(table, url).way);
 
+    expect(inputs.length / drawn.length).toBeGreaterThan(0.75);
     expect(new Set(ways)).toStrictEqual(
       new Set(["no route", "taken", "declined", "a catch-all"]),
     );

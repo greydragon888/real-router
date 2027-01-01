@@ -11,8 +11,8 @@ import { getPluginApi, getRoutesApi } from "@real-router/core/api";
  *
  * ⚑ The root is that the guard read a DIFFERENT string from the walk beside it.
  * `insertSlashChildIntoTrie` sliced the last segment off the RAW `parentPath`,
- * while `walkTrieFrom` normalises the trailing slash first and the caller
- * (`registerSlashChild`) normalises again one line later for the cache key. For
+ * while `walkTrie` takes no segment of the trailing slash and the caller
+ * (`registerSlashChild`) normalises it one line later for the cache key. For
  * `"/files/*rest/"` the raw slice yields `""`, which is not a splat by any
  * spelling, so the guard fell silent and an unmatchable route registered.
  *

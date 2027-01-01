@@ -143,9 +143,8 @@ describe("New API - absolute paths", () => {
     expect(register("/")).not.toThrow();
   });
 
-  it("stands a bare `~` group at the root, beside the page there and the parent it leaves", () => {
+  it("stands a bare `~` group at the root, apart from the parent it leaves", () => {
     const tree = createRouteTree("", "", [
-      { name: "home", path: "/" },
       {
         name: "p",
         path: "/p",
@@ -155,7 +154,7 @@ describe("New API - absolute paths", () => {
       },
     ]);
 
-    expect(matchPath(tree, "/")?.name).toBe("home");
+    expect(matchPath(tree, "/")?.name).toBe("p.g");
     expect(matchPath(tree, "/p")?.name).toBe("p");
     expect(matchPath(tree, "/in")?.name).toBe("p.g.in");
   });

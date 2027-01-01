@@ -32,6 +32,8 @@ import { insertIntoTrie, insertSlashChildIntoTrie } from "./trie";
 
 import type { CompiledRoute, MatcherInputNode } from "../types";
 
+export { throwDuplicateRoutePath } from "./errors";
+
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;
 

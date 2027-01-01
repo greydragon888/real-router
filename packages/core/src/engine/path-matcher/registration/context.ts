@@ -62,4 +62,9 @@ export interface RegistrationState {
   // QUERY declarations already had to be threaded separately (#1556); its PATH
   // slots need the same treatment for the build side (#1567).
   readonly rootUrlParams: readonly string[];
+  /**
+   * The nodes that a path through a splat ends on, each with whether it is a
+   * splat's own. A route there can lose its URL to a route beside the splat.
+   */
+  readonly belowSplat: Map<SegmentNode, boolean>;
 }

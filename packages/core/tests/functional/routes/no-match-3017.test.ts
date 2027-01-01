@@ -109,8 +109,8 @@ const ROWS: readonly Row[] = [
     asked: ["index"],
   },
   {
-    label: "a page at `/` beside a pathless group",
-    routes: [taking("group", "", [taking("x", "/x")]), declining("home", "/")],
+    label: "a page at `/` in a pathless group",
+    routes: [taking("group", "", [declining("home", "/"), taking("x", "/x")])],
     url: "/",
     answer: undefined,
     asked: ["home"],

@@ -137,6 +137,14 @@ the matcher, the query names from the channel registry, the defaults through the
 navigation's own fold. A reading of the definitions instead parts from the
 navigation on a root path, a `~` path or a splat above the route.
 
+## One URL opens one route (#3381)
+
+INVARIANTS "Route Management" #25 states the rule for the doors, and the matcher
+judges it as it registers a table. So a rebuild can refuse, and each of
+those doors rebuilds before it writes anything else: `remove` too, which clears
+the configs and the guards of what it took out only after `rebuildTreeInPlace`
+has returned.
+
 ## Atomic Route Replacement: replace()
 
 `getRoutesApi(router).replace(routes)` is prepare-then-commit:

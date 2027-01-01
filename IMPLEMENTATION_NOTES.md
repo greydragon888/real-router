@@ -8159,6 +8159,8 @@ A **post-commit, fire-and-forget** event `TREE_CHANGED`, emitted after each stru
   > **Updated (2026-12-07).** `setRootPath` is no longer silent: since #2355 (gap A of #1752) `getPluginApi`'s `setRootPath` emits `{ op: "rootPath", previous, next }` when the root actually moves. The internal root-path setter `cloneRouter()` uses still emits nothing, and neither does `dispose()`.
 
   > **Updated (2026-12-25).** `cloneRouter()` calls no root-path setter: it writes the base's root path into the clone's store and builds the table once, under it (#2570). A clone built under an empty root path first refused a table the base holds — `~/login` beside `/login` under `/app`.
+
+  > **Updated (2027-01-01).** `commitTreeChanges` is gone. `remove` calls `rebuildTreeInPlace` itself, before it clears the configs and the guards of what it took out: the rebuild can refuse the table that is left (#3381).
 - **Conditional payload construction.** All five wrappers gate payload building on `treeChangedListenerCount() > 0`, so a tree with no subscribers pays O(1) on the mutation path. `add` builds its payload from the input array in O(added); `replace` diffs before/after flat maps; `remove`/`clear` snapshot before the mutation.
 - **Cleanup of the dead `add` interceptor.** Once `search-schema-plugin` migrated to `subscribeChanges`, `addInterceptor("add")` had no consumers, so the `interceptableAdd` wrapper and the `add` key in `InterceptableMethodMap` were removed (first interceptor type retired via subscription migration).
 
@@ -16740,6 +16742,8 @@ The real pair gains five entries: `SubtreeExit`, a class both twins declare and 
 
 > **Superseded in part (2026-12-25, #2570).** Core refuses at registration a `~` path that drops a `:param` of the path above it, the mount included. Of the #2578 case two slots are left, unsupported as before: the doubled one of a `~` path that declares it again, and the one of a splat above a `~` path, which its URL does not hold.
 
+> **Superseded in part (2027-01-01, #3381).** Core refuses the #2580 pair at registration, with a path mount and without one, as any two routes at one URL.
+
 **Problem.** Four open bugs needed code no application writes. The owner's rule of 2026-10-21 (root `CLAUDE.md` › Rules) closes such a case only by a cheap structural measure and otherwise records it as unsupported. The comments that closed #2581, #2578 and #2580 and narrowed #2398 hold that record. This entry keeps it where a later sweep looks before it files the same case again.
 
 **Solution.** Each case below is left as it behaves today, and no issue stays open for it.
@@ -22251,3 +22255,39 @@ Two scenes are right in part, in all three browsers:
 ### The guard
 
 `RouterProvider.options-3353.test` in the four adapters walks the table in jsdom, and counts what a provider subscribes and gives back as its options go on, go off and change every value: nothing after the mount. Another router has to get four helpers from the options that come with it. In React an `<Activity>` and in Preact a `<Suspense>` hides the provider while an option changes, and the same helpers have to come back. `scroll-spy-retention.stress` goes on with a router that has no spy, and the page that the spy has seen has to go.
+
+## One URL opens one route, and the finished trie says which (#3381, 2027-01-01)
+
+### Problem
+
+Registration refused a second route (#1153) only where two paths end on one node of the trie and neither is an index route. Two kinds of pairs at one URL passed:
+
+- **A route under a splat.** It prints its URL without the splat's text (#1568), so `files /files/*path` > `edit /edit` prints `/files/edit`, and so does `editor /files/edit` beside it. `files.edit` opened by its name, and a reload opened `editor`.
+- **Two index routes of one parent** — `""`, `"?x"`, `"/"`, a pathless group. Each was written to one slot of the node without a check, and the later one opened, or at `/` the one with `"/"`.
+
+The plugin's property over random route tables met such a table now and then, and the pre-push hook went red on a clean commit.
+
+### Solution
+
+Registration refuses both, in either order, at every door that rebuilds the table.
+
+- `assertFree` (`registration/trie.ts`) stands at both writes to a node. A route yields its node to its own index child alone, one declared without `~`.
+- `#assertOpens` (`SegmentMatcher.ts`) walks the URL of each route under a splat on the finished trie, with param values no static segment spells, and refuses the table when another route opens there. A catch-all is asked with the pages left out, as `noMatch()` leaves them out (#3017).
+- `remove` rebuilds the tree before it clears the configs and the guards, because the rebuild can refuse. In a table with `/files/:name` beside that splat, `/files/edit/deep` is what keeps `/files/edit` for the page, and without it the two meet.
+- `registerForwardTo` calls a guard ignored only on a route with no children. A route that forwards opens no page of its own, but its guards run for the routes below it, the target among them. The warning met every table that replaces a pathless group as described below, and told its author to move the guard to one page of it.
+
+### Why
+
+- **Rejected: a map from the pattern of each URL to its route,** the prototype of the issue. It compares how the URLs are written. It lets `/files/:name` take `/files/edit` from a page under the splat, for the patterns differ. And it refuses `/docs/*page` > `/*file`, where the patterns are equal and the table works: the codec of the child takes `.md` and leaves the rest to the parent.
+- **Rejected: every route on the way through a splat has to open at one URL at least, the splat itself included,** the first version of the fix. It refused `/docs/*page` with `/:lang` and `/:lang/*file` under it, whose codecs throw `noMatch()` for a language they do not know. By the paths alone the two take every URL of the splat; by the codecs they take the languages they know. So a splat is not judged for the pages under it, and random tables did not show the mistake: their oracle did not know `noMatch()` either.
+- **The finished trie is asked, not a model of it.** Which route opens depends on the rest of the table, as with `/files/edit/deep` above, and a second copy of the walk's rules is what such a check parts from.
+- **The paths alone decide,** as for a `~` path that drops a param (#2570): `cloneRouter` registers bare paths, and a verdict that read a codec would refuse the clone of a table the base took.
+- **A pathless group is a route like any other** (owner decision, 2027-01-01). It has a name, and `navigate("shop.account")` opens it at its parent's URL, where a reload opens the page or the group beside it. React Router and TanStack Router take two such groups, for a group has no address there. Vue Router takes them too, and there a group with a name has its parent's URL, as here. What the group was for — one guard, one layout, no segment in the URL — a route with a path of its own gives too: it forwards to its first page, and its pages have `~` paths. The wiki has the recipe (`Route.md`, "One URL, One Route"). The alternative, a group that yields its URL to the page beside it, in either order, would have kept a name whose URL opens another route.
+
+### What it leaves
+
+- **Accepted, though a route there may never open:** a catch-all that several others take apart between them, and a catch-all with another one right under it. The codecs can share those URLs out, and the verdict does not read them.
+- **Refused, though codecs could share the URLs out:** `/files/*path` > `/x/*rest` beside `/files/x/*tail`; and a catch-all with another one right under it, once a third is above the two or the root path has a splat. No table like these is known. With the third one beside the two instead of above them, all three are taken.
+- `createRouter` takes no root path. A table whose routes are apart only under one goes in as `createRouter([])`, `setRootPath()`, `add(routes)`.
+- The verdict is on the table of each call. Where a third route keeps two apart, `add` of the two is refused, and the three in one call are taken.
+- The string guards of the batch, in core and in `@real-router/validation-plugin`, still refuse one path written twice under one parent, in words of their own. They are of #2577.

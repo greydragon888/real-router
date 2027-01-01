@@ -783,7 +783,6 @@ describe("<Link> through the adapter", () => {
       { name: "home", path: "/" },
       { name: "item", path: "/item/:id?q" },
       { name: "list", path: "/list?lang" },
-      { name: "blank", path: "" },
     ];
 
     // `LinkProps` refuses the mix in the type; a spread from untyped code
@@ -820,7 +819,7 @@ describe("<Link> through the adapter", () => {
     });
 
     it("renders no href for a route whose path is empty, and says why", async () => {
-      const target = await startedRouter(ROUTES, "/");
+      const target = await startedRouter([{ name: "blank", path: "" }], "/");
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       const anchor = mountLink(target, { routeName: "blank" });
 

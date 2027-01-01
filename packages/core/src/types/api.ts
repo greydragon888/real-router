@@ -806,10 +806,10 @@ export interface PluginApi {
    * needs the answer; every other caller may ignore it.
    *
    * Throws, and changes nothing, when the routes cannot stand under the new
-   * root. A `~` path has to repeat every `:param` the root binds, and a name the
-   * root declares with `?` may not arrive in the path channel of a route whose
-   * path does not bind it, from its `defaultParams` or through a static
-   * `forwardTo`.
+   * root. No two of them may share a URL there, a `~` path has to repeat every
+   * `:param` the root binds, and a name the root declares with `?` may not arrive
+   * in the path channel of a route whose path does not bind it, from its
+   * `defaultParams` or through a static `forwardTo`.
    */
   setRootPath: (rootPath: string) => boolean;
   getRootPath: () => string;
@@ -1024,7 +1024,7 @@ export interface RoutesApi<
   /**
    * Removes a route with its children, and the forwards to them. Throws, and
    * changes nothing, when that would end the `forwardTo` chain of another route
-   * at one it cannot fill.
+   * at one it cannot fill, or leave two other routes at one URL.
    */
   remove: (name: string) => void;
 

@@ -3,7 +3,7 @@ import { copyFields, putField } from "../../utils/ingest";
 import { DECODING_METHODS, ENCODING_METHODS } from "./encoding";
 import { createSegmentNode, normalizeTrailingSlash } from "./pathUtils";
 import { validatePercentEncoding } from "./percentEncoding";
-import { registerNode } from "./registration";
+import { registerNode, throwDuplicateRoutePath } from "./registration";
 import { EMPTY_STRING_SET } from "./registration/context";
 
 import type {
@@ -198,6 +198,9 @@ function endpointOf(
     : undefined;
 }
 
+/** A param value no static segment spells: registration refuses a non-ASCII one. */
+const ANY_VALUE = "\uFFFF";
+
 export class SegmentMatcher {
   get options(): ResolvedMatcherOptions {
     return this.#options;
@@ -311,6 +314,8 @@ export class SegmentMatcher {
   }
 
   registerTree(node: MatcherInputNode): void {
+    const belowSplat = new Map<SegmentNode, boolean>();
+
     this.#rootQueryParams = node.paramMeta.queryParams;
     registerNode(
       {
@@ -320,6 +325,7 @@ export class SegmentMatcher {
         staticCache: this.#staticCache,
         rootQueryParams: this.#rootQueryParams,
         rootUrlParams: node.paramMeta.urlParams,
+        belowSplat,
       },
       node,
       "",
@@ -327,6 +333,11 @@ export class SegmentMatcher {
       null,
       [],
     );
+
+    for (const [end, isCatchAll] of belowSplat) {
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- every walk ends in a write to its node
+      this.#assertOpens(endpointOf(end, undefined)!, isCatchAll);
+    }
   }
 
   /**
@@ -349,8 +360,6 @@ export class SegmentMatcher {
     const cached =
       declined === undefined ? this.#staticCache.get(cacheKey) : undefined;
 
-    // ⚠ More than a shortcut at `"/"`: with a pathless group (`path: ""`) in the
-    // table the trie answers the group there, and only the cache the page.
     if (cached) {
       if (
         this.#options.strictTrailingSlash &&
@@ -469,6 +478,31 @@ export class SegmentMatcher {
 
   hasRoute(name: string): boolean {
     return this.#routesByName.has(name);
+  }
+
+  /**
+   * Refuses a route below a splat whose URL opens another one (#3381): the URL
+   * lacks the splat's text, and the routes beside the splat come first on it.
+   *
+   * ⚠ A catch-all is asked with the pages left out, as once a codec throws
+   * `noMatch()`: a page takes URLs of one length alone, and its codec can leave
+   * them to the catch-all. Another catch-all right under it stays in: the two
+   * are refused, though a codec could leave it URLs as well.
+   */
+  #assertOpens(route: CompiledRoute, isCatchAll: boolean): void {
+    const opened = this.#traverse(
+      route.buildStaticParts.join(ANY_VALUE),
+      {},
+      isCatchAll ? EMPTY_STRING_SET : undefined,
+    );
+
+    if (opened !== route) {
+      const [first, second] = [...this.#routesByName.values()].filter(
+        (one) => one === route || one === opened,
+      );
+
+      throwDuplicateRoutePath(first.name, second.name);
+    }
   }
 
   #buildUrlPath(

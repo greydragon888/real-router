@@ -1,13 +1,9 @@
-// Trie insertion + walking: the recursive `insertIntoTrieFrom` linear walk, slash-child
-// insertion, per-segment `processSegment`, and the `walkTrie` lookups. Builds the
+// Trie insertion: the linear `walkTrie`, its per-segment `processSegment`, and the
+// two writes at the end of a walk, a route's own and an index child's. Builds the
 // segment trie from the node builders in `./trieNodes`.
 
 import { parseSegment } from "../parseSegment";
-import {
-  createSegmentNode,
-  EMPTY_STATIC_CHILDREN,
-  normalizeTrailingSlash,
-} from "../pathUtils";
+import { createSegmentNode, EMPTY_STATIC_CHILDREN } from "../pathUtils";
 import {
   throwDuplicateRoutePath,
   throwEmptyParamName,
@@ -26,19 +22,29 @@ const objectCreate = Object.create;
 const SLASH = 47;
 
 /**
- * #1153: writes a terminal route, rejecting a second write by a DIFFERENT route —
- * two routes compiling to the same effective path (flat vs nested `/a/b`, or `/x`
- * vs `/x/`), where the later would silently shadow the earlier (its deep link
- * would resolve to the other route). A revisit by the SAME route is idempotent.
- * (With the 3-token grammar every terminal write is a full insertion — the former
- * WEAK optional-omit `??=` writes are gone with optional params.)
+ * Refuses a second route at a URL: two routes with one path (#1153), flat and
+ * nested `/a/b` or `/x` and `/x/`, and two index routes in one place (#3381). A
+ * route yields its URL to its own index child alone, and a `~` path is no index.
  */
-function writeTerminalRoute(node: SegmentNode, compiled: CompiledRoute): void {
-  if (node.route !== undefined && node.route !== compiled) {
-    throwDuplicateRoutePath(node.route.name, compiled.name);
+function assertFree(
+  holder: CompiledRoute | undefined,
+  compiled: CompiledRoute,
+): void {
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the last one is the route's own node
+  const { absolute } = compiled.matchSegments.at(-1)!;
+
+  if (holder !== undefined && (absolute || holder !== compiled.parent)) {
+    throwDuplicateRoutePath(holder.name, compiled.name);
   }
+}
+
+/** Writes the route whose own path ends on `node`. */
+function writeTerminalRoute(node: SegmentNode, compiled: CompiledRoute): void {
+  assertFree(node.route ?? node.slashChildRoute, compiled);
 
   node.route = compiled;
+  // The page at `/` in a top-level group (`path: ""`) takes the node from it.
+  node.slashChildRoute = undefined;
 }
 
 /**
@@ -67,39 +73,7 @@ export function insertIntoTrie(
   compiled: CompiledRoute,
   fullPath: string,
 ): void {
-  const normalized = normalizeTrailingSlash(fullPath);
-
-  if (normalized === "/") {
-    writeTerminalRoute(state.root, compiled);
-
-    return;
-  }
-
-  insertIntoTrieFrom(state, state.root, normalized, 1, compiled);
-}
-
-function insertIntoTrieFrom(
-  state: RegistrationState,
-  node: SegmentNode,
-  path: string,
-  start: number,
-  compiled: CompiledRoute,
-): void {
-  const length = path.length;
-
-  // 3-token grammar (M1): every segment is `static | :param | *splat` — a single
-  // linear walk down the trie (no optional take/skip fork, so no `visited` memo,
-  // and — since a route never revisits a slot it created — no #736 `ownNodes` set).
-  while (start <= length) {
-    const end = path.indexOf("/", start);
-    const segmentEnd = end === -1 ? length : end;
-    const segment = path.slice(start, segmentEnd);
-
-    node = processSegment(state, node, segment);
-    start = segmentEnd + 1;
-  }
-
-  writeTerminalRoute(node, compiled);
+  writeTerminalRoute(walkTrie(state, fullPath), compiled);
 }
 
 export function insertSlashChildIntoTrie(
@@ -114,8 +88,8 @@ export function insertSlashChildIntoTrie(
   // behaviour) — allowed. (The former OPTIONAL-param arm, #1294, is gone with
   // optional params — M1.)
   // ⚑ NORMALISED, and that is the fix rather than a tidy-up (#1996). The guard
-  // must read the same string the walk walks: `walkTrieFrom` below normalises
-  // the trailing slash, and `registerSlashChild` normalises again one line after
+  // must read the same string the walk walks: `walkTrie` below takes no segment
+  // of the trailing slash, and `registerSlashChild` normalises it one line after
   // calling us, for the cache key. Reading the RAW path made this the one
   // consumer of three that did not — and for `"/files/*rest/"` the slice yields
   // `""`, so the guard fell silent, the route registered, and the root splat
@@ -161,47 +135,35 @@ export function insertSlashChildIntoTrie(
 
   const node = walkTrie(state, parentPath);
 
+  assertFree(node.slashChildRoute ?? node.route, compiled);
+
   node.slashChildRoute = compiled;
 }
 
-function walkTrie(state: RegistrationState, fullPath: string): SegmentNode {
-  return walkTrieFrom(state, state.root, fullPath);
-}
-
-function walkTrieFrom(
-  state: RegistrationState,
-  startNode: SegmentNode,
-  path: string,
-): SegmentNode {
-  const normalized = normalizeTrailingSlash(path);
-
-  /* v8 ignore start -- defensive: slash-child always passes valid path */
-  if (normalized === "/" || normalized === "") {
-    return startNode;
-  }
-  /* v8 ignore stop */
-
-  let node = startNode;
+/**
+ * The node `path` ends on, made on the way where it is missing. Every segment is
+ * `static | :param | *splat`, so the walk is one line down the trie. A trailing
+ * slash is no segment.
+ */
+function walkTrie(state: RegistrationState, path: string): SegmentNode {
+  let node = state.root;
+  let isPastSplat = false;
+  let isSplat = false;
   let start = 1;
-  const length = normalized.length;
 
-  // Slash-child re-walks an already-inserted path of the same route family —
-  // names always match, so the conflict guard never fires.
+  while (start < path.length) {
+    const end = path.indexOf("/", start);
+    const segmentEnd = end === -1 ? path.length : end;
+    const above = node;
 
-  while (start <= length) {
-    const end = normalized.indexOf("/", start);
-    const segmentEnd = end === -1 ? length : end;
-
-    /* v8 ignore start -- defensive: indexOf always returns valid index for non-empty segments */
-    if (segmentEnd <= start) {
-      break;
-    }
-    /* v8 ignore stop */
-
-    const segment = normalized.slice(start, segmentEnd);
-
-    node = processSegment(state, node, segment);
+    node = processSegment(state, above, path.slice(start, segmentEnd));
     start = segmentEnd + 1;
+    isPastSplat ||= isSplat;
+    isSplat = node === above.splatChild?.node;
+  }
+
+  if (isPastSplat) {
+    state.belowSplat.set(node, isSplat);
   }
 
   return node;

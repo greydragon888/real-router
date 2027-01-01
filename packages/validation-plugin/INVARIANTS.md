@@ -114,15 +114,15 @@ Its params are named as words (`:id`) or not (`:user-id`): a route is read by co
 
 ## Route tables — the plugin against bare core
 
-The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). Whether a navigation can follow a static `forwardTo` is core's rule alone (#2572, core's `INVARIANTS.md` § Route Management). Tested in `route-table-oracle.properties.ts`.
+The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). Whether a navigation can follow a static `forwardTo` (#2572), and whether two routes share one URL (#3381), is core's rule alone: core's `INVARIANTS.md` § Route Management, #24 and #25. Tested in `route-table-oracle.properties.ts`.
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
 | 1   | One operation at one of seven doors (`createRouter`, `setRootPath`, `add`, `add` under `{ parent }`, `replace`, `update`, `remove`), then `start()`: a router with the plugin and one without it take the table, or refuse it at the same call | 500  |
-| 2   | A table both take works: every route builds with its own URL params and matches back to itself. A forward that a codec at either end answers for is left out | 500  |
+| 2   | A table both take works: every route builds with its own URL params and matches back to itself. A route with an index route under it yields its URL to that one. A forward that a codec at either end answers for is left out | 500  |
 | 3   | A table both refuse does not work: with each `forwardTo` a callback answering the same name, which registration does not judge, it is refused for something else, or it holds a route that does not build or match back | 500  |
 
-The anchor counts what the cases reach — each door, both verdicts, a refused forward at each door and at `start()`, and the tables that work only by a default, by the root path or past a route the chain could not stop at — so a generator that stops reaching one fails it.
+The anchor counts what the cases reach — each door, both verdicts, a refused forward at each door and at `start()`, the tables that work only by a default, by the root path or past a route the chain could not stop at, two routes refused for one URL, two catch-alls among them, and a route that yields its URL — so a generator that stops reaching one fails it.
 
 ## State namespace
 

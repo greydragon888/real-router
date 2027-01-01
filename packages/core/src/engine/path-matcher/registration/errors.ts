@@ -199,7 +199,7 @@ export function throwDuplicateRoutePath(
   existingName: string,
   newName: string,
 ): never {
-  throw at.plain`Duplicate route path: routes "${existingName}" and "${newName}" resolve to the same URL — the later would shadow the earlier. Give them distinct paths.`;
+  throw at.plain`Duplicate route path: routes "${existingName}" and "${newName}" resolve to the same URL, and only one of them would open. Give them distinct paths.`;
 }
 
 /**
