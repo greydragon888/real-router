@@ -296,7 +296,11 @@ validateRoutePath(path, routeName, methodName)
 The gate reads one path, so it does not judge it against the ones above.
 Registration does: `registerTree` refuses a route whose path leaves out a
 `:param` bound by an ancestor or by the root path, so a `~` path repeats each
-of them (`assertKeepsParamsAbove` in `path-matcher/registration/index.ts`).
+of them (`assertKeepsParamsAbove` in `path-matcher/registration/index.ts`). It
+refuses two routes at one URL too: two that end on one node of the trie
+(`assertFree` in `path-matcher/registration/trie.ts`), and a route under a splat
+whose URL opens another one, which it learns from the finished trie
+(`#assertOpens` in `path-matcher/SegmentMatcher.ts`).
 
 ### Validation Errors
 
@@ -382,7 +386,7 @@ const tree = createRouteTree(DEFAULT_ROUTE_NAME, rootPath, definitions);
 const matcher = createMatcher(matcherOptions);
 matcher.registerTree(tree);
 
-// After route changes (in commitTreeChanges)
+// After route changes (in rebuildTreeInPlace)
 const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 // Both tree and matcher rebuilt together — always in sync
 ```

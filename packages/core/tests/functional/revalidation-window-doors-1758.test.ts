@@ -30,8 +30,8 @@ const TABLE_SLOTS = new Set(["matcher", "tree"]);
 
 /**
  * The doors a table write must arrive through, each of which consults the
- * window. `clear` and `update` reach the table through the same helpers, so the
- * set is of ENTRY POINTS rather than of writers.
+ * window. `remove` and `clear` reach the table through one helper, so the set is
+ * of ENTRY POINTS rather than of writers.
  */
 const BANNED_DOORS = ["add", "remove", "update", "clear", "replace"];
 
@@ -109,17 +109,13 @@ function tableWrites(): Write[] {
  * would let one through.
  */
 const CLASSIFIED: Record<string, string> = {
-  // ⚠ THREE, and the third is a delegate rather than a door of its own. This
-  // table first listed `commitTreeChanges` — it is where `remove` and `update`
-  // land — and the scan refused it: that function does not touch the two slots,
-  // it calls `rebuildTreeInPlace`. Naming writers from memory is what this
-  // suite exists to stop.
+  // ⚠ THREE, and the first is a delegate rather than a door of its own: the scan
+  // sees the function that writes the two slots, not the doors that call it.
   "namespaces/RoutesNamespace/routesStore.ts · rebuildTreeInPlace":
-    "DELEGATE — the shared rebuild. Reached from `commitTreeChanges` " +
-    "(remove / update, getRoutesApi) and from `clear`; every one of those " +
-    "doors consults the window, so it adds no entry point of its own. " +
-    "`cloneRouter` reaches it for the clone's own store, before anyone holds " +
-    "the clone.",
+    "DELEGATE — the shared rebuild. Reached from `remove` (getRoutesApi) and " +
+    "from `clear`; both doors consult the window, so it adds no entry point " +
+    "of its own. `dispose()` reaches it as it ends the router, and " +
+    "`cloneRouter` for the clone's own store, before anyone holds the clone.",
   "namespaces/RoutesNamespace/routesStore.ts · applyRootPath":
     "setRootPath (getPluginApi) — consults the window.",
   "namespaces/RoutesNamespace/routesStore.ts · adoptRouteArtifacts":

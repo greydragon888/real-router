@@ -129,7 +129,7 @@ export interface RoutesStore<
    *
    * The returned array is a FRESH snapshot each time — mutating it never
    * affects the store (pass an explicitly-mutated snapshot to
-   * `commitTreeChanges` instead, as `remove` does).
+   * `rebuildTreeInPlace` instead, as `remove` does).
    */
   readonly definitions: RouteDefinition[];
   readonly config: RouteConfig;
@@ -275,16 +275,6 @@ export function applyRootPath<
   store.queryParamsCache.clear();
 }
 
-export function commitTreeChanges<
-  Dependencies extends DefaultDependencies = DefaultDependencies,
->(
-  store: RoutesStore<Dependencies>,
-  definitions: readonly RouteDefinition[],
-): void {
-  rebuildTreeInPlace(store, definitions);
-  adoptForwardState(store, refreshForwardMap(store.config));
-}
-
 // =============================================================================
 // Store reset
 // =============================================================================
@@ -302,7 +292,7 @@ export function resetStore<
 
 /**
  * Clears route data without rebuilding the tree.
- * Used by replace() to avoid double rebuild (clearRouteData + commitTreeChanges).
+ * Used by replace() to avoid double rebuild (clearRouteData + rebuildTreeInPlace).
  * `definitions` needs no clearing — it is derived from the tree, which the
  * caller rebuilds (resetStore → empty, replace → the new artifacts).
  */
@@ -523,7 +513,11 @@ function registerForwardTo<Dependencies extends DefaultDependencies>(
   // Before the warnings below, which would describe a forward that is refused.
   assertForwardToShape(route.forwardTo, fullName);
 
-  if (route.canActivate) {
+  // A route that forwards opens no page of its own: its guards run for the
+  // routes below it, and with none below they have nothing to guard.
+  const hasRoutesBelow = (route.children?.length ?? 0) > 0;
+
+  if (route.canActivate && !hasRoutesBelow) {
     /* v8 ignore next -- @preserve: edge case, both string and function tested separately */
     const forwardTarget =
       typeof route.forwardTo === "string" ? route.forwardTo : "[dynamic]";
@@ -536,7 +530,7 @@ function registerForwardTo<Dependencies extends DefaultDependencies>(
     );
   }
 
-  if (route.canDeactivate) {
+  if (route.canDeactivate && !hasRoutesBelow) {
     /* v8 ignore next -- @preserve: edge case, both string and function tested separately */
     const forwardTarget =
       typeof route.forwardTo === "string" ? route.forwardTo : "[dynamic]";
@@ -940,12 +934,8 @@ export function assertNoDottedNamesInBatch<
  * the no-plugin error matches the with-plugin one. Seen paths are tracked per
  * parent fullName.
  *
- * Any other pair of routes that resolve to one URL — another spelling (`/x`,
- * `/x/`), a flat route beside a nested one, a route already in the table — is
- * the matcher's to refuse (`Duplicate route path`, #1153). An index route (`""`,
- * a query-only path, `"/"` under a parent) is the matcher's exception: the later
- * one takes the URL, so in bare core two identical index paths in one batch are
- * refused only here.
+ * It only words the refusal of one path written twice. The matcher refuses that
+ * pair too, as it does two routes at one URL (`Duplicate route path`, #1153, #3381).
  */
 export function assertNoDuplicatePathsInBatch<
   Dependencies extends DefaultDependencies,
@@ -989,9 +979,8 @@ export function assertNoDuplicatePathsInBatch<
  * missing `parent`, a name that collides with an EXISTING route, a name
  * duplicated WITHIN the batch, a reserved "@@"-prefixed name (which would shadow
  * an internal/system route name), and a path duplicated among siblings WITHIN
- * the batch (any of which would otherwise be silently overwritten/shadowed —
- * for a path, only an index route's: the matcher refuses every other duplicate
- * path). Throws before any build.
+ * the batch. The names would otherwise be silently overwritten/shadowed; the
+ * path the matcher refuses too. Throws before any build.
  */
 export function assertAddable<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
@@ -1247,9 +1236,8 @@ export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
 
 /**
  * COMMIT core for `update()` — the field-patch counterpart to
- * {@link adoptRouteArtifacts} (add/replace) / {@link commitTreeChanges} (remove)
- * / {@link resetStore} (clear), co-located here so all four route-CRUD commit
- * cores live in one file. Stays **NO_TREE_REBUILD**: a per-field patch that
+ * {@link adoptRouteArtifacts} (add/replace) and {@link resetStore} (clear),
+ * co-located here with them. Stays **NO_TREE_REBUILD**: a per-field patch that
  * never rebuilds the tree/matcher (so it must NOT funnel through
  * `adoptRouteArtifacts`).
  *
@@ -1788,8 +1776,7 @@ export function createRoutesStore<
   // duplicate-name sibling (the first route is dropped → its deep-link 404s)
   // while add/replace throw. `methodName` is "addRoute" so all three entry
   // points surface the identical bare-core error. (Duplicate PATHS are not
-  // re-checked here: the path-matcher backstop #1153 refuses them downstream,
-  // except two index routes at one place, where the later takes the URL.)
+  // re-checked here: the path-matcher backstop #1153 refuses them downstream.)
   // ⚑ `routes` IS core's snapshot: the constructor door guards and copies in one
   // walk (`guardRouteStructure`, #2139) and hands the result down, so there is
   // no second walk of the caller's array here and nothing below reads a

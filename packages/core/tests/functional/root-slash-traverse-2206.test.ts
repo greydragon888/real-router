@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
-import type { Route } from "@real-router/core";
-
 /**
  * #2206 — what answers `matchPath("/")`: the static cache, or the root block of
  * `SegmentMatcher.#traverse`.
@@ -15,26 +13,9 @@ import type { Route } from "@real-router/core";
  *
  * A and B both execute the block: in A the root holds no route, in B its slash
  * child answers. In C the cache answers and the block is never entered. D is the
- * shape the two answer differently: a pathless group (`path: ""`) sits in the
- * root's slash-child slot, which the block reads first, so only the cache
- * answers the page, and with the cache write disabled D reddens.
+ * page at `"/"` in a pathless group (`path: ""`): the group yields its place at
+ * the root to the page (#3381).
  */
-
-const page: Route = { name: "page", path: "/" };
-const about: Route = { name: "about", path: "/about" };
-
-/** A layout route: a segment of its own and no path of its own. */
-const group = (children: Route[]): Route => ({
-  name: "group",
-  path: "",
-  children,
-});
-
-const PAGE_AND_GROUP: readonly [string, Route[], string][] = [
-  ["inside it", [group([page, about])], "group.page"],
-  ["declared after it", [group([about]), page], "page"],
-  ["declared before it", [page, group([about])], "page"],
-];
 
 describe("#2206 — matchPath('/') from the cache and from the trie", () => {
   it("A · answers undefined when the root carries neither arm", () => {
@@ -61,18 +42,20 @@ describe("#2206 — matchPath('/') from the cache and from the trie", () => {
     expect(getPluginApi(router).matchPath("/")?.name).toBe("home");
   });
 
-  it("D has a cell per place the page can stand in", () => {
-    expect(PAGE_AND_GROUP).toHaveLength(3);
-  });
+  it("D · answers the page at '/' in a pathless group, not the group", () => {
+    const router = createRouter([
+      {
+        name: "group",
+        path: "",
+        children: [
+          { name: "page", path: "/" },
+          { name: "about", path: "/about" },
+        ],
+      },
+    ]);
 
-  it.each(PAGE_AND_GROUP)(
-    "D · the page at '/' wins over a pathless group: a page %s",
-    (_label, routes, name) => {
-      expect(getPluginApi(createRouter(routes)).matchPath("/")?.name).toBe(
-        name,
-      );
-    },
-  );
+    expect(getPluginApi(router).matchPath("/")?.name).toBe("group.page");
+  });
 
   it("B and C answer alike from opposite sides of the cache", () => {
     const viaTraverse = createRouter([{ name: "home", path: "" }]);

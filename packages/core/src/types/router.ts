@@ -511,7 +511,8 @@ export interface Route<
    * starts with `~` is absolute: it leaves the whole path above it, the root
    * path included, and has to repeat every `:param` bound there. Registration
    * throws on one that leaves a param out, because the route's URL could not
-   * carry the value.
+   * carry the value, and on two routes at one URL, a route and its own index
+   * child (`""`, `"?tab"`, `"/"`) aside.
    */
   path: string;
   /** Factory function that returns a guard for route activation. */

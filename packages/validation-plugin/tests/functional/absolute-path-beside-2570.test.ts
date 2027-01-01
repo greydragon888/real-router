@@ -11,9 +11,6 @@ import type { Router } from "@real-router/core";
  *
  * The tree keeps an absolute path without its `~`, so `~/x` and `/x` read alike
  * there. Under a root path, or under a parent with a path, they are two URLs.
- *
- * ⚑ Bare core is the reference, with one pair beside it: two index routes at one
- * place. Bare core lets the later one take the URL, and the plugin refuses it.
  */
 interface Place {
   readonly place: string;
@@ -104,10 +101,8 @@ describe("a path added beside a registered one (#2570)", () => {
     // The two spellings of one URL, and one URL under two names.
     expect(core).toContain("/x beside /x?q");
     expect(core).toContain("~/x beside ~/x");
-    expect(refusedAt(place, true)).toStrictEqual(
-      expect.arrayContaining([...core, "/ beside /"]),
-    );
-    expect(refusedAt(place, true)).toHaveLength(core.length + 1);
+    expect(core).toContain("/ beside /");
+    expect(refusedAt(place, true)).toStrictEqual(core);
   });
 
   it("is refused at the top of a router with no root path, where the two are one URL", () => {

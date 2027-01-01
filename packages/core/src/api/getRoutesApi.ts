@@ -21,6 +21,7 @@ import {
   warnRemovalDuringNavigation,
 } from "../namespaces/RoutesNamespace/routeGuards";
 import {
+  adoptForwardState,
   adoptRouteArtifacts,
   assertAddable,
   assertNoDuplicateNamesInBatch,
@@ -32,8 +33,9 @@ import {
   buildAddArtifacts,
   buildReplaceArtifacts,
   commitRouteUpdate,
-  commitTreeChanges,
   compileArtifactGuards,
+  rebuildTreeInPlace,
+  refreshForwardMap,
   registeredCodec,
   resetStore,
 } from "../namespaces/RoutesNamespace/routesStore";
@@ -318,7 +320,7 @@ function collectFlatRoutes<
  * `TREE_CHANGED` payload for a removal.
  *
  * MUST be called AFTER the definitions splice (so the set is known) and BEFORE
- * `clearRouteConfigurations` + `commitTreeChanges` (so the store still carries
+ * `rebuildTreeInPlace` + `clearRouteConfigurations` (so the store still carries
  * the config and the tree the payload is built from).
  *
  * ⚑ Driven by the splice's own set (#1757), the set the purge clears, so the
@@ -587,10 +589,10 @@ function replaceRoutes<
   // Reject the silent-corruption cases `assertAddable` catches for `add`, BEFORE
   // building/swapping, so bare-core parity is symmetric (#1047): within-batch
   // duplicate names (#968), reserved "@@" names (#954), and within-batch
-  // duplicate paths (#955) — silent only for an index route, since the matcher
-  // refuses every other duplicate path with its own message. methodName is
-  // "addRoute" to match validation-plugin (which reports "addRoute" for replace
-  // batches too), so the no-plugin error is identical to the with-plugin one.
+  // duplicate paths (#955), which the matcher refuses too, in words of its own.
+  // methodName is "addRoute" to match validation-plugin (which reports "addRoute"
+  // for replace batches too), so the no-plugin error is identical to the
+  // with-plugin one.
   assertNoInternalNamesInBatch(batch, "addRoute");
   assertNonEmptyNamesInBatch(batch, "addRoute");
   assertNoDottedNamesInBatch(batch, "addRoute");
@@ -861,6 +863,10 @@ function removeRoute<
     ? collectSubtree(store, removedNames)
     : EMPTY_SUBTREE;
 
+  // The one step that can refuse the table that is left (#3381), so it runs
+  // before anything is cleared.
+  rebuildTreeInPlace(store, definitions);
+
   clearRouteConfigurations(
     removedNames,
     store.config,
@@ -869,7 +875,7 @@ function removeRoute<
     store.lifecycleNamespace!,
   );
 
-  commitTreeChanges(store, definitions);
+  adoptForwardState(store, refreshForwardMap(store.config));
 
   return subtree;
 }
@@ -1069,9 +1075,9 @@ export function getRoutesApi<
       }
 
       // Field-patch commit core (NO_TREE_REBUILD) — co-located in routesStore.ts
-      // beside the add/replace (adoptRouteArtifacts) / remove (commitTreeChanges)
-      // / clear (resetStore) cores. Returns the structural fields for the
-      // conditional emit below (each user getter read once inside).
+      // beside the add/replace (adoptRouteArtifacts) and clear (resetStore)
+      // cores. Returns the structural fields for the conditional emit below
+      // (each user getter read once inside).
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- guaranteed set after wiring
       const lifecycle = store.lifecycleNamespace!;
       const structural = commitRouteUpdate(

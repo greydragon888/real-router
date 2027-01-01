@@ -669,8 +669,7 @@ describe("SegmentMatcher", () => {
   });
 
   // Two routes compiling to the SAME trie terminal — flat /a/b vs nested a→b, or
-  // /x vs /x/ — would shadow each other, so a terminal write rejects a second
-  // write by a DIFFERENT route, and a same-route revisit is idempotent (#1153).
+  // /x vs /x/ — would shadow each other, so a terminal takes one route (#1153).
   describe("registerTree — duplicate effective path rejection (#1153)", () => {
     it("throws when a flat and a nested route resolve to the same path", () => {
       expect(() => {
