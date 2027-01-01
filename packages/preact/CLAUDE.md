@@ -91,7 +91,9 @@ src/
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.tsx
-├── context.ts                  # RouterContext, RouteContext, NavigatorContext + createUseContextOrThrow factory, and the internal PageContext — the page that a component is on
+├── mendSuspense.ts             # Preact does not draw a component whose data have come, when it was told of an update while it waited, and draws one of several in the element of another; this mends `<Suspense>` of `preact/compat` for the whole page, once, as the module of RouterProvider is loaded (#3479)
+├── RouteReaders.tsx            # Right under the provider of the route: tells its readers in a render as well, where Preact misses one route after an error or a fallback above the provider (#3479)
+├── context.ts                  # RouterContext, RouteContext, NavigatorContext + createUseContextOrThrow factory, and the internal PageContext — the page that a component is on; none of them is exported
 ├── useSyncExternalStore.ts     # The adapter's own: listens before the paint as well, where the one of preact/compat does after it alone (#3270)
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
@@ -136,6 +138,8 @@ dist/
 - `RouterContext` - Raw router instance (imperative calls)
 - `NavigatorContext` - Navigator (stable ref, derived from router)
 - `RouteContext` - Navigator + current route + previous route (reactive): `{ navigator: Navigator } & RouteState`
+
+None of them is exported. A hook needs nothing for a component that calls it and waits for its data: `mendSuspense.ts` has every component under a `<Suspense>` drawn when its data have come (#3479; ARCHITECTURE.md § A Component That Waits for Its Data).
 
 `PageContext` is internal: the page that a component is on, for `useRouteExit` (#3484). `RouterProvider` gives the root around all the views, and each `<RouteView>` gives the page that it shows (ARCHITECTURE.md § The Page a Component Is On). A navigation does not change the value, so it renders nothing.
 
@@ -343,6 +347,12 @@ const LazyDashboard = lazy(() => import("./Dashboard"));
   <LazyDashboard />
 </RouteView.Match>;
 ```
+
+A view behind a fallback hears no navigation, and a boundary that shows its fallback takes no new children. So a slow tab under the `fallback` of its whole page holds the screen after the user has left it, until its data has come. Give the `<RouteView.Match>` of the tab a `fallback` of its own, and a `<Suspense>` of the application a `key` that changes with the tab.
+
+A boundary waits for all that waits under it, so the parts of a page whose data come apart go under a `<Suspense>` each. Put an element between a `<Suspense>` and one right inside it: without one their parts can change places on a page that hydrates, and where three boundaries stand so, a part can be lost. Draw the application into an element of its own, not into `document.body`, when a portal goes to `document.body`: a part in the portal that waits for its data can be lost, too (ARCHITECTURE.md § A Component That Waits for Its Data).
+
+A component that waits while its page hydrates, and is drawn for another route when its data has come, keeps the attributes of the server's markup, its links' `href` among them, until they change again: Preact repairs the text and the elements there, not the attributes. A `key` from the route (`<User key={id} />`) makes the component anew.
 
 ### activeStrict Meaning
 

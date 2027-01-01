@@ -50,7 +50,9 @@ src/
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # SSR-feature subpath — 8 exports mirroring @real-router/react/ssr
 ├── RouterProvider.tsx           # Context provider — wires router to Preact tree
-├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory, and the internal PageContext
+├── mendSuspense.ts             # Has Preact draw a component whose data have come, and in its own place
+├── RouteReaders.tsx            # Right under the provider of the route: tells its readers in a render as well
+├── context.ts                  # Three Preact contexts + createUseContextOrThrow factory, and the internal PageContext; none of them exported
 ├── types.ts                    # RouteState, RouteContext, LinkProps
 ├── constants.ts                # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
 ├── useSyncExternalStore.ts     # The adapter's own: listens ahead of the paint, too
@@ -141,8 +143,9 @@ RouterProvider
 ├── RouterContext.Provider     value={router}             # Stable — never changes
 │   ├── NavigatorContext.Provider  value={navigator}      # Stable — derived from router via useMemo
 │   │   └── RouteContext.Provider  value={routeContextValue}  # Reactive — changes every navigation
-│   │       └── PageContext.Provider  value={root}        # Internal, stable; each <RouteView> gives a page of its own
-│   │           └── {children}
+│   │       └── RouteReaders  value={routeContextValue}       # Tells the readers of the route in a render as well
+│   │           └── PageContext.Provider  value={root}    # Internal, stable; each <RouteView> gives a page of its own
+│   │               └── {children}
 ```
 
 **Why three contexts, not one:**
@@ -153,12 +156,42 @@ RouterProvider
 | `NavigatorContext` | `Navigator`                           | Never (memoized from router) | `useNavigator`                                      |
 | `RouteContext`     | `{ navigator, route, previousRoute }` | Every navigation             | `useRoute`                                          |
 
+**None of them is exported.** `useRouter()`, `useNavigator()` and `useRoute()` give an application what they hold.
+
+### A Component That Waits for Its Data
+
+Preact marks a component as it queues it for a draw, and does not queue a marked one. While the component waits for its data, the queue passes it over and leaves the mark. Preact calls its `forceUpdate()` when the data have come, and that queues nothing. So a component that was told of an update while it waited, by a context or by a state, is drawn only if a draw from above reaches it. The draw of its boundary does not always:
+
+- **While the page hydrates,** it ends at the first component under the boundary.
+- **Behind a fallback,** it goes through the whole page. But when a layout was drawn there meanwhile, it ends at a `memo()` in an element of that layout.
+
+Else the component stays on the page that the user has left. `useRoute()` meets this, and so does every hook that reads a store.
+
+When several components wait under one boundary, Preact has all of them draw into the element around the one whose data came last. A component that then draws another root element puts it in the wrong place, or throws.
+
+`mendSuspense()` mends both. It runs once, as the module of `RouterProvider` is loaded, and wraps the method of `<Suspense>` that Preact calls with each component that begins to wait. Preact puts the component into a list of the boundary there, and calls the `forceUpdate()` of each entry when the data have come. The wrapper puts a stand-in into the list in the place of the component. Its `forceUpdate()`
+
+- **gives the component its own element back.** A component stands in one element for as long as it lives, so the element is noted as the wait begins. One that stands right in the boundary is an exception: behind the fallback of an outer boundary, Preact moves it to a `<div>` that is on no page, together with its own boundary, and back. There the answer is the element of the boundary, read when Preact calls;
+- **takes the mark off,** and calls the `forceUpdate()` of the component. Nothing is put on the component itself, for a class may have a `forceUpdate()` of its own.
+
+This goes for every `<Suspense>` of the page and every component under it, one of the application or of another library as well. The adapter cannot mend its own readers alone: Preact puts a new element before that of the next component, and throws when the two do not stand in the same one.
+
+`<RouteReaders>` stands right under the provider of the route and tells its readers of a new route in a render as well. Preact tells them in `shouldComponentUpdate()` of the provider, and skips it once after an error that has come up to the provider, or a fallback above it. `RouteReaders` calls it with no value, which is never the one that the provider has. A component that is told twice is drawn once: the second time it is marked.
+
+None of the names that the two take is documented: `__c` of a `<Suspense>`, which is the method, and of a vnode, which is its component; `__P` and `__g` of a component, its element and its marks; and `__c` of a context, under which a function component finds the provider in its second argument. The list has no name to count on, so the wrapper finds it by its last entry, the component that Preact has just put there. On a Preact that names one of them in another way nothing throws because of the adapter, and the page is no worse than that Preact makes it.
+
+The order of the parts is left to Preact. It can put them in another one as a page hydrates, where a `<Suspense>` stands right inside another one, or a portal beside other parts. With an element between two boundaries the order holds. Where three stand inside one another it can still change.
+
+On two kinds of page the wrapper gives a component the `<div>` that is on no page, though what the fallback hid has come back from there by the time the component is drawn, and the part is lost until the user leaves the page: three boundaries, each right inside the other, on a page that hydrates; and a portal into the element that the application itself is drawn into, below a boundary that has shown its fallback. An element between the boundaries, and an element of its own for the application, avoid both.
+
+`tests/integration/waiting-page-3479.test.tsx` and `tests/property/waitingPage.properties.ts` hold what the page shows, and `changed-preact-3479.test.tsx` what becomes of it on a Preact that names them in another way.
+
 ### The Page a Component Is On
 
-The docblock of `useRouteExit` says which exits a page hears. The hook asks the page that its component is on, which the internal `PageContext` gives. A page may hold a provider with another router, so each of the two questions names one:
+The docblock of `useRouteExit` says which exits a page hears. The hook asks the page that its component is on, which the internal `PageContext` gives. It answers two questions:
 
-- **`shown(router)`**: the route that Preact has shown last. `RouterProvider` marks it a microtask after its layout effect. Preact renders the provider ahead of the views, and a component beside them may navigate in between.
-- **`keeps(router, route)`**: whether the views would keep the page for a route. Each `<RouteView>` compares the slot that its last commit shows with the one that it would show, and every view around the component answers.
+- **`shown()`**: the route that Preact has shown last. `RouterProvider` marks it a microtask after its layout effect. Preact renders the provider ahead of the views, and a component beside them may navigate in between.
+- **`keeps(router, route)`**: whether the views would keep the page for a route. A page may hold a provider with another router, so the question names one. Each `<RouteView>` compares the slot that its last commit shows with the one that it would show, and every view around the component answers.
 
 `createRouteExitGate` of `@real-router/sources` decides by the two answers. The value stays the same through a navigation, and no consumer renders for it.
 

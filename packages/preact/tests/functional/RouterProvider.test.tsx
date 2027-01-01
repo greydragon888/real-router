@@ -1,19 +1,18 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { act, render, renderHook, screen } from "@testing-library/preact";
-import { useContext } from "preact/hooks";
+import { createContext } from "preact";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import {
-  RouteContext,
-  RouterContext,
-  RouterProvider,
-} from "@real-router/preact";
+import * as entry from "@real-router/preact";
+import * as ssrEntry from "@real-router/preact/ssr";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { ComponentChildren, FunctionComponent } from "preact";
+
+const { RouterProvider, useRoute, useRouter } = entry;
 
 describe("RouterProvider component", () => {
   let router: Router;
@@ -32,8 +31,23 @@ describe("RouterProvider component", () => {
     router.stop();
   });
 
-  it("should provides value from context correctly", () => {
-    const { result } = renderHook(() => useContext(RouterContext), {
+  // The hooks are the way to the router and to the route.
+  it("should keep its contexts out of the entry", () => {
+    const contextsOf = (values: object): string[] =>
+      Object.entries(values)
+        .filter(
+          ([, value]) => typeof value === "function" && "Provider" in value,
+        )
+        .map(([name]) => name);
+
+    expect(contextsOf({ Control: createContext(null) })).toStrictEqual([
+      "Control",
+    ]);
+    expect(contextsOf({ ...entry, ...ssrEntry })).toStrictEqual([]);
+  });
+
+  it("should give its router to useRouter()", () => {
+    const { result } = renderHook(() => useRouter(), {
       wrapper,
     });
 
@@ -41,7 +55,7 @@ describe("RouterProvider component", () => {
   });
 
   it("should render child component", () => {
-    renderHook(() => useContext(RouterContext), {
+    renderHook(() => useRouter(), {
       wrapper: () => (
         <RouterProvider router={router}>
           <div data-testid="child">Test</div>
@@ -52,27 +66,27 @@ describe("RouterProvider component", () => {
     expect(screen.getByTestId("child")).toHaveTextContent("Test");
   });
 
-  it("should provides initial state from context", () => {
-    const { result } = renderHook(() => useContext(RouteContext), {
+  it("should give the route the router shows to useRoute()", () => {
+    const { result } = renderHook(() => useRoute(), {
       wrapper,
     });
 
-    expect(result.current!.route?.name).toStrictEqual("test");
+    expect(result.current.route.name).toStrictEqual("test");
   });
 
-  it("should updates context on router state change", async () => {
-    const { result } = renderHook(() => useContext(RouteContext), {
+  it("should give the next route and the one before it to useRoute()", async () => {
+    const { result } = renderHook(() => useRoute(), {
       wrapper,
     });
 
-    expect(result.current!.route?.name).toStrictEqual("test");
+    expect(result.current.route.name).toStrictEqual("test");
 
     await act(async () => {
       await router.navigate("one-more-test");
     });
 
-    expect(result.current!.route?.name).toStrictEqual("one-more-test");
-    expect(result.current!.previousRoute?.name).toStrictEqual("test");
+    expect(result.current.route.name).toStrictEqual("one-more-test");
+    expect(result.current.previousRoute?.name).toStrictEqual("test");
   });
 
   it("should calls unsubscribe on unmount", () => {
@@ -80,7 +94,7 @@ describe("RouterProvider component", () => {
 
     vi.spyOn(router, "subscribe").mockImplementation(() => unsubscribe);
 
-    const { unmount } = renderHook(() => useContext(RouteContext), {
+    const { unmount } = renderHook(() => useRoute(), {
       wrapper,
     });
 
@@ -94,9 +108,7 @@ describe("RouterProvider component", () => {
   it("should not resubscribe on rerender with same router", () => {
     vi.spyOn(router, "subscribe");
 
-    const { rerender, unmount } = renderHook(() => useContext(RouteContext), {
-      wrapper,
-    });
+    const { rerender, unmount } = renderHook(() => useRoute(), { wrapper });
 
     expect(router.subscribe).toHaveBeenCalledTimes(1);
 
@@ -119,7 +131,7 @@ describe("RouterProvider component", () => {
       return unsubscribeSpy;
     });
 
-    const { unmount } = renderHook(() => useContext(RouteContext), { wrapper });
+    const { unmount } = renderHook(() => useRoute(), { wrapper });
 
     expect(router.subscribe).toHaveBeenCalledTimes(1);
 
@@ -152,9 +164,9 @@ describe("RouterProvider component", () => {
     await router2.start("/");
 
     const TestChild: FunctionComponent = () => {
-      const routeCtx = useContext(RouteContext);
+      const { route } = useRoute();
 
-      return <div data-testid="route-name">{routeCtx!.route?.name}</div>;
+      return <div data-testid="route-name">{route.name}</div>;
     };
 
     const { rerender } = render(

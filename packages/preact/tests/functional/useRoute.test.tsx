@@ -76,6 +76,27 @@ describe("useRoute hook", () => {
     expect(result.current.previousRoute?.name).toStrictEqual("test");
   });
 
+  it("should give one object to all that read the same page", async () => {
+    const { result, rerender } = renderHook(() => [useRoute(), useRoute()], {
+      wrapper: wrapper(router),
+    });
+    const [first] = result.current;
+
+    expect(result.current[1]).toBe(first);
+
+    // The app draws the provider again.
+    rerender();
+
+    expect(result.current[0]).toBe(first);
+
+    await act(async () => {
+      await router.navigate("items");
+    });
+
+    expect(result.current[0].route.name).toStrictEqual("items");
+    expect(result.current[1]).toBe(result.current[0]);
+  });
+
   it("should throw error if router instance was not passed to provider", () => {
     expect(() => renderHook(() => useRoute())).toThrow(
       "useRoute must be used within a RouterProvider",

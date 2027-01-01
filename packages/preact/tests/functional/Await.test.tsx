@@ -1,4 +1,6 @@
+import { getPluginApi } from "@real-router/core/api";
 import { act, render, screen, waitFor } from "@testing-library/preact";
+import { renderToStringAsync } from "preact-render-to-string";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RouterProvider } from "@real-router/preact";
@@ -151,6 +153,32 @@ describe("<Await>", () => {
 
     expect(screen.getByTestId("v2")).toHaveTextContent("hi");
     expect(screen.queryByTestId("fallback2")).not.toBeInTheDocument();
+  });
+
+  // As when the client has gone, or the server stops the router of a request
+  // once it has begun the response.
+  it("renders on the server what comes after the router was stopped", async () => {
+    let resolve!: (reviews: string) => void;
+    const reviews = new Promise<string>((done) => {
+      resolve = done;
+    });
+
+    getPluginApi(router)
+      .claimContextNamespace("ssrDataDeferred")
+      .write(router.getState()!, { reviews });
+
+    const response = renderToStringAsync(
+      <RouterProvider router={router}>
+        <Streamed fallback="loading">
+          <Await<string> name="reviews">{(value) => <p>{value}</p>}</Await>
+        </Streamed>
+      </RouterProvider>,
+    );
+
+    router.stop();
+    resolve("good");
+
+    await expect(response).resolves.toContain("<p>good</p>");
   });
 
   it("re-throws the rejection reason when the promise is pre-tracked as rejected (caught by ErrorBoundary)", async () => {

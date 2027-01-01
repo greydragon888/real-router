@@ -313,6 +313,35 @@ describe("no painted frame is behind the router (#3270)", () => {
       });
     });
 
+    it("a page that picks its part by useRoute() paints the part it redirects to", async () => {
+      const router = await started("/closed");
+      const root = document.createElement("div");
+
+      const Part = (): ComponentChildren => {
+        const { navigator, route } = useRoute();
+
+        useLayoutEffect(() => {
+          void navigator.navigate("login");
+        }, [navigator]);
+
+        return route.name;
+      };
+
+      mount(
+        <RouterProvider router={router}>
+          <Part />
+        </RouterProvider>,
+        root,
+      );
+      await untilPaint();
+
+      expect(root.textContent).toBe("login");
+
+      await act(() => {
+        mount(null, root);
+      });
+    });
+
     it("a menu that mounts with such a page paints the link of the page it leads to", async () => {
       const router = await started("/");
 

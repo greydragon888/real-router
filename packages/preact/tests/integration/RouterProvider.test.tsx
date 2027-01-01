@@ -5,12 +5,19 @@ import {
   waitFor,
   fireEvent,
 } from "@testing-library/preact";
-import { useContext, useState, useEffect } from "preact/hooks";
+import { Component } from "preact";
+import { PureComponent, Suspense } from "preact/compat";
+import { useState, useEffect, useLayoutEffect } from "preact/hooks";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouterProvider, useRouter, useRoute } from "@real-router/preact";
+import {
+  RouterProvider,
+  RouteView,
+  useRouter,
+  useRoute,
+  useRouteNode,
+} from "@real-router/preact";
 
-import { RouteContext, RouterContext } from "../../src/context";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
@@ -21,6 +28,27 @@ const RouteDisplay: FunctionComponent = () => {
 
   return <div data-testid="route">{route.name}</div>;
 };
+
+/** Provides by `getChildContext()` a store that refuses a name it does not have. */
+class StoreProvider extends Component<{ children: ComponentChildren }> {
+  // eslint-disable-next-line @eslint-react/no-unused-class-component-members -- Preact calls it
+  getChildContext(): object {
+    const store = new Proxy(
+      { getState: () => ({}) },
+      {
+        get: (_store, name) => {
+          throw new Error(`The store has no ${String(name)}`);
+        },
+      },
+    );
+
+    return { store };
+  }
+
+  render(): ComponentChildren {
+    return this.props.children;
+  }
+}
 
 describe("RouterProvider - Integration Tests", () => {
   let router: Router;
@@ -34,17 +62,15 @@ describe("RouterProvider - Integration Tests", () => {
   });
 
   describe("Basic Integration", () => {
-    it("should provide router instance via RouterContext", async () => {
+    it("should provide router instance via useRouter()", async () => {
       await router.start("/users/list");
 
       let capturedRouter: Router | null = null;
 
       const RouterCapture: FunctionComponent = () => {
-        capturedRouter = useContext(RouterContext);
+        capturedRouter = useRouter();
 
-        return (
-          <div data-testid="has-router">{capturedRouter ? "yes" : "no"}</div>
-        );
+        return null;
       };
 
       render(
@@ -54,20 +80,19 @@ describe("RouterProvider - Integration Tests", () => {
       );
 
       expect(capturedRouter).toBe(router);
-      expect(screen.getByTestId("has-router")).toHaveTextContent("yes");
     });
 
-    it("should provide route state via RouteContext", async () => {
+    it("should provide route state via useRoute()", async () => {
       await router.start("/users/list");
 
       let capturedRoute: string | undefined;
       let capturedPreviousRoute: string | undefined;
 
       const RouteCapture: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        capturedRoute = context?.route?.name;
-        capturedPreviousRoute = context?.previousRoute?.name;
+        capturedRoute = context.route.name;
+        capturedPreviousRoute = context.previousRoute?.name;
 
         return <div data-testid="route">{capturedRoute}</div>;
       };
@@ -97,7 +122,7 @@ describe("RouterProvider - Integration Tests", () => {
       expect(screen.getByTestId("child-2")).toBeInTheDocument();
     });
 
-    it("should throw error when RouterContext is accessed without provider", () => {
+    it("should throw error when useRouter() is called without provider", () => {
       const consoleSpy = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
@@ -117,15 +142,15 @@ describe("RouterProvider - Integration Tests", () => {
   });
 
   describe("Context Values", () => {
-    it("should provide navigator in RouteContext", async () => {
+    it("should provide navigator in useRoute()", async () => {
       await router.start("/users/list");
 
-      let navigatorFromRouteContext: any;
+      let capturedNavigator: any;
 
       const ContextCapture: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        navigatorFromRouteContext = context?.navigator;
+        capturedNavigator = context.navigator;
 
         return null;
       };
@@ -136,11 +161,11 @@ describe("RouterProvider - Integration Tests", () => {
         </RouterProvider>,
       );
 
-      expect(navigatorFromRouteContext).toBeDefined();
-      expect(navigatorFromRouteContext.navigate).toBeDefined();
-      expect(navigatorFromRouteContext.getState).toBeDefined();
-      expect(navigatorFromRouteContext.isActiveRoute).toBeDefined();
-      expect(navigatorFromRouteContext.subscribe).toBeDefined();
+      expect(capturedNavigator).toBeDefined();
+      expect(capturedNavigator.navigate).toBeDefined();
+      expect(capturedNavigator.getState).toBeDefined();
+      expect(capturedNavigator.isActiveRoute).toBeDefined();
+      expect(capturedNavigator.subscribe).toBeDefined();
     });
 
     it("should have undefined previousRoute on initial render", async () => {
@@ -149,9 +174,9 @@ describe("RouterProvider - Integration Tests", () => {
       let previousRoute: string | undefined = "not-set";
 
       const RouteCapture: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        previousRoute = context?.previousRoute?.name;
+        previousRoute = context.previousRoute?.name;
 
         return null;
       };
@@ -171,9 +196,9 @@ describe("RouterProvider - Integration Tests", () => {
       let routeParams: Record<string, string> | undefined;
 
       const ParamsCapture: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        routeParams = context?.route?.params as
+        routeParams = context.route.params as
           Record<string, string> | undefined;
 
         return <div data-testid="id">{routeParams?.id ?? "no-id"}</div>;
@@ -195,17 +220,194 @@ describe("RouterProvider - Integration Tests", () => {
   });
 
   describe("Navigation Updates", () => {
-    it("should update RouteContext on navigation", async () => {
+    it("should draw a header that reads the route together with the page", async () => {
+      await router.start("/users/list");
+
+      let headerOfThePage: string | null = null;
+
+      const Header: FunctionComponent = () => {
+        const { route } = useRoute();
+
+        useEffect(() => {
+          document.title = `Shop: ${route.name}`;
+        }, [route]);
+
+        return <header data-testid="header">{route.name}</header>;
+      };
+
+      // Sets a title of its own over the one of the header.
+      const AboutPage: FunctionComponent = () => {
+        useLayoutEffect(() => {
+          headerOfThePage = screen.getByTestId("header").textContent;
+        }, []);
+
+        useEffect(() => {
+          document.title = "About us";
+        }, []);
+
+        return <p>About us</p>;
+      };
+
+      render(
+        <RouterProvider router={router}>
+          <Header />
+          <RouteView nodeName="">
+            <RouteView.Match segment="about">
+              <AboutPage />
+            </RouteView.Match>
+          </RouteView>
+        </RouterProvider>,
+      );
+
+      expect(document.title).toBe("Shop: users.list");
+
+      await act(async () => {
+        await router.navigate("about");
+      });
+
+      expect(headerOfThePage).toBe("about");
+      expect(document.title).toBe("About us");
+    });
+
+    it.each([
+      ["the first waits for its data as it mounts", true, false],
+      // To measure its element, say.
+      ["the second draws itself as it mounts", false, true],
+    ])(
+      "should keep the order of two neighbours when %s",
+      async (_what, waits, measures) => {
+        await router.start("/users/list");
+
+        const sent: string[] = [];
+        let hasData = !waits;
+        const loaded = Promise.resolve().then(() => {
+          hasData = true;
+        });
+
+        const Title: FunctionComponent = () => {
+          const { route } = useRoute();
+
+          if (!hasData) {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- Suspense
+            throw loaded;
+          }
+
+          useEffect(() => {
+            document.title = route.name;
+          }, [route]);
+
+          return null;
+        };
+
+        const Analytics: FunctionComponent = () => {
+          const { route } = useRoute();
+          const [, setElement] = useState<HTMLElement | null>(null);
+
+          useEffect(() => {
+            sent.push(`${route.name}, titled ${document.title}`);
+          }, [route]);
+
+          return <aside ref={measures ? setElement : null} />;
+        };
+
+        const App: FunctionComponent = () => (
+          <Suspense fallback={null}>
+            <Title />
+            <Analytics />
+          </Suspense>
+        );
+
+        render(
+          <RouterProvider router={router}>
+            <App />
+          </RouterProvider>,
+        );
+        await act(() => loaded);
+        sent.length = 0;
+
+        for (const name of ["about", "home"]) {
+          await act(async () => {
+            await router.navigate(name);
+          });
+        }
+
+        expect(sent).toStrictEqual([
+          "about, titled about",
+          "home, titled home",
+        ]);
+      },
+    );
+
+    it("should update useRoute() under a library that has no context of createContext()", async () => {
+      await router.start("/users/list");
+
+      render(
+        <StoreProvider>
+          <RouterProvider router={router}>
+            <RouteDisplay />
+          </RouterProvider>
+        </StoreProvider>,
+      );
+
+      expect(screen.getByTestId("route")).toHaveTextContent("users.list");
+
+      await act(async () => {
+        await router.navigate("about");
+      });
+
+      expect(screen.getByTestId("route")).toHaveTextContent("about");
+    });
+
+    it("should draw a component that calls useRoute() on its forceUpdate(), and call back", async () => {
+      await router.start("/users/list");
+
+      const onDraw = vi.fn();
+
+      class Counter extends PureComponent {
+        count = 0;
+
+        readonly add = (): void => {
+          this.count++;
+          this.forceUpdate(onDraw);
+        };
+
+        render(): ComponentChildren {
+          // eslint-disable-next-line @eslint-react/rules-of-hooks -- Preact runs hooks in the render of a class as well
+          const { route } = useRoute();
+
+          return (
+            <button onClick={this.add}>
+              {route.name} {this.count}
+            </button>
+          );
+        }
+      }
+
+      render(
+        <RouterProvider router={router}>
+          <Counter />
+        </RouterProvider>,
+      );
+      fireEvent.click(screen.getByRole("button"));
+
+      await waitFor(() => {
+        expect(screen.getByRole("button")).toHaveTextContent("users.list 1");
+      });
+
+      expect(onDraw).toHaveBeenCalledTimes(1);
+    });
+
+    it("should update useRoute() on navigation", async () => {
       await router.start("/users/list");
 
       const RouteDisplay: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
         return (
           <div>
-            <span data-testid="current">{context?.route?.name}</span>
+            <span data-testid="current">{context.route.name}</span>
             <span data-testid="previous">
-              {context?.previousRoute?.name ?? "none"}
+              {context.previousRoute?.name ?? "none"}
             </span>
           </div>
         );
@@ -232,11 +434,11 @@ describe("RouterProvider - Integration Tests", () => {
       await router.start("/users/list");
 
       const RouteTracker: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
         return (
           <div data-testid="previous">
-            {context?.previousRoute?.name ?? "none"}
+            {context.previousRoute?.name ?? "none"}
           </div>
         );
       };
@@ -272,8 +474,8 @@ describe("RouterProvider - Integration Tests", () => {
       await router.start("/users/list");
 
       const ParamsDisplay: FunctionComponent = () => {
-        const context = useContext(RouteContext);
-        const params = context?.route?.params as
+        const context = useRoute();
+        const params = context.route.params as
           Record<string, string> | undefined;
 
         return <div data-testid="id">{params?.id ?? "no-id"}</div>;
@@ -405,15 +607,15 @@ describe("RouterProvider - Integration Tests", () => {
       await router2.start("/about");
 
       const OuterRouteDisplay: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        return <div data-testid="outer">{context?.route?.name}</div>;
+        return <div data-testid="outer">{context.route.name}</div>;
       };
 
       const InnerRouteDisplay: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        return <div data-testid="inner">{context?.route?.name}</div>;
+        return <div data-testid="inner">{context.route.name}</div>;
       };
 
       render(
@@ -457,13 +659,13 @@ describe("RouterProvider - Integration Tests", () => {
       let innerRouter: Router | null = null;
 
       const OuterRouterCapture: FunctionComponent = () => {
-        outerRouter = useContext(RouterContext);
+        outerRouter = useRouter();
 
         return null;
       };
 
       const InnerRouterCapture: FunctionComponent = () => {
-        innerRouter = useContext(RouterContext);
+        innerRouter = useRouter();
 
         return null;
       };
@@ -574,9 +776,9 @@ describe("RouterProvider - Integration Tests", () => {
       };
 
       const Consumer2: FunctionComponent = () => {
-        const context = useContext(RouteContext);
+        const context = useRoute();
 
-        return <div data-testid="consumer-2">{context?.route?.name}</div>;
+        return <div data-testid="consumer-2">{context.route.name}</div>;
       };
 
       const Consumer3: FunctionComponent = () => {
@@ -612,9 +814,7 @@ describe("RouterProvider - Integration Tests", () => {
       let route: string | undefined = "not-set";
 
       const RouteCapture: FunctionComponent = () => {
-        const context = useContext(RouteContext);
-
-        route = context?.route?.name;
+        route = useRouteNode("").route?.name;
 
         return <div data-testid="route">{route ?? "no-route"}</div>;
       };
@@ -742,12 +942,9 @@ describe("RouterProvider - Integration Tests", () => {
       const routerReferences: Router[] = [];
 
       const RouterCapture: FunctionComponent = () => {
-        const routerFromContext = useContext(RouterContext);
-        const routeContext = useContext(RouteContext);
-
-        if (routerFromContext && routeContext) {
-          routerReferences.push(routerFromContext);
-        }
+        // Drawn again by each navigation.
+        useRoute();
+        routerReferences.push(useRouter());
 
         return null;
       };
@@ -766,7 +963,7 @@ describe("RouterProvider - Integration Tests", () => {
         await router.navigate("home");
       });
 
-      expect(routerReferences.length).toBeGreaterThan(1);
+      expect(routerReferences).toHaveLength(3);
 
       routerReferences.forEach((r) => {
         expect(r).toBe(router);

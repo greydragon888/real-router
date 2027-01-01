@@ -25,8 +25,6 @@ export { useRouteEnter } from "./hooks/useRouteEnter";
 // Context
 export { RouterProvider } from "./RouterProvider";
 
-export { RouterContext, NavigatorContext, RouteContext } from "./context";
-
 // DOM utilities
 export { createDirectionTracker } from "./dom-utils";
 

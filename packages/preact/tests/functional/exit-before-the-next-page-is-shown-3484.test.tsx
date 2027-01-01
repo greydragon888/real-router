@@ -1,4 +1,4 @@
-import { createRouter, getNavigator, UNKNOWN_ROUTE } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import {
   act,
@@ -11,8 +11,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
-  NavigatorContext,
-  RouterContext,
   RouterProvider,
   RouteView,
   useRoute,
@@ -82,29 +80,6 @@ const shown = () => new Promise((resolve) => setTimeout(resolve));
 const open = async (app: ComponentChildren, on = router): Promise<void> => {
   render(<RouterProvider router={on}>{app}</RouterProvider>);
   await shown();
-};
-
-/** Gives the router by contexts of the app. */
-const byContexts = (app: ComponentChildren): JSX.Element => (
-  <RouterContext.Provider value={router}>
-    <NavigatorContext.Provider value={getNavigator(router)}>
-      {app}
-    </NavigatorContext.Provider>
-  </RouterContext.Provider>
-);
-
-const openByContexts = async (app: ComponentChildren): Promise<void> => {
-  render(byContexts(app));
-  await shown();
-};
-
-const openByContextsUnderAnother = async (
-  app: ComponentChildren,
-): Promise<void> => {
-  const other = createRouter([{ name: "one", path: "/one" }]);
-
-  await other.start("/one");
-  await open(byContexts(app), other);
 };
 
 const on = () => router.getState()?.name;
@@ -647,27 +622,21 @@ describe("the exit of a page before the next one is shown (#3484)", () => {
     },
   );
 
-  it.each([
-    ["", open],
-    [", by contexts of the app", openByContexts],
-  ])(
-    "the router waits for the handler of a component that the app removes, once its route has been shown%s",
-    async (_name, openApp) => {
-      await openApp(<Form />);
-      await frames();
-      go("b");
-      await shown();
-      go("c");
-      fireEvent.click(screen.getByText("Close"));
-      await frames();
+  it("the router waits for the handler of a component that the app removes, once its route has been shown", async () => {
+    await open(<Form />);
+    await frames();
+    go("b");
+    await shown();
+    go("c");
+    fireEvent.click(screen.getByText("Close"));
+    await frames();
 
-      expect(on()).toBe("b");
+    expect(on()).toBe("b");
 
-      saved();
+    saved();
 
-      await comesTo("c");
-    },
-  );
+    await comesTo("c");
+  });
 
   it("a page that sends the visitor on as its layout effect is cleaned up hears its own exit alone", async () => {
     function Redirecting({
@@ -743,38 +712,28 @@ describe("the exit of a page before the next one is shown (#3484)", () => {
   });
 
   // A nested view is not told of a navigation below the page that it shows (#3434).
-  it.each([
-    ["", open],
-    [", by contexts of the app", openByContexts],
-    [
-      ", by contexts of the app in a provider of another router",
-      openByContextsUnderAnother,
-    ],
-  ])(
-    "a page that stays on the screen hears the next one%s",
-    async (_name, openApp) => {
-      await router.navigate("users.list");
-      await openApp(
-        <RouteView nodeName="users">
-          <RouteView.Match segment="list" exact>
-            <Part id="list" />
-          </RouteView.Match>
-        </RouteView>,
-      );
-      go("users.list.edit");
-      await shown();
+  it("a page that stays on the screen hears the next one", async () => {
+    await router.navigate("users.list");
+    await open(
+      <RouteView nodeName="users">
+        <RouteView.Match segment="list" exact>
+          <Part id="list" />
+        </RouteView.Match>
+      </RouteView>,
+    );
+    go("users.list.edit");
+    await shown();
 
-      expect(screen.getByText("list")).toBeInTheDocument();
+    expect(screen.getByText("list")).toBeInTheDocument();
 
-      go("c");
+    go("c");
 
-      await comesTo("c");
+    await comesTo("c");
 
-      expect(heard).toStrictEqual({
-        list: ["users.list to users.list.edit", "users.list.edit to c"],
-      });
-    },
-  );
+    expect(heard).toStrictEqual({
+      list: ["users.list to users.list.edit", "users.list.edit to c"],
+    });
+  });
 
   it("a widget on the page, in a provider of its own for the same router, hears the exit from the page alone", async () => {
     await open(

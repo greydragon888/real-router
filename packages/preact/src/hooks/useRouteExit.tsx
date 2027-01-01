@@ -188,7 +188,7 @@ export function useRouteExit(
     const gate = createRouteExitGate(
       (context) => (shownRef.current ? handlerRef.current(context) : undefined),
       {
-        shown: () => page.shown(router),
+        shown: page.shown,
         keeps: (route) => page.keeps(router, route),
       },
       { skipSameRoute },
