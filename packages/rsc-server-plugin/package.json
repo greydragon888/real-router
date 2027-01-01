@@ -72,7 +72,7 @@
     "react": "~19.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.193.0",
+    "@real-router/core": "workspace:>=0.194.0",
     "react": ">=19.0.0"
   }
 }
