@@ -469,9 +469,10 @@ export function validateShouldUpdateNodeArgs(
 /**
  * Judges each route of a batch by itself, and the routes nested in it.
  *
- * ⚑ What a route meets in the batch or in the table — its name or its URL taken
- * twice, a forward that leads nowhere or back — is core's question alone (#2577).
- * A copy of it here refuses a table core takes as soon as the two part.
+ * ⚑ What a route meets in the batch or in the table — a parent that is not there,
+ * its name or its URL taken twice, a forward that leads nowhere or back — is
+ * core's question alone (#2577). A copy of it here refuses a table core takes as
+ * soon as the two part.
  */
 export function validateRoutes<Dependencies extends DefaultDependencies>(
   routes: Route<Dependencies>[],

@@ -1312,11 +1312,6 @@ const COUNT_BASELINE: readonly Row[] = [
     count: 4,
   },
   {
-    file: "packages/core/src/namespaces/RoutesNamespace/routesStore.ts",
-    form: "N code-artifacts",
-    count: 1,
-  },
-  {
     file: "packages/core/src/pipeline/canonicalize.ts",
     form: "N code-artifacts",
     count: 2,

@@ -484,10 +484,14 @@ describe("core/routes/addRoute", () => {
     });
 
     it("throws when { parent } is an empty string (treated as a missing parent)", () => {
-      // `""` is no longer silently coerced into a top-level add — assertAddable
-      // checks `parentName !== undefined`, so an empty parent is a missing parent.
+      // Core asks for the parent whenever the option is passed, so an empty one
+      // is a missing parent and not a top-level add.
       expect(() => {
         routesApi.add({ name: "detached", path: "/detached" }, { parent: "" });
+      }).toThrow(/Parent route "" does not exist/);
+      // The parent is asked before the names, a taken one too.
+      expect(() => {
+        routesApi.add({ name: "home", path: "/detached" }, { parent: "" });
       }).toThrow(/Parent route "" does not exist/);
 
       expect(routesApi.has("detached")).toBe(false);
@@ -1502,6 +1506,19 @@ describe("core/routes/addRoute", () => {
       expect(routesApi.has("orphan")).toBe(false);
       // Existing tree intact.
       expect(router.buildPath("home")).toBe("/home");
+    });
+
+    it("a missing parent is refused before a name the batch repeats under it", () => {
+      // The other refusal would print `nope.twin`, a name no route can have.
+      expect(() => {
+        routesApi.add(
+          [
+            { name: "twin", path: "/twin" },
+            { name: "twin", path: "/twin-2" },
+          ],
+          { parent: "nope" },
+        );
+      }).toThrow('[router.addRoute] Parent route "nope" does not exist');
     });
 
     it("circular forwardTo batch → throws, no route from the batch is added", () => {

@@ -430,8 +430,9 @@ describe("bare core matches the validated build, message for message (#1896)", (
 
   describe("what a route meets in the table is core's question too (#2577)", () => {
     // ⚑ The plugin judges one route at a time. Two routes of one name or at one
-    // URL, and a forward chain that closes, are facts about the table core
-    // builds, so the refusal is core's whether or not the plugin is installed.
+    // URL, a forward chain that closes and a parent that is not there are facts
+    // about the table core builds, so the refusal is core's whether or not the
+    // plugin is installed.
     const TABLE: Route[] = [
       { name: "home", path: "/" },
       {
@@ -482,6 +483,13 @@ describe("bare core matches the validated build, message for message (#1896)", (
           api.add({ name: "list", path: "/l" }, { parent: "users" });
         },
         '[router.addRoute] Route "users.list" already exists',
+      ],
+      [
+        "add under { parent }: a parent the table does not hold",
+        (api) => {
+          api.add({ name: "x", path: "/x" }, { parent: "ghost" });
+        },
+        '[router.addRoute] Parent route "ghost" does not exist',
       ],
       [
         "add: one name twice",
@@ -578,7 +586,7 @@ describe("bare core matches the validated build, message for message (#1896)", (
       [false, true].map((validated) => answerOver(TABLE, validated, run));
 
     it("covers every case", () => {
-      expect(CASES).toHaveLength(14);
+      expect(CASES).toHaveLength(15);
     });
 
     it.each(CASES)("%s", (_label, run, refusal) => {

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
 
-import type { Router } from "@real-router/core";
+import type { Route, Router } from "@real-router/core";
 import type { RoutesApi } from "@real-router/core/api";
 
 /**
@@ -99,6 +99,50 @@ describe("routes validators — through the doors", () => {
           },
         ]);
       }).not.toThrow();
+    });
+  });
+
+  describe("add and replace — children that are no array", () => {
+    // ⚑ Bare core takes each of these values for no children. Any other value
+    // that is no array fails in core's walk of the batch, before the plugin.
+    describe.each<[string, (batch: Route[]) => void]>([
+      [
+        "add",
+        (batch) => {
+          routes.add(batch);
+        },
+      ],
+      [
+        "add under { parent }",
+        (batch) => {
+          routes.add(batch, { parent: "home" });
+        },
+      ],
+      [
+        "replace",
+        (batch) => {
+          routes.replace(batch);
+        },
+      ],
+    ])("%s", (_door, hand) => {
+      it.each([
+        [null, "null"],
+        [false, "boolean"],
+        [0, "number"],
+        ["", "string"],
+      ])("refuses %j, at the top and nested", (children, described) => {
+        const route = { name: "leaf", path: "/leaf", children } as never;
+        const refusal = new TypeError(
+          `[router.addRoute] Route "leaf" children must be an array, got ${described}`,
+        );
+
+        expect(() => {
+          hand([route]);
+        }).toThrow(refusal);
+        expect(() => {
+          hand([{ name: "top", path: "/top", children: [route] }]);
+        }).toThrow(refusal);
+      });
     });
   });
 
