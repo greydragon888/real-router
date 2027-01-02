@@ -22526,3 +22526,43 @@ With the plugin only:
 - `setRootPath`, `update`, `remove` and `start()` take no batch, and each asks the rules that its own change can break. A new rule on the built table is put there by hand.
 - `children` that is truthy and cannot be iterated, as `{}`, `true` or `5`, throws the engine's own `TypeError` at all three doors, out of core's walk of the batch, with the plugin and without it. TypeScript refuses such a value.
 - No test fails when a rule is written at one door again: the behaviour is the same until a door is forgotten. What holds it is the shape: no function that asks the names of a batch is exported.
+
+## Under `strict` the form of a path is a part of the walk (#3520, 2027-01-02)
+
+### Problem
+
+Under `trailingSlash: "strict"` a path with a trailing slash and the path without one are two URLs, and `buildPath` prints the one that the route declares (#2017). The matcher asked for the form too late. The walk took the first route on the path, and `match()` then compared the form of that route with the form of the URL. Where the two differed no other route was asked, and the URL opened nothing:
+
+- **A page with an index child at `"/"`.** `users /users` and its child `list /` print `/users` and `/users/`. `navigate("users")` put `/users` in the address bar, and a reload, a link from outside and a clone on the server answered it with a 404. `getRoutesApi(router).replace()` matches the path of the page shown again, so with the same table it took the user to the 404 without a reload.
+- **A catch-all behind a route of the other form.** With `about /about/` and `rest /*rest`, the walk came to `about` for `/about`, and `rest`, which prints that URL, was not asked. A nearer catch-all hid a wider one the same way: `/docs/intro` beside `/docs/*page/` and `/*rest`.
+
+The issue reports the first group. The second one came out of the table of URLs that the fix was chosen by.
+
+### Solution
+
+The form goes down the walk beside the path, as the set of declined routes does (#3017), and a route of the other form is no route there.
+
+- `endpointOf` asks the index children of a node from the innermost one up, then the node's own route.
+- `#matchSplat` takes a catch-all of the form alone.
+- The static cache has one route per path. Where that one has the other form, the walk looks for another.
+
+What follows a dead end is as it was: the fallback to a catch-all of Matching #8, #24 and #26. Registration does not read `trailingSlash`, so two pages at `/x` and `/x/` are refused in every mode. Matching #35 states the rule.
+
+### Why
+
+- **Rejected: a climb after the walk,** the fix that the issue tried. It asks the page above the index child, and no catch-all. Over 1512 small tables and 3024 URLs, 840 URLs that a route prints opened nothing before the fix, 336 with the climb and none now.
+- **Rejected: a second walk without the route found,** as for a URL that a codec declined. That walk asks the catch-alls alone: beside `users /users/`, with `item /:id` under `rest /*rest`, it takes `/users` to `rest`, and the walk with the form to `rest.item`.
+- **Rejected: a trie of one form, by the option.** Registration would read the option, and a table refused under one mode would be taken under another.
+- **Vue Router opens the same pages** under `strict: true` (5.7.7, measured): `/users` the page, `/users/` its index child, `/about` the catch-all. React Router 8.5.5 and TanStack Router 1.172.1 have no such option, and both forms open the index child there.
+
+### What an app sees change
+
+- `/users` opens `users` where it was a 404: the guards of the page run, and its loaders.
+- `/about` opens the catch-all where it was a 404.
+- An application that answers a 404 with a redirect to the other form of the URL meets no 404 at these two. A page that sends its URL on declares `forwardTo: "users.list"`, and `/users` opens `users.list` at `/users/` (with `rewritePathOnMatch`, on by default). `throw noMatch()` from the `decodeParams` of the page keeps the 404, unless a catch-all takes the URL.
+- Under navigation-plugin a plain `<a href="/users">` stays in the app. No route matched, so the browser loaded the document, and a redirect of the server could take the visitor to `/users/` (Chromium 160).
+- Where a host serves the HTML of `/users/` at `/users`, hydration ends on `users`, the page of the address. With `allowNotFound: false` the move was refused, and the page of the server stayed (Chromium 160).
+
+### What it leaves
+
+- `/about` opens nothing beside `about /about/` and `page /:slug`, though `page` prints it for the slug `about`. A static segment keeps the path from a param beside it in every mode (Matching #27). Vue Router opens `page`.
