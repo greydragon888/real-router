@@ -7,6 +7,224 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2027-01-02]
 
+### @real-router/angular@0.33.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from an `<a realLink [hash]>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<a realLink [routeName]="'users'" [hash]="'team'">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `realLink` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<a realLink [routeName]="'users.index'" [hash]="'team'">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/browser-plugin@0.32.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Keep one history entry for the two pages of a URL ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  Two pages can stand at one URL: an index route and its parent, for example, or a page and the 404 that it showed in its own place with `navigateToNotFound()`. `@real-router/core` opens the one from the other now, and the two share a history entry:
+
+  - `navigate()` from one to the other replaces the entry, as a click on a link to the current URL does in a browser, and Back goes to the entry before it. From an index route to its parent, or back, a `hash` that the page does not have adds an entry, for that is another URL. With `replace: true` or `reload: true` it adds none.
+  - A Back or a Forward that stays at the URL keeps the page shown, whichever of the two the entry recorded: the Back that closes a dialog over a 404, for one. Onto an entry that recorded a route other than the one shown, such a step reported `SAME_STATES` to `onTransitionError`. It reports nothing now.
+
+  **Breaking Change:**
+
+  - With `force: true`, `navigate()` from an index route to its parent, or back, added an entry, so Back stayed at the URL. It adds none now, with `replace: false` too. `state.transition.replace` is not set for it: a subscriber that counts entries tells it by the two routes, another `name` at the same `path`, with no new `hash`.
+  - Under `allowNotFound: true`, Back onto an entry that recorded a 404 showed that 404. At the URL of the page shown, this page stays now. To show the 404 again, call `navigateToNotFound()`.
+
+  Not covered: `navigate()` from one page to the other while a guard or a leave animation holds a Back. It replaces the entry that the Back has reached.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/core@0.198.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open another route at the URL of the page shown ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  Without `reload` or `force`, `navigate()` refused with `SAME_STATES` every navigation to the `path` of the page shown. Two pages can have one path, and the second one did not open. For example:
+
+  - a 404 and the route of its URL. The router starts at `/reports/q3`, which no route matches yet, `getRoutesApi(router).add()` brings the route, and `navigate("report", { id: "q3" })` was refused. So was the way back from a 404 that a page had shown in its own place with `navigateToNotFound()`;
+  - an index route and its parent.
+
+  The name of the route counts too now: these navigations go on, and the guards decide. So do `navigateToDefault()`, and `navigateToState()` and `readPath().navigate()` of `PluginApi`. A navigation to the page shown is refused as before.
+
+  **Breaking Change:**
+
+  - A 404 component that navigates to `previousRoute` by itself goes round with a page that shows this 404 in its own place: the page opens, and shows the 404 again. Leave the way back to the user.
+  - `reload: true` or `force: true`, passed to get past this refusal, can go.
+  - Update the history plugins with core. An earlier `browser-plugin`, `hash-plugin` or `memory-plugin` adds a history entry when the router goes from an index route to its parent, or back.
+
+### @real-router/hash-plugin@0.22.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Keep one history entry for the two pages of a URL ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  Two pages can stand at one URL: an index route and its parent, for example, or a page and the 404 that it showed in its own place with `navigateToNotFound()`. `@real-router/core` opens the one from the other now, and the two share a history entry:
+
+  - `navigate()` from one to the other replaces the entry, as a click on a link to the current URL does in a browser, and Back goes to the entry before it. From an index route to its parent, or back, a non-empty `hash` adds an entry, though the plugin ignores the option. With `replace: true` or `reload: true` it adds none.
+  - A Back or a Forward that stays at the URL keeps the page shown, whichever of the two the entry recorded: the Back that closes a dialog over a 404, for one. Onto an entry that recorded a route other than the one shown, such a step reported `SAME_STATES` to `onTransitionError`. It reports nothing now.
+  - In Chromium and WebKit, a click on a plain `<a href="#/…">` to the URL opens the page of the URL over the other one. It ended in `SAME_STATES`. Firefox fires no event for such a click, and the page shown stays.
+
+  **Breaking Change:**
+
+  - With `force: true`, `navigate()` from an index route to its parent, or back, added an entry, so Back stayed at the URL. It adds none now, with `replace: false` too. `state.transition.replace` is not set for it: a subscriber that counts entries tells it by the two routes, another `name` at the same `path`.
+  - Under `allowNotFound: true`, Back onto an entry that recorded a 404 showed that 404. At the URL of the page shown, this page stays now. To show the 404 again, call `navigateToNotFound()`.
+  - At the URL of the page shown, a Back or a Forward onto an entry with a `null` state kept this page. It opens the page of the URL now, as a click on a link does, which leaves such an entry. Give the entry of a dialog a state of its own: `history.pushState({ dialog: true }, "")`.
+
+  Not covered: `navigate()` from one page to the other while a guard or a leave animation holds a Back. It replaces the entry that the Back has reached.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/memory-plugin@0.8.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Keep one history entry for an index route and its parent ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  The two have one path under the default `trailingSlash`, and `@real-router/core` opens the one from the other now. The navigation overwrites the entry of that path, and `back()` goes to the one before it, whichever of the two is shown.
+
+  **Breaking Change:** with `force: true` or `reload: true`, this navigation added an entry and dropped the ones after it, so `back()` stayed at the path. It overwrites the entry now, with `replace: false` too, and `forward()` still has the ones after it.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/navigation-plugin@0.25.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Keep one history entry for the two pages of a URL ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  Two pages can stand at one URL: an index route and its parent, for example, or a page and the 404 that it showed in its own place with `navigateToNotFound()`. `@real-router/core` opens the one from the other now, and the two share a history entry:
+
+  - `navigate()` from one to the other replaces the entry, as a click on a link to the current URL does in a browser: `navigationType` is `"replace"` (`"reload"` with `reload: true`), `direction` is `"unknown"`, and Back goes to the entry before it. From an index route to its parent, or back, a `hash` that the page does not have makes it a push, for that is another URL, unless it carries `replace: true` or `reload: true`.
+  - `history.pushState()` and `replaceState()` of the URL in view, and a Back or a Forward that stays at the URL, keep the page shown: a dialog over a 404, for one. Where the URL opens the other page, `onTransitionError` heard a `SAME_STATES` for each of them, and hears none now.
+  - A plain link to the URL, a GET form and `location.assign()` open the page of the URL over the other one. They ended in `SAME_STATES`, and the page shown stayed. Under `browser-plugin` the browser loads the document for them. The browser decides whether one adds an entry: a GET form does.
+
+  **Breaking Change:** with `force: true`, `navigate()` from an index route to its parent, or back, published `navigationType: "push"` and `direction: "forward"`, though it added no entry. It publishes `"replace"` and `"unknown"` now, with `replace: false` too. `state.transition.replace` is not set for it.
+
+  Not covered: `navigate()` from one page to the other while a guard or a leave animation holds a Back. It takes the entry that the Back has reached.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/preact@0.35.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/react@0.49.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/solid@0.36.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/svelte@0.35.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+### @real-router/vue@0.36.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
+
 ### @real-router/core@0.197.1
 
 ### Patch Changes
