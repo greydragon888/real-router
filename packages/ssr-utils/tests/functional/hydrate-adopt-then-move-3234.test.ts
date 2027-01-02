@@ -2190,6 +2190,10 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
     ])(
       "rejects, and reports it once, when a Back the router refuses comes %s",
       async (_when, waits) => {
+        // The Back comes while the guard decides, however slow the machine is.
+        const undecided = (): Promise<boolean> =>
+          new Promise<boolean>(() => undefined);
+
         // A run of entries the plugin wrote: home, then the page reloaded.
         history.replaceState(null, "", "/");
 
@@ -2207,14 +2211,14 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
             }
 
             if (route.name === "product") {
-              return { ...route, canActivate: () => later };
+              return { ...route, canActivate: () => undecided };
             }
 
             return route.name === "products"
               ? {
                   ...route,
                   canActivate: () => (toState: State) =>
-                    toState.search.page === undefined ? true : later(),
+                    toState.search.page === undefined ? true : undecided(),
                 }
               : route;
           }),

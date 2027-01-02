@@ -40,6 +40,19 @@ const PERSISTED_NOT_FOUND = {
   path: "/nope",
 };
 
+/**
+ * Lets a traversal land, and the return of a refused one. jsdom makes each in
+ * two `setImmediate` tasks, and a timer of some milliseconds can fire between
+ * them on a busy machine.
+ */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 8; i++) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+};
+
 let mockedBrowser: Browser;
 let router: Router | undefined;
 
@@ -58,7 +71,7 @@ async function startWith(allowNotFound: boolean): Promise<Router> {
 async function popstateTo(state: unknown, url: string): Promise<void> {
   globalThis.history.replaceState({}, "", url);
   globalThis.dispatchEvent(new PopStateEvent("popstate", { state }));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
 }
 
 describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
@@ -165,7 +178,7 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
 
     async function travel(distance: number): Promise<void> {
       globalThis.history.go(distance);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await settle();
     }
 
     it.each([true, false])(
@@ -213,7 +226,7 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
       globalThis.dispatchEvent(
         new PopStateEvent("popstate", { state: globalThis.history.state }),
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await settle();
 
       expect(live.getState()).toBe(shown);
       expect(commits).toStrictEqual([]);
@@ -227,7 +240,7 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
       // and the entry records nothing yet, so the route opens.
       globalThis.history.pushState(null, "", "/users/view/1#main");
       globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await settle();
 
       expect(live.getState()?.name).toBe("view");
 
@@ -293,13 +306,13 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
     for (const url of ["/gone-1", "/gone-2"]) {
       globalThis.history.pushState(null, "", url);
       globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await settle();
     }
 
     expect(live.getState()?.path).toBe("/gone-2");
 
     globalThis.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
 
     expect(live.getState()).toMatchObject({
       name: "@@router/UNKNOWN_ROUTE",
