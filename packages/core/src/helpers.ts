@@ -813,6 +813,40 @@ export function adoptForeignTransition(
 }
 
 /**
+ * The caller's `signal` slot, read OWN and once (#2132).
+ *
+ * ⚑ The gate the five sibling flags carry inline at the entry — this one needs
+ * its own home because it is read somewhere else. The copy deliberately skips
+ * `signal` without reading it (#1717), and the entry reads the slot ABOVE the
+ * copy by #1817's order, so this read asks the CALLER's object rather than
+ * core's, where an inherited `signal` would cancel a navigation nobody asked to
+ * cancel.
+ *
+ * ⚠ Its own function because the branch pushes `executeNavigation` past the
+ * cognitive-complexity gate inline — inlining it back reds lint.
+ *
+ * @internal
+ */
+export function ownSignal(opts: NavigationOptions): AbortSignal | undefined {
+  return hasOwn(opts, SIGNAL_KEY) ? opts.signal : undefined;
+}
+
+/**
+ * One own-gated flag of `NavigationOptions` (#2132).
+ *
+ * ⚑ A function rather than five inline ternaries because inline they push
+ * `executeNavigation` from 15 to 20 on the cognitive-complexity gate. It returns
+ * a VALUE and allocates nothing — the shape the entry's own docblock warns about
+ * is a helper returning the whole block, which has to allocate a record.
+ */
+export function ownFlag<K extends keyof NavigationOptions>(
+  opts: NavigationOptions,
+  key: K,
+): NavigationOptions[K] | undefined {
+  return hasOwn(opts, key) ? opts[key] : undefined;
+}
+
+/**
  * Core's own copy of the caller's `NavigationOptions`, made once at the entry
  * door (#1962) — every own enumerable key, minus `signal`, into a frozen record.
  *
@@ -866,40 +900,6 @@ export function adoptForeignTransition(
  *
  * @internal
  */
-/**
- * The caller's `signal` slot, read OWN and once (#2132).
- *
- * ⚑ The gate the five sibling flags carry inline at the entry — this one needs
- * its own home because it is read somewhere else. The copy deliberately skips
- * `signal` without reading it (#1717), and the entry reads the slot ABOVE the
- * copy by #1817's order, so this read asks the CALLER's object rather than
- * core's, where an inherited `signal` would cancel a navigation nobody asked to
- * cancel.
- *
- * ⚠ Its own function because the branch pushes `executeNavigation` past the
- * cognitive-complexity gate inline — inlining it back reds lint.
- *
- * @internal
- */
-export function ownSignal(opts: NavigationOptions): AbortSignal | undefined {
-  return hasOwn(opts, SIGNAL_KEY) ? opts.signal : undefined;
-}
-
-/**
- * One own-gated flag of `NavigationOptions` (#2132).
- *
- * ⚑ A function rather than five inline ternaries because inline they push
- * `executeNavigation` from 15 to 20 on the cognitive-complexity gate. It returns
- * a VALUE and allocates nothing — the shape the entry's own docblock warns about
- * is a helper returning the whole block, which has to allocate a record.
- */
-export function ownFlag<K extends keyof NavigationOptions>(
-  opts: NavigationOptions,
-  key: K,
-): NavigationOptions[K] | undefined {
-  return hasOwn(opts, key) ? opts[key] : undefined;
-}
-
 export function adoptNavigationOptions(
   opts: NavigationOptions,
 ): Readonly<NavigationOptions> {
@@ -1135,33 +1135,6 @@ export function adoptChannel<
 }
 
 /**
- * Withholds `UNSAFE_KEY` from a bag core BUILT and is about to hand to
- * application code (#1904).
- *
- * `matchPath` parses the query out of the URL itself, and the parser creates
- * that own key deliberately (#855 / #1293) — writing it any other way would
- * swap the parsed object's own prototype. The published channels drop it much
- * further down, at `normalizeChannel`, which leaves two seams ABOVE the drop
- * holding a container core will not publish: a route's `decodeParams`, and
- * every `forwardState` interceptor on the URL direction.
- *
- * ⚑ The reason is the CONSUMER's merge, not core's own write. `putField` stores
- * the name perfectly well; what it cannot make safe is the next hop, where
- * `Object.assign` / a `for…in` copy / `dst[key] = value` reaches the inherited
- * setter and replaces that target's prototype instead of adding an entry —
- * silently, and from a bare URL (`?__proto__` parses to `null`,
- * `?__proto__=1&__proto__=2` to an array; a plain string value is inert). Same
- * rule, same words, as `getDependenciesApi.getAll`: a single read hands back a
- * VALUE, a door like this hands back a CONTAINER someone will merge.
- *
- * ⚠ NOT applied in the parser. Its `defineProperty` write must stay, or the
- * parse itself swaps a prototype — the drop belongs at the door, not at the
- * construction.
- *
- * Returns the input untouched, with no allocation, when the key is absent —
- * which is every ordinary URL, so the common path pays one `hasOwn`.
- */
-/**
  * Remove `UNSAFE_KEY` from an object core JUST allocated for a hand-out (#1957).
  *
  * The sibling of {@link withoutUnsafeKey}, and the split between them is which
@@ -1273,7 +1246,28 @@ export function copyOwnData<T>(field: string, bag: T): T {
 }
 
 /**
- * The bag without `UNSAFE_KEY`, or the bag itself when it does not carry one.
+ * Withholds `UNSAFE_KEY` from a bag core BUILT and is about to hand to
+ * application code (#1904).
+ *
+ * `matchPath` parses the query out of the URL itself, and the parser creates
+ * that own key deliberately (#855 / #1293) — writing it any other way would
+ * swap the parsed object's own prototype. The published channels drop it much
+ * further down, at `normalizeChannel`, which leaves two seams ABOVE the drop
+ * holding a container core will not publish: a route's `decodeParams`, and
+ * every `forwardState` interceptor on the URL direction.
+ *
+ * ⚑ The reason is the CONSUMER's merge, not core's own write. `putField` stores
+ * the name perfectly well; what it cannot make safe is the next hop, where
+ * `Object.assign` / a `for…in` copy / `dst[key] = value` reaches the inherited
+ * setter and replaces that target's prototype instead of adding an entry —
+ * silently, and from a bare URL (`?__proto__` parses to `null`,
+ * `?__proto__=1&__proto__=2` to an array; a plain string value is inert). Same
+ * rule, same words, as `getDependenciesApi.getAll`: a single read hands back a
+ * VALUE, a door like this hands back a CONTAINER someone will merge.
+ *
+ * ⚠ NOT applied in the parser. Its `defineProperty` write must stay, or the
+ * parse itself swaps a prototype — the drop belongs at the door, not at the
+ * construction.
  *
  * ⚑ The `hasOwn` gate is what makes this affordable at its two seams — the
  * `forwardState` chain and `matchPath`'s decode — a clean bag is returned BY

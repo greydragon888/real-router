@@ -160,8 +160,8 @@ function pathPartOf(rootPath: string): string {
  *
  * ⚠ "the only one that applied" is about the three whole-tree ops, not about
  * the six doors: `add` proceeds with no check at all and `update` proceeds after
- * a log. Their in-flight policy is deliberately different — see the CRUD table
- * in `packages/core/CLAUDE.md`.
+ * a log. Their in-flight policy is deliberately different — see "Route CRUD
+ * during active navigation" in the `CLAUDE.md` beside this file.
  *
  * ⚠ The refusal is `logger.error` + no-op, NOT a throw, and that follows the
  * family's own rule rather than `setRootPath`'s neighbours on `PluginApi`: a

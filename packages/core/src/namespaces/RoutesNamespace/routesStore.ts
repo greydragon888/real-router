@@ -56,9 +56,9 @@ import type { RouteConfig, RoutesDependencies } from "./types";
 const atRouter = raiser("router");
 const atAddRoute = raiser("router", "addRoute");
 
-/** Captured like the deciding seven, but this one BUILDS the guarantee (#2072). */
 /**
- * Captured at module load: `freeze`.
+ * Captured at module load, like the deciding seven, but this one BUILDS the
+ * guarantee (#2072).
  *
  * ⚑ A guard is only as strong as the intrinsic it reads WHEN IT RUNS, and an
  * application can re-point `Object.freeze` after boot — a freeze that reads the
@@ -1193,23 +1193,6 @@ export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
 }
 
 /**
- * COMMIT core for `update()` — the field-patch counterpart to
- * {@link adoptRouteArtifacts} (add/replace) and {@link resetStore} (clear),
- * co-located here with them. Stays **NO_TREE_REBUILD**: a per-field patch that
- * never rebuilds the tree/matcher (so it must NOT funnel through
- * `adoptRouteArtifacts`).
- *
- * Prepare-then-commit (#951): every throwing step runs in PREPARE, before any
- * store write, so a rejected update leaves the route's prior config fully intact
- * — a `forwardTo` that is async or cyclic (#967) or names no route (#3063), a
- * patch that leaves a forward whose target the URL cannot open (#2572), a
- * guard factory that throws on compile (#956 seam), a throwing custom-field
- * getter, and the #961 handler-limit pre-flight (#1046). Returns the structural
- * fields for the caller's conditional TREE_CHANGED emit, computed from the single
- * destructure here so core invokes each user getter once (#797 / #952
- * `null`-clears-definition-only preserved).
- */
-/**
  * `update` adopts a structural field on the same terms registration does
  * (#1797). `registerSingleRouteHandlers` gates all seven — the two default
  * bags, the two codecs, the two guard factories and `forwardTo` — on
@@ -1249,6 +1232,23 @@ function adoptRouteBag<T extends object>(
   return value == null ? value : copyOwnData(field, value);
 }
 
+/**
+ * COMMIT core for `update()` — the field-patch counterpart to
+ * {@link adoptRouteArtifacts} (add/replace) and {@link resetStore} (clear),
+ * co-located here with them. Stays **NO_TREE_REBUILD**: a per-field patch that
+ * never rebuilds the tree/matcher (so it must NOT funnel through
+ * `adoptRouteArtifacts`).
+ *
+ * Prepare-then-commit (#951): every throwing step runs in PREPARE, before any
+ * store write, so a rejected update leaves the route's prior config fully intact
+ * — a `forwardTo` that is async or cyclic (#967) or names no route (#3063), a
+ * patch that leaves a forward whose target the URL cannot open (#2572), a
+ * guard factory that throws on compile (#956 seam), a throwing custom-field
+ * getter, and the #961 handler-limit pre-flight (#1046). Returns the structural
+ * fields for the caller's conditional TREE_CHANGED emit, computed from the single
+ * destructure here so core invokes each user getter once (#797 / #952
+ * `null`-clears-definition-only preserved).
+ */
 export function commitRouteUpdate<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
   lifecycle: RouteLifecycleNamespace<Dependencies>,

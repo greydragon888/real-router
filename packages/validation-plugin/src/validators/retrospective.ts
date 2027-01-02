@@ -223,19 +223,9 @@ export function validateLimitsConsistency(
 // =============================================================================
 
 /**
- * Validates that a resolved defaultRoute name points to a route that exists
- * in the tree. Called at two places:
- *
- *   1. At plugin registration (retrospective) — with the static string value
- *      of options.defaultRoute, if any.
- *   2. At runtime inside resolveDefault() — with the return value of a
- *      DefaultRouteCallback, on every navigateToDefault(). (`start()` has no
- *      `defaultRoute` fallback — measured, it consults the option zero times.)
- *
- * No-op for empty string (means "no default configured" — handled upstream by
- * NavigationNamespace.navigateToDefault).
+ * Shared predicate; each door owns its own head, so no prefix travels as data.
+ * An empty string means no default is configured, and names nothing to check.
  */
-/** Shared predicate; each door owns its own head, so no prefix travels as data. */
 function namesNoRoute(
   routeName: unknown,
   lookup: RouteLookup,

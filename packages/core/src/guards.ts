@@ -75,19 +75,6 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // ============================================================================
 
 /**
- * Refuses a route name that is not a string, naming the DOOR (#1896 / #1888).
- *
- * A route name reaches core's tables as a property key, so `ToPropertyKey`
- * coerces anything else — which makes a non-string a call into application code
- * and, where two stores disagree about the key, a registration that reports as
- * present and never runs.
- *
- * The wording is `@real-router/validation-plugin`'s `validateRouteName`, byte
- * for byte, including its `typeof` quirks (`typeof null === "object"`), so the
- * no-plugin error matches the with-plugin one. Pinned by that package's
- * `bare-core-message-parity` suite.
- */
-/**
  * The seven names the emitter can ever dispatch, derived from the constant that
  * declares them — not a second hand-written list (#1888).
  */
@@ -111,33 +98,6 @@ export function assertEventNameIsValid(eventName: unknown): void {
   }
 }
 
-/**
- * Refuses an interceptor core cannot run (#2088). An always-on guard, and it
- * meets BOTH halves of the criterion `CLAUDE.md` states for one.
- *
- * `addInterceptor` keys its map by whatever it is handed and nothing ever wraps
- * an entry under a name no seam reads, so a typo registers cleanly, never fires,
- * and hands back a working `Unsubscribe` — silent corruption in what the
- * application ships, with a green suite (a). A non-function is worse-shaped: it
- * is admitted here and thrown from whichever navigation reaches the seam first,
- * which is the deferred crash (b). Both live on one call, so the guard takes
- * both; refusing the name alone would leave the same door half-open.
- *
- * ⚑ Membership is asked of {@link SEAM}, the object the wrappers take their own
- * names from — so the set that decides is the set that acts, and there is no
- * second list to keep in step.
- *
- * ⚠ Nothing here COERCES the name, and both halves of that are load-bearing.
- * `hasOwn` performs `ToPropertyKey`, so without the `typeof` term an object
- * whose `toString` returns `"forwardState"` would be ADMITTED as that seam; and
- * the message renders a non-string by its type rather than through `String()`,
- * which would call the same `toString` one line later. A diagnostic must not be the
- * thing that runs application code.
- *
- * Core is the only publisher of this refusal. A mirror in `validation-plugin`
- * would be a second copy of a set core owns at RUNTIME, with nothing holding the
- * two together — the shape #2088 exists to remove.
- */
 /**
  * Refuses a non-function event listener (#2088).
  *
@@ -174,6 +134,33 @@ export function assertTreeChangeListener(handler: unknown): void {
   }
 }
 
+/**
+ * Refuses an interceptor core cannot run (#2088). An always-on guard, and it
+ * meets BOTH halves of the criterion `CLAUDE.md` states for one.
+ *
+ * `addInterceptor` keys its map by whatever it is handed and nothing ever wraps
+ * an entry under a name no seam reads, so a typo registers cleanly, never fires,
+ * and hands back a working `Unsubscribe` — silent corruption in what the
+ * application ships, with a green suite (a). A non-function is worse-shaped: it
+ * is admitted here and thrown from whichever navigation reaches the seam first,
+ * which is the deferred crash (b). Both live on one call, so the guard takes
+ * both; refusing the name alone would leave the same door half-open.
+ *
+ * ⚑ Membership is asked of {@link SEAM}, the object the wrappers take their own
+ * names from — so the set that decides is the set that acts, and there is no
+ * second list to keep in step.
+ *
+ * ⚠ Nothing here COERCES the name, and both halves of that are load-bearing.
+ * `hasOwn` performs `ToPropertyKey`, so without the `typeof` term an object
+ * whose `toString` returns `"forwardState"` would be ADMITTED as that seam; and
+ * the message renders a non-string by its type rather than through `String()`,
+ * which would call the same `toString` one line later. A diagnostic must not be the
+ * thing that runs application code.
+ *
+ * Core is the only publisher of this refusal. A mirror in `validation-plugin`
+ * would be a second copy of a set core owns at RUNTIME, with nothing holding the
+ * two together — the shape #2088 exists to remove.
+ */
 export function assertInterceptableSeam(method: unknown, fn: unknown): void {
   if (typeof method !== "string" || !hasOwn(SEAM, method)) {
     throw atAddInterceptor.type`Invalid method: ${
@@ -209,6 +196,19 @@ export function assertCheckPosition(position: unknown, check: unknown): void {
   }
 }
 
+/**
+ * Refuses a route name that is not a string, naming the DOOR (#1896 / #1888).
+ *
+ * A route name reaches core's tables as a property key, so `ToPropertyKey`
+ * coerces anything else — which makes a non-string a call into application code
+ * and, where two stores disagree about the key, a registration that reports as
+ * present and never runs.
+ *
+ * The wording is `@real-router/validation-plugin`'s `validateRouteName`, byte
+ * for byte, including its `typeof` quirks (`typeof null === "object"`), so the
+ * no-plugin error matches the with-plugin one. Pinned by that package's
+ * `bare-core-message-parity` suite.
+ */
 export function assertRouteNameIsString(
   name: unknown,
   methodName: string,
@@ -495,24 +495,6 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-/**
- * Validates a caller's logger config and hands back CORE'S OWN copy of it
- * (#1814 / #1842).
- *
- * ⚑ It RETURNS rather than only asserting, and that is the fix rather than a
- * signature preference. Asserting only leaves the caller's bag read by TWO
- * independent readers — this guard, then `RouterLogger.configure` — free to
- * disagree about own-ness (`in` against `hasOwn`) and free to be handed
- * different values on their two reads, so the `typeof` gate here need not cover
- * what `configure` stores. Returning collapses them to one reader.
- * `logger-config-read-once-1814.test.ts` owns the read count;
- * `packages/core/CLAUDE.md` "Supported Input Shapes" settles the own-ness
- * question, own-enumerable-only.
- *
- * The rule applied is core's own, from `src/engine/CLAUDE.md`: *a guard that
- * admits by a computed key must hand the KEY downstream, never the value it
- * computed it from.* Here it hands the whole validated record.
- */
 /** Own-only, and the ONE membership predicate the whole guard uses (#1814). */
 function assertNoUnknownKeys(obj: Record<string, unknown>): void {
   for (const key of objectKeys(obj)) {
@@ -564,6 +546,24 @@ function readCallbackIgnoresLevel(
   return flag;
 }
 
+/**
+ * Validates a caller's logger config and hands back CORE'S OWN copy of it
+ * (#1814 / #1842).
+ *
+ * ⚑ It RETURNS rather than only asserting, and that is the fix rather than a
+ * signature preference. Asserting only leaves the caller's bag read by TWO
+ * independent readers — this guard, then `RouterLogger.configure` — free to
+ * disagree about own-ness (`in` against `hasOwn`) and free to be handed
+ * different values on their two reads, so the `typeof` gate here need not cover
+ * what `configure` stores. Returning collapses them to one reader.
+ * `logger-config-read-once-1814.test.ts` owns the read count;
+ * `packages/core/CLAUDE.md` "Supported Input Shapes" settles the own-ness
+ * question, own-enumerable-only.
+ *
+ * The rule applied is core's own, from `src/engine/CLAUDE.md`: *a guard that
+ * admits by a computed key must hand the KEY downstream, never the value it
+ * computed it from.* Here it hands the whole validated record.
+ */
 export function assertLoggerConfig(config: unknown): Partial<LoggerConfig> {
   if (typeof config !== "object" || config === null) {
     throw atRouter.type`Logger config must be an object`;

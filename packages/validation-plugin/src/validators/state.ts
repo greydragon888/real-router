@@ -117,11 +117,6 @@ export function validateAreStatesEqualArgs(
 }
 
 /**
- * `isState` on the caller's object. It reads the object, and a read that
- * throws — a getter, a `Proxy` trap — is refused, with what it threw as
- * `cause` (#3240).
- */
-/**
  * The params defect of a state `isState` refuses for a params value alone: with
  * its params emptied, the state passes. Read again, on the refusal path only;
  * `undefined` when a read throws.
@@ -138,6 +133,11 @@ function stateParamsDefect(state: unknown): ParamsDefect | undefined {
   }
 }
 
+/**
+ * `isState` on the caller's object. It reads the object, and a read that
+ * throws — a getter, a `Proxy` trap — is refused, with what it threw as
+ * `cause` (#3240).
+ */
 function judgeState(
   value: unknown,
   label: "state1" | "state2",

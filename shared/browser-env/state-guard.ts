@@ -342,21 +342,6 @@ function isRequiredFields(obj: Record<string, unknown>): boolean {
 }
 
 /**
- * Type guard for State. Performs the required-field check (`name` via
- * `isRouteName`, `path` is a string, `params` via `isParams`) — the "Strict" in
- * the name is historical: there is no deeper meta-field validation, and `meta.id`
- * is intentionally NOT type-checked (history.state restores serialize it as a
- * string). Re-exported as `isState` by the browser and hash plugins for
- * validating `history.state`.
- *
- * @param value - Value to check
- * @returns true if value has the required State fields with valid types
- *
- * @example
- * isStateStrict({ name: 'home', params: {}, path: '/' }); // true
- * isStateStrict({ name: 'home', params: 'invalid', path: '/' }); // false
- */
-/**
  * What a `history.state` entry must carry to be RESTORABLE — a strict subset of
  * `State`, and deliberately not `State` itself (#1838).
  *
@@ -392,6 +377,21 @@ function isOptionalBag(value: unknown): boolean {
   );
 }
 
+/**
+ * Type guard for State. Performs the required-field check (`name` via
+ * `isRouteName`, `path` is a string, `params` via `isParams`) — the "Strict" in
+ * the name is historical: there is no deeper meta-field validation, and `meta.id`
+ * is intentionally NOT type-checked (history.state restores serialize it as a
+ * string). Re-exported as `isState` by the browser and hash plugins for
+ * validating `history.state`.
+ *
+ * @param value - Value to check
+ * @returns true if value has the required State fields with valid types
+ *
+ * @example
+ * isStateStrict({ name: 'home', params: {}, path: '/' }); // true
+ * isStateStrict({ name: 'home', params: 'invalid', path: '/' }); // false
+ */
 export function isStateStrict<P extends Params = Params>(
   value: unknown,
 ): value is RestorableEntry<P> {

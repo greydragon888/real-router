@@ -136,9 +136,6 @@ export const EMPTY_SEARCH: Readonly<Record<string, never>> = Object.freeze({});
  * by IDENTITY (#1962). `navigate("b")` is the commonest call in the library, and
  * matching this singleton is what keeps the door's cost on it to one comparison
  * instead of a copy nobody asked for.
- */
-/**
- * The options bag the facade substitutes when the caller passes none.
  *
  * ⚠ **An ordinary `{}`, and the flags read off it are own-gated at the read
  * instead (#2132).** This object reaches the entry unchanged, so an ambient
