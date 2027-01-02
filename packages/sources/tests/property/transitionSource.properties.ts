@@ -623,9 +623,15 @@ describe("createTransitionSource — destroy", () => {
 
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it, and may do so while another transition is
-// in flight (#2779). Each refusal comes from a door of its own.
+// in flight (#2779). Each refusal comes from a door of its own. The page shown is
+// asked for by a plugin: the application's own call cancels the transition
+// (#3513).
 const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
-  SAME_STATES: (router) => router.navigate("home").catch(() => {}),
+  SAME_STATES: (router) =>
+    getPluginApi(router)
+      .readPath("/")
+      .navigate()
+      .catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),
   WRONG_CHANNEL: async (router) => {
     const api = getPluginApi(router);

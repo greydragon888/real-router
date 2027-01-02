@@ -9,9 +9,14 @@ import type { LoggerPluginConfig } from "@real-router/logger-plugin";
 
 // Core reports a failure that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it (#2779). "home" is the committed route, and a
-// key is what names the failure in the error line.
+// key is what names the failure in the error line. A plugin asks for the page
+// shown here: the application's own call cancels the transition (#3513).
 const REFUSALS: Record<string, (router: Router) => Promise<unknown>> = {
-  SAME_STATES: (router) => router.navigate("home").catch(() => {}),
+  SAME_STATES: (router) =>
+    getPluginApi(router)
+      .readPath("/")
+      .navigate()
+      .catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),
   TypeError: (router) => router.navigate("moved").catch(() => {}),
 };
@@ -205,6 +210,23 @@ describe("logger-plugin — a refusal that starts no transition (#2779)", () => 
         ]);
       },
     );
+
+    it("a call for the page shown closes the group of the transition it cancels (#3513)", async () => {
+      const outcome = await heldTransition(window, (router) =>
+        router.navigate("home").catch(noop),
+      );
+
+      expect(outcome).toStrictEqual([
+        "group Router transition",
+        "log [logger-plugin] Transition: home → users",
+        ...(window === "after the leave"
+          ? ["log [logger-plugin] Leave approved"]
+          : []),
+        "error [logger-plugin] Transition error: SAME_STATES",
+        "warn [logger-plugin] Transition cancelled (T)",
+        "groupEnd undefined",
+      ]);
+    });
   });
 
   it("a SAME_STATES refusal equal to the transition in flight in all but its context leaves its group open", async () => {

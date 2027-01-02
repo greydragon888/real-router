@@ -29,6 +29,7 @@ import type { Router, State } from "@real-router/core";
 
 const REFUSALS = [
   "SAME_STATES",
+  "SAME_STATES at navigateToState",
   "ROUTE_NOT_FOUND",
   "ROUTE_NOT_FOUND at navigateToState",
   "WRONG_CHANNEL",
@@ -195,6 +196,15 @@ function createHarness(): Harness {
 
         break;
       }
+      case "SAME_STATES at navigateToState": {
+        const committed = router.getState();
+
+        if (committed !== undefined) {
+          void api.navigateToState(committed).catch(noop);
+        }
+
+        break;
+      }
       case "ROUTE_NOT_FOUND": {
         void router.navigate("nowhere").catch(noop);
 
@@ -318,39 +328,47 @@ describe("a transition's own TRANSITION_ERROR is told apart by its context (#277
 
   // The property is vacuous unless a refusal can land inside a parked
   // transition and reach `TRANSITION_ERROR`; this pins both, kind by kind.
-  it("POSITIVE CONTROL — every refusal in REFUSALS is reported while a parked transition stays in flight", async () => {
-    const harness = createHarness();
-    const { router } = harness;
+  it.each(REFUSALS)(
+    "POSITIVE CONTROL — a %s refusal is reported while a transition is parked",
+    async (refusal) => {
+      const harness = createHarness();
+      const { router } = harness;
 
-    await router.start("/");
-    await harness.run({
-      kind: "navigate",
-      to: "a",
-      park: true,
-      failRead: undefined,
-    });
-    await settle();
+      await router.start("/");
+      await harness.run({
+        kind: "navigate",
+        to: "a",
+        park: true,
+        failRead: undefined,
+      });
+      await settle();
 
-    expect(getInternals(router).isTransitioning()).toBe(true);
+      expect(getInternals(router).isTransitioning()).toBe(true);
 
-    for (const refusal of REFUSALS) {
       const before = harness.errors();
 
       await harness.run({ kind: "refuse", refusal });
       await settle();
 
+      // A call for the page shown ends the transition that leaves it (#3513).
+      const staysInFlight = refusal !== "SAME_STATES";
+
       expect(harness.errors()).toBe(before + 1);
-      expect(getInternals(router).isTransitioning()).toBe(true);
-      expect(harness.referenceInFlight()).toBe(true);
-    }
+      expect(getInternals(router).isTransitioning()).toBe(staysInFlight);
+      expect(harness.referenceInFlight()).toBe(staysInFlight);
 
-    await harness.run({ kind: "verdict", verdict: "allow" });
-    await settle();
+      await harness.run({ kind: "verdict", verdict: "allow" });
+      await settle();
 
-    expect(getInternals(router).isTransitioning()).toBe(false);
-    expect(harness.referenceInFlight()).toBe(false);
+      expect(getInternals(router).isTransitioning()).toBe(false);
+      expect(harness.referenceInFlight()).toBe(false);
 
-    router.stop();
+      router.stop();
+    },
+  );
+
+  it("the control above covers every refusal", () => {
+    expect(REFUSALS).toHaveLength(6);
   });
 
   // Every read of the signal is a point the transition can fail at; past the

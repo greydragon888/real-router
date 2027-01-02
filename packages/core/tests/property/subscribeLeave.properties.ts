@@ -270,13 +270,19 @@ describe("subscribeLeave() properties", () => {
     );
 
     // item 7 — SIGNAL_ABORT_PROPAGATES. N pending async leave listeners × every
-    // cancel source (supersede / stop / dispose / external opts.signal) → each of
-    // the PARKED navigation's captured signals aborts (read the listener's signal,
-    // not just the behavioral rejection).
+    // cancel source (supersede / a call for the page shown / stop / dispose /
+    // external opts.signal) → each of the PARKED navigation's captured signals
+    // aborts (read the listener's signal, not just the behavioral rejection).
     test.prop(
       [
         fc.integer({ min: 1, max: 5 }),
-        fc.constantFrom("supersede", "stop", "dispose", "external"),
+        fc.constantFrom(
+          "supersede",
+          "page shown",
+          "stop",
+          "dispose",
+          "external",
+        ),
       ],
       { numRuns: NUM_RUNS.standard },
     )(
@@ -309,6 +315,11 @@ describe("subscribeLeave() properties", () => {
         switch (action) {
           case "supersede": {
             router.navigate("c").catch(() => {});
+
+            break;
+          }
+          case "page shown": {
+            router.navigate("a").catch(() => {});
 
             break;
           }

@@ -5,7 +5,7 @@ import { screen, render, act, fireEvent } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { Link, RouterProvider } from "@real-router/react";
+import { Link, RouterProvider, useRouterTransition } from "@real-router/react";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -1029,6 +1029,46 @@ describe("Link component", () => {
       expect(guard).toHaveBeenCalled();
       expect(router.getState()?.name).toBe(initialState?.name);
     });
+  });
+
+  // The visitor opens a page, changes their mind and clicks the link of the page
+  // they are on.
+  it("keeps the page, and ends the transition, when the page shown is clicked while another is on the way (#3513)", async () => {
+    let open!: (allowed: boolean) => void;
+    const Pending = (): ReactNode => (
+      <output>{useRouterTransition().isTransitioning ? "busy" : "idle"}</output>
+    );
+
+    getLifecycleApi(router).addActivateGuard(
+      "one-more-test",
+      () => () =>
+        new Promise<boolean>((resolve) => {
+          open = resolve;
+        }),
+    );
+    render(
+      <>
+        <Link routeName="test">Page shown</Link>
+        <Link routeName="one-more-test">Another page</Link>
+        <Pending />
+      </>,
+      { wrapper },
+    );
+
+    await user.click(screen.getByText("Another page"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("busy");
+
+    await user.click(screen.getByText("Page shown"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("idle");
+
+    await act(async () => {
+      open(true);
+      await Promise.resolve();
+    });
+
+    expect(router.getState()?.name).toBe("test");
   });
 
   it("should render without href and log error for invalid routeName", () => {

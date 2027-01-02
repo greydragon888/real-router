@@ -1372,8 +1372,8 @@ const CONTRACT_PAGE_LOAD =
   "contract:#3364 — the page load is the first page a helper hears of on a router that showed none, unless the start that was to open it has failed";
 const CONTRACT_3294 =
   "contract:#3294 — the application boots over a start whose failure the observers were told of";
-const EQ_SUPERSEDE =
-  "equivalent:#3234 — a transition that starts while another runs supersedes it, and its start comes before the superseded navigation's promise settles";
+const CONTRACT_NEWER_CALL =
+  "contract:#3234, #3513 — the step moves once more after a cancel when a newer call came while its navigation ran, one that started a transition or one the router refused";
 const UNSUPPORTED_Z12 =
   "unsupported:Z12 — a scroll-spy emit superseded by a commit that starts no transition";
 const UNSUPPORTED_REVALIDATION =
@@ -1637,6 +1637,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › sign:addEventListener(TRANSITION_START)": NO,
     "installCompletion › sign:addEventListener(TRANSITION_SUCCESS)": EQ_END,
     "installCompletion › slot:adopted": NO,
+    "installCompletion › slot:calls": CONTRACT_NEWER_CALL,
     "installCompletion › slot:ended": CONTEXT,
     "installCompletion › slot:failure": NO,
     "installCompletion › slot:removeMember": NO,
@@ -1644,7 +1645,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › slot:running": CONTEXT,
     "installCompletion › slot:startContext": CONTEXT,
     "installCompletion › slot:starting": EQ_FIRST_START,
-    "installCompletion › slot:starts": EQ_SUPERSEDE,
     "installCompletion › slot:step": NO,
     "installCompletion › slot:stopped": NO,
     "isCancellation › code:.code(TRANSITION_CANCELLED)": NO,
@@ -2019,6 +2019,7 @@ const CELL = {
   hydrationStartFails: `${HYDRATION_TESTS} › writes the address of a redirect the start's guard makes when it refuses`,
   hydrationRefused: `${HYDRATION_TESTS} › leaves alone a navigation that runs when another one is refused`,
   hydrationSuperseded: `${HYDRATION_TESTS} › is not reported when a newer navigation supersedes it`,
+  hydrationPageShown: `${HYDRATION_TESTS} › moves again when a call for the page shown cancels it`,
   hydrationQuietCancel: `${HYDRATION_TESTS} › rejects, and reports it once, when a guard cancels its navigation quietly`,
   hydrationEndFirst: `${HYDRATION_TESTS} › moves when a listener called before its own ends a navigation inside the navigation's announce`,
   hydrationStartFailsStep: `${HYDRATION_TESTS} › rejects with the start's error when it is called while a start that fails runs`,
@@ -2034,10 +2035,6 @@ const HELD_BY = new Map<string, readonly string[]>([
   [EQ_ARM, [CELL.newerNone, CELL.navCancel, CELL.newerEnds, CELL.navNewerEnds]],
   [EQ_REPLAY, [CELL.trackerHeld]],
   [EQ_COMMITTED, [CELL.f2, CELL.f3, CELL.navStoppedAfterCommit]],
-  [
-    EQ_SUPERSEDE,
-    [CELL.f2, CELL.hydrationSuperseded, CELL.hydrationQuietCancel],
-  ],
   [CONTRACT_2751, [CELL.scroll, CELL.scrollNotFound]],
   [CONTRACT_RESET, [CELL.errorReset]],
   [CONTRACT_COMMIT, [CELL.recordCommit]],
@@ -2052,6 +2049,14 @@ const HELD_BY = new Map<string, readonly string[]>([
     ],
   ],
   [CONTRACT_3294, [CELL.angularBoots]],
+  [
+    CONTRACT_NEWER_CALL,
+    [
+      CELL.hydrationSuperseded,
+      CELL.hydrationPageShown,
+      CELL.hydrationQuietCancel,
+    ],
+  ],
 ]);
 
 const HANDLER = "packages/navigation-plugin/src/navigate-handler.ts";

@@ -132,7 +132,7 @@ describe("Stress: useRouteExit", () => {
 
     const promises: Promise<unknown>[] = [];
 
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 29; i++) {
       promises.push(
         router.navigate(`route${(i + 1) % 10}`).catch(() => undefined),
       );
@@ -141,10 +141,10 @@ describe("Stress: useRouteExit", () => {
     await Promise.all(promises);
     flushSync();
 
-    // Nothing commits before the burst ends, so the three navigations to
-    // route0 hit SAME_STATES against the committed route0 and reach no handler.
-    // The other 27 each call it once; all but the last are superseded by the
-    // time their handler resumes, and the last one commits.
+    // Nothing commits before the burst ends, so the two navigations to route0
+    // hit SAME_STATES against the committed route0 and reach no handler. The
+    // other 27 each call it once; all but the last are cancelled by the time
+    // their handler resumes, and the last one commits.
     expect(handler).toHaveBeenCalledTimes(27);
     expect(seenAborted).toStrictEqual([
       ...Array.from({ length: 26 }, () => true),

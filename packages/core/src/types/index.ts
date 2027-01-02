@@ -127,6 +127,7 @@ export interface NavigationOptions {
    * - No lifecycle hooks execute
    * - `TRANSITION_ERROR` fires carrying that error — the refusal is announced,
    *   not silent
+   * - A navigation in flight that leaves the page shown is cancelled (#3513)
    *
    * With `reload`:
    * - Full transition executes (deactivate → activate)

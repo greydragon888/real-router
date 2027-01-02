@@ -218,6 +218,14 @@ pollute history.
 Pass `{ signal }` via `NavigationOptions` for external cancellation; `stop()`,
 `dispose()` and a concurrent navigation cancel automatically.
 
+**So does a call for the page shown (#3513).** `navigate()` and
+`navigateToDefault()` are refused there with `SAME_STATES`, and then
+`sendCancelIfLeaving` cancels the navigation in flight if that one leaves the
+page. A reload, a `force` or a new fragment of the page stays on it and runs on.
+The doors of a plugin, `navigateToState()` and `readPath().navigate()`, are
+refused alike and cancel nothing: URL plugins hand them the steps inside the page
+too. Pinned by `same-page-call-cancels-3513.test.ts`.
+
 **The FSM is the single owner of cancellation.** Every source routes through FSM
 `CANCEL`, whose action aborts the in-flight controller by reading it off the
 navigation the machine is carrying — so **"`CANCEL` ⟹ controller aborted +

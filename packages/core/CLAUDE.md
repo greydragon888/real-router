@@ -579,6 +579,11 @@ const p1 = router.navigate("users");
 const p2 = router.navigate("admin"); // p1 rejects with TRANSITION_CANCELLED
 ```
 
+The last call of the application decides the page, one for the page shown
+included: it is refused with `SAME_STATES`, and it cancels a navigation that
+leaves that page (#3513). `PluginApi.navigateToState()` and
+`readPath().navigate()` cancel nothing when they are refused.
+
 ### Plugins After start() Miss onStart
 
 Register plugins BEFORE `start()` — `onStart` will not be called otherwise.

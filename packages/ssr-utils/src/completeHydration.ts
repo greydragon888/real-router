@@ -133,10 +133,11 @@ function reportFailure(api: PluginApi, error: unknown): void {
  * and the browser on the address it opened: a navigation that takes the router
  * elsewhere ends it — with what refuses an address that cannot be read, which
  * only the step names — and after a newer navigation supersedes the step's own,
- * it moves once more. A failure of the start's own transition removes the
- * step and ends the hold at once, so a navigation that commits in its place
- * writes its address. So does a navigation made in the place of a start whose
- * path shows no page, and a stop of the router after that transition began.
+ * or a call for the page shown cancels it (#3513), it moves once more. A failure
+ * of the start's own transition removes the step and ends the hold at once, so a
+ * navigation that commits in its place writes its address. So does a navigation
+ * made in the place of a start whose path shows no page, and a stop of the
+ * router after that transition began.
  *
  * A listener or a name the router refuses throws before the address is
  * held, with nothing left registered: the router has one hold, and the one
@@ -162,8 +163,9 @@ export function installCompletion(
   // The start's failure, which a step taken while the start ran rejects with.
   let failure: { readonly error: unknown } | undefined;
   let running: State | undefined;
-  // The transitions that started, the start's own included.
-  let starts = 0;
+  // The transitions that started, the start's own included, and the calls core
+  // refused while one ran.
+  let calls = 0;
   // The contexts of the transitions that ended: a listener called before the
   // step's can end a navigation inside its announce, so its end can reach the
   // step before its start does.
@@ -253,8 +255,8 @@ export function installCompletion(
       : undefined;
 
   // One move from `from`, the server's state. Answers the cancel of its
-  // navigation when a newer navigation supersedes it, and `undefined` when
-  // the step is over. Throws what the move fails with.
+  // navigation when a newer call ends it, and `undefined` when the step is
+  // over. Throws what the move fails with.
   const attempt = async (from: State): Promise<Cancelled | undefined> => {
     const here = router.getLocation();
 
@@ -276,7 +278,7 @@ export function installCompletion(
       });
     }
 
-    const before = starts;
+    const before = calls;
     const cancelled = await complete(
       router,
       api,
@@ -287,8 +289,9 @@ export function installCompletion(
     );
 
     // A move that committed — the server-state check below ends it too — or
-    // a transition that started after the step's own and superseded it.
-    if (cancelled === undefined || starts > before + 1) {
+    // a call after the step's own, which superseded it or, made for the page
+    // shown, cancelled it (#3513).
+    if (cancelled === undefined || calls > before + 1) {
       return cancelled;
     }
 
@@ -338,7 +341,7 @@ export function installCompletion(
         throw failure.error;
       }
 
-      // The cancel of the step's last move a newer navigation superseded.
+      // The cancel of the step's last move a newer call ended.
       let superseded: unknown;
       let supersedes = 0;
 
@@ -357,7 +360,7 @@ export function installCompletion(
           continue;
         }
 
-        // One move more after a newer navigation supersedes the step's own.
+        // One move more after a newer call ends the step's own.
         if (supersedes > 1) {
           throw superseded;
         }
@@ -413,7 +416,7 @@ export function installCompletion(
           running = toState;
         }
 
-        starts += 1;
+        calls += 1;
         takesStart(toState);
       }),
     );
@@ -432,6 +435,8 @@ export function installCompletion(
           // own error settles it.
           if (running === undefined || toState?.context === running.context) {
             settle(toState);
+          } else {
+            calls += 1;
           }
 
           // A failure before any transition starts names no state.

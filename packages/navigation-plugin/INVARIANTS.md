@@ -564,10 +564,10 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### C5. A Refused or Ended Transition's Record Reaches No Other Navigation
 **Category:** NavigationMeta  
 **Testable:** Example-based  
-**Description:** A refusal that starts no transition — `SAME_STATES`, `ROUTE_NOT_FOUND` — leaves the transition in flight its record. A transition that is refused, cancelled, or ends without core delivering its end to the plugin leaves its record to no later navigation, since no other state carries its `context`. A router restarted from code a staging call runs does not give that call's record to its start transition (`onStart` drops it).
+**Description:** A refusal that starts no transition — `ROUTE_NOT_FOUND`, or the `SAME_STATES` of a plugin's call — leaves the transition in flight its record. (The `SAME_STATES` of an application's call ends a transition that leaves the page shown, #3513.) A transition that is refused, cancelled, or ends without core delivering its end to the plugin leaves its record to no later navigation, since no other state carries its `context`. A router restarted from code a staging call runs does not give that call's record to its start transition (`onStart` drops it).
 
 **Precondition:**
-- A transition held by an async guard — `router.navigate()`, `traverseToLast()`, a push the browser started, Back — and an unrelated `router.navigate()` refused as `SAME_STATES` or `ROUTE_NOT_FOUND`; or
+- A transition held by an async guard — `router.navigate()`, `traverseToLast()`, a push the browser started, Back — and an unrelated call refused as `SAME_STATES` (a plugin's) or `ROUTE_NOT_FOUND`; or
 - A `traverseToLast()` or a browser navigation refused by a guard — or a `traverseToLast()` whose `browser.traverseTo()` threw, or a navigation to a URL no route matches refused by `canDeactivate` — then a commit that starts no transition; or
 - A transition an earlier `TRANSITION_START` listener ended before the plugin heard it start — by `router.stop()`, with or without a restart core refuses there, or by aborting a browser navigation — then a commit that starts no transition; or
 - A restart core refuses inside a `TRANSITION_ERROR` listener during `traverseToLast()`'s call, then a start; or

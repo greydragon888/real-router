@@ -9,9 +9,15 @@ import type { Router, State } from "@real-router/core";
 
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it, and it may do so while another transition
-// is in flight (#2779). Each refusal below comes from a door of its own.
+// is in flight (#2779). Each refusal below comes from a door of its own. The
+// page shown is asked for by a plugin: the application's own call for it cancels
+// the transition (#3513).
 const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
-  SAME_STATES: (router) => router.navigate("home").catch(() => {}),
+  SAME_STATES: (router) =>
+    getPluginApi(router)
+      .readPath("/")
+      .navigate()
+      .catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),
   "WRONG_CHANNEL at navigateToState": async (router) => {
     const api = getPluginApi(router);
@@ -160,6 +166,17 @@ describe("createTransitionSource — a refusal that starts no transition (#2779)
         expect(outcome.settled).toStrictEqual(IDLE_VIEW);
       },
     );
+
+    it("a call for the page shown ends it at once (#3513)", async () => {
+      const outcome = await heldTransition(window, (router) =>
+        router.navigate("home").catch(() => {}),
+      );
+
+      expect(outcome.held.isTransitioning).toBe(true);
+      expect(outcome.refusalErrors).toBe(1);
+      expect(outcome.afterRefusal).toStrictEqual(IDLE_VIEW);
+      expect(outcome.settled).toStrictEqual(IDLE_VIEW);
+    });
   });
 
   it("a SAME_STATES refusal equal to the transition in flight in all but its context leaves it in flight", async () => {

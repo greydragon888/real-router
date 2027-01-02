@@ -151,10 +151,10 @@ describe("a traversal the router refuses returns to the entry it started from (#
     expect(at()).toStrictEqual({ path: "/home", route: "home" });
   });
 
-  // The guard's redirect is refused as `SAME_STATES`, which is the redirect's
-  // end and not the traversal's: the router does not stand on the entry the
-  // traversal reached.
-  it("Back refused by a guard that redirects to the page the router is on", async () => {
+  // The router refuses the redirect, and the call cancels the traversal (#3513):
+  // `SAME_STATES` is the redirect's end, and the router does not stand on the
+  // entry the traversal reached.
+  it("Back a guard redirects to the page the router is on", async () => {
     const r = await setup();
     let redirecting = true;
 
@@ -171,7 +171,7 @@ describe("a traversal the router refuses returns to the entry it started from (#
     await settle();
 
     expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
-    expect(errors).toStrictEqual(["SAME_STATES", "CANNOT_ACTIVATE"]);
+    expect(errors).toStrictEqual(["SAME_STATES"]);
 
     redirecting = false;
     globalThis.history.back();

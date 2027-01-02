@@ -1307,3 +1307,15 @@ export function withoutUnsafeKey<T extends Record<string, unknown>>(bag: T): T {
 
   return copy as T;
 }
+
+/**
+ * Do two states show one page? The name decides with the path: two pages can
+ * stand at one address, the 404 and a route added after it, or an index route
+ * and its parent (#3320).
+ */
+export function isSamePage(
+  one: State | undefined,
+  other: State | undefined,
+): boolean {
+  return one?.name === other?.name && one?.path === other?.path;
+}

@@ -53,6 +53,8 @@ const OWN: readonly string[] = [
   "namespaces/NavigationNamespace/constants.ts › CACHED_NOT_STARTED_REJECTION",
   "namespaces/NavigationNamespace/constants.ts › CACHED_PRE_BOOT_COMMIT_REJECTION",
   "namespaces/NavigationNamespace/constants.ts › CACHED_SAME_STATES_REJECTION",
+  // `executeNavigation` of the same copy handed it to the code that asks.
+  "namespaces/NavigationNamespace/NavigationNamespace.ts › CACHED_SAME_STATES_REJECTION",
 ];
 
 interface Scan {
