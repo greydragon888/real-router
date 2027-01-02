@@ -1,5 +1,18 @@
 # router-benchmarks
 
+## 0.3.253
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/angular@0.34.0
+  - @real-router/core@0.201.0
+  - @real-router/preact@0.36.0
+  - @real-router/react@0.50.0
+  - @real-router/solid@0.37.0
+  - @real-router/svelte@0.36.0
+  - @real-router/vue@0.37.0
+
 ## 0.3.252
 
 ### Patch Changes

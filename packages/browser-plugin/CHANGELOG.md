@@ -1,5 +1,18 @@
 # @real-router/browser-plugin
 
+## 0.33.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `RestorableEntry` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is what `isState()` narrows a `history.state` to: `{ name, params, path, search? }`. A library can build a guard of its own on it, `export const isEntry = (value: unknown) => isState(value)`, and emit declarations. TypeScript refused that with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
 ## 0.32.0
 
 ### Minor Changes

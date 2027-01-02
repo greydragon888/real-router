@@ -1,5 +1,19 @@
 # @real-router/core
 
+## 0.201.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the types of `cloneRouter`, `raiser`, `internalDefect` and `validateRoute` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library or a plugin can name these types, and so put the functions under names of its own and emit declarations (`declaration: true`). TypeScript refused `export const at = raiser("router", "navigate")` with TS2883, because the type of `at` had no name to import.
+
+  - `@real-router/core/api`: `CloneOptions`, the third argument of `cloneRouter`
+  - `@real-router/core/utils`: `Raiser`, which `raiser()` returns, `Receiver`, its first argument, and `InternalDefect`, the type of `internalDefect`
+  - `@real-router/core/validation`: `RouteDefinition`, which `validateRoute` asserts that a route is
+
+  The options of `printsNoQueryKey` in `@real-router/core/validation` are typed by the public `QueryParamsOptions`. They are the same four fields as before.
+
 ## 0.200.0
 
 ### Minor Changes

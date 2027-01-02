@@ -1,5 +1,18 @@
 # @real-router/route-utils
 
+## 0.5.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `RouteTreeNode` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is the tree that `getRouteUtils()` and the constructor of `RouteUtils` take: `{ fullName, children, nonAbsoluteChildren }`. A function of an application can take it by name, `(root: RouteTreeNode) => getRouteUtils(root)`, and a library can wrap `getRouteUtils` and emit declarations. TypeScript refused such a wrapper with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
 ## 0.4.0
 
 ### Minor Changes
