@@ -142,18 +142,33 @@ those doors rebuilds before it writes anything else: `remove` too, which clears
 the configs and the guards of what it took out only after `rebuildTreeInPlace`
 has returned.
 
+## The build asks the rules on a batch (#3517)
+
+`createRouter`, `add` and `replace` take a batch of routes, and none of them asks
+a rule on it: the build in `routesStore.ts` does, and no door gets a table
+without it. So a new rule is written once, by what it reads:
+
+- **the names of the batch** — in the list of `defineBatch`;
+- **the table that `add` joins** — in `assertJoinsTable`, which that list calls;
+- **the table that was built** — in `buildArtifacts`, below `rebuildTree`.
+
+⚠ `setRootPath`, `update`, `remove` and `start()` take no batch and do not come
+through this build. A rule that the change of one of them can break is asked
+there by hand.
+
 ## Atomic Route Replacement: replace()
 
 `getRoutesApi(router).replace(routes)` is prepare-then-commit:
 
 1. **Blocking** — throws if disposed; a logged no-op during active navigation.
 2. **Validation** — fail-fast structural guards, tree unchanged on error.
-3. **Build artifacts into locals** — a `forwardTo` that is circular, async, names
-   no route or cannot be followed, or an invalid path, throws HERE, before the
-   store is touched, so atomicity holds without the validation plugin. Two
-   pre-flights run here too: the **handler-limit** check projected against the
-   surviving external guards, and the **guard-compile** of the new batch — so a
-   malformed batch aborts with both the tree AND the old definition guards intact.
+3. **Build artifacts into locals** — a batch that breaks a rule of the section
+   above, a `forwardTo` that is circular, async or names no route, or an invalid
+   path, throws HERE, before the store is touched, so atomicity holds without the
+   validation plugin. Two pre-flights run here too: the **handler-limit** check
+   projected against the surviving external guards, and the **guard-compile** of
+   the new batch — so a malformed batch aborts with both the tree AND the old
+   definition guards intact.
 4. **Clear definition guards** — preserves external ones; a both-slot name
    re-derives its compiled slot by READING the surviving external guard's stored
    form, so this step executes no application code.

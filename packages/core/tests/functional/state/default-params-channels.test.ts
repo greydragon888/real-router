@@ -466,7 +466,7 @@ describe("core/state — route defaults by channel (#1549)", () => {
       // never passed. Refusing here turns a deferred crash into a config error
       // naming the slot to move it to.
       const message =
-        /Route "x" declares `page`[\s\S]*Move it to `defaultSearch`/;
+        /^\[router\.addRoute\] Route "x" declares `page`[\s\S]*Move it to `defaultSearch`/;
 
       expect(() => createRouter(OWN_QUERY_DEFAULT)).toThrow(message);
 

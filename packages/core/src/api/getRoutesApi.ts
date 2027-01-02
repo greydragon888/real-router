@@ -7,12 +7,8 @@ import {
   runChecks,
   throwIfDisposed,
 } from "../internals";
+import { assertRemovalKeepsForwards } from "../namespaces/RoutesNamespace/forwardRule";
 import {
-  assertForwardsFollowable,
-  assertRemovalKeepsForwards,
-} from "../namespaces/RoutesNamespace/forwardRule";
-import {
-  assertRouteDefaultChannelsFor,
   clearConfigEntries,
   spliceSubtree,
 } from "../namespaces/RoutesNamespace/helpers";
@@ -23,11 +19,6 @@ import {
 import {
   adoptForwardState,
   adoptRouteArtifacts,
-  assertAddable,
-  assertNoDuplicateNamesInBatch,
-  assertNoDottedNamesInBatch,
-  assertNonEmptyNamesInBatch,
-  assertNoInternalNamesInBatch,
   assertNoInternalRouteName,
   buildAddArtifacts,
   buildReplaceArtifacts,
@@ -84,7 +75,6 @@ const freeze = Object.freeze;
  * loads". It does not close it — a shim evaluated ahead of core still wins
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
-const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
 
 // ============================================================================
@@ -471,34 +461,10 @@ function addRoutes<
   parentName: string | undefined,
   isActive: boolean,
 ): readonly string[] {
-  // Prepare-then-commit (issue #698): reject the silent-corruption cases
-  // up front (dup name vs existing, missing parent), build the merged tree /
-  // config into locals (a forwardTo that is async, circular or names no route
-  // throws here, as does an invalid constraint), then swap atomically. A
-  // rejected add leaves the store untouched.
-  assertAddable(store, batch, parentName);
-
-  const artifacts = buildAddArtifacts(store, batch, parentName);
-
-  // Config-time channel check on the PREPARED artifacts, in PREPARE — the same
-  // position `replace` gives it, and for the same reason (a throw must precede
-  // every mutation, not merely the swap).
-  assertRouteDefaultChannelsFor(
-    artifacts.matcher,
-    artifacts.config,
-    "addRoute",
-  );
-
-  // ⚑ The forwards this batch brings. The ones that stand were judged when they
-  // came, and a batch moves neither their ends nor their params.
-  assertForwardsFollowable(
-    artifacts.matcher,
-    artifacts.config,
-    { method: "addRoute", isActive },
-    objectKeys(artifacts.config.forwardMap).filter(
-      (source) => !hasOwn(store.config.forwardMap, source),
-    ),
-  );
+  // Prepare-then-commit (issue #698): the build judges the batch and prepares
+  // the merged tree / config in locals, then the swap is atomic. A rejected add
+  // leaves the store untouched.
+  const artifacts = buildAddArtifacts(store, batch, parentName, isActive);
 
   // Pre-flight the #961 handler-limit into PREPARE so a limit-exceeding batch
   // aborts before the swap (#1046). `add` does not clear guards, so the
@@ -587,38 +553,9 @@ function replaceRoutes<
   readState: () => State | undefined,
   onCommitted?: () => void,
 ): void {
-  // Reject the silent-corruption cases `assertAddable` catches for `add`, BEFORE
-  // building/swapping, so bare-core parity is symmetric (#1047): within-batch
-  // duplicate names (#968) and reserved "@@" names (#954). Two routes at one URL
-  // are the matcher's to refuse, in the build below. methodName is "addRoute" to
-  // match validation-plugin (which reports "addRoute" for replace batches too),
-  // so the no-plugin error is identical to the with-plugin one.
-  assertNoInternalNamesInBatch(batch, "addRoute");
-  assertNonEmptyNamesInBatch(batch, "addRoute");
-  assertNoDottedNamesInBatch(batch, "addRoute");
-  assertNoDuplicateNamesInBatch(batch, "", "addRoute");
-
-  // Build the whole new set BEFORE touching the store.
-  const artifacts = buildReplaceArtifacts(
-    batch,
-    store.rootPath,
-    store.matcherOptions,
-  );
-
-  // Config-time channel check BEFORE clearDefinitionGuards mutates. Inside
-  // `adoptRouteArtifacts`, one line before the swap, is early enough for `add`
-  // and too late here: a refused batch would leave the tree intact and the old
-  // definition guards ERASED, so a guarded route becomes freely activatable.
-  // Same fail-open shape #1046 and #1193 hoisted their own throws out of.
-  assertRouteDefaultChannelsFor(
-    artifacts.matcher,
-    artifacts.config,
-    "addRoute",
-  );
-  assertForwardsFollowable(artifacts.matcher, artifacts.config, {
-    method: "addRoute",
-    isActive,
-  });
+  // Build the whole new set BEFORE touching the store: the build refuses a bad
+  // batch, and the definition guards are still there when it does (#1193).
+  const artifacts = buildReplaceArtifacts(store, batch, isActive);
 
   // Pre-flight the #961 handler-limit BEFORE clearDefinitionGuards mutates, so a
   // limit-exceeding batch aborts with BOTH the tree and the definition guards

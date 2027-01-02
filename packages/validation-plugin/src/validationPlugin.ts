@@ -96,7 +96,6 @@ import type {
 } from "@real-router/core";
 
 const atValidationPlugin = raiser("validation-plugin");
-const atAddRoute = raiser("router", "addRoute");
 
 /** The options a door judges for a call that passed none. */
 const EMPTY_OPTIONS: NavigationOptions = Object.freeze({});
@@ -330,7 +329,7 @@ export function validationPlugin<
         guardRouteCallbacks(route);
         guardNoAsyncCallbacks(route, fullName);
 
-        if (route.children !== undefined) {
+        if (route.children) {
           walkRouteCallbacks(route.children, fullName);
         }
       }
@@ -341,27 +340,23 @@ export function validationPlugin<
       caller: "addRoute" | "replaceRoutes",
       parentName: string | undefined,
     ): void => {
-      // ⚠ The parent option is judged below the walk, so the walk joins it to
-      // a name only once the table holds it: joined to an option about to be
-      // refused, the name is one no route can have.
-      walkRouteCallbacks(
-        batch,
+      // ⚠ Core refuses a parent the table does not hold, and it is asked after
+      // this check. So a name is joined to the parent only when the table holds
+      // it: joined to one about to be refused, the name is one no route can have.
+      const parent =
         typeof parentName === "string" && lookup.hasRoute(parentName)
           ? parentName
-          : undefined,
-      );
+          : undefined;
+
+      walkRouteCallbacks(batch, parent);
 
       if (parentName !== undefined) {
         validateParentOptionRaw(parentName);
-
-        if (!lookup.hasRoute(parentName)) {
-          throw atAddRoute.ref`Parent route "${parentName}" does not exist`;
-        }
       }
 
       throwIfInternalRouteInArray(batch, caller);
-      validateAddRouteArgs(batch, parentName);
-      validateRoutes(batch as Route[], parentName);
+      validateAddRouteArgs(batch, parent);
+      validateRoutes(batch as Route[], parent);
     };
 
     const removeAddRouteCheck = api.addCheck(
