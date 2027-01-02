@@ -12,5 +12,5 @@ Leave the refusal of a missing `{ parent }` to core (#3517)
 
 Two more errors read differently:
 
-- When the plugin refuses a route of the batch as well, for an empty name say, the error is about that route. It was about the parent.
+- When the plugin refuses a route of the batch as well, the error is always about that route. For an empty name, say, it was about the parent.
 - `add` and `replace` refuse a route whose `children` is `null`, `false` or `0` with `[router.addRoute] Route "users" children must be an array, got null` (`got boolean`, `got number`). It was an error of the JavaScript engine, that a value is not iterable.
