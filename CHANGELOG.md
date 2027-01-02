@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2027-01-02]
 
+### @real-router/core@0.199.0
+
+### Minor Changes
+
+- [#3529](https://github.com/greydragon888/real-router/pull/3529) [`e364f8f`](https://github.com/greydragon888/real-router/commit/e364f8f016115b12d8d8aa454a3205be8c83c23a) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse a string `defaultRoute` that the route table does not hold ([#3516](https://github.com/greydragon888/real-router/issues/3516))
+
+  **Breaking Change:** `createRouter` throws when `defaultRoute` is a string and no route passed beside it has that name: `[router] defaultRoute "hmoe" does not exist — declare the route, or pass a callback if it is added later`. An empty table holds no route, so `createRouter([], { defaultRoute: "home" })` throws too.
+
+  It accepted the name before, and the mistake showed only when the application called `navigateToDefault()`: the call rejected with `ROUTE_NOT_FOUND`, unless the route had been added by then, and core logged nothing when nobody awaited it.
+
+  - A nested route is named in full: `shop.cart`, not `cart`.
+  - An empty string configures no default route, as before.
+  - `createRouter` does not ask a callback. `navigateToDefault()` asks it on every call, as before.
+  - The string is judged once, in `createRouter`. When its route leaves the table later, `navigateToDefault()` rejects with `ROUTE_NOT_FOUND`, as before, on the router and on a clone made after that.
+
+  **Migration:** when the route is added after `createRouter`, make the default a callback:
+
+  ```ts
+  const router = createRouter([], { defaultRoute: () => "home" });
+
+  getRoutesApi(router).add({ name: "home", path: "/" });
+  ```
+
+### @real-router/validation-plugin@0.51.0
+
+### Minor Changes
+
+- [#3529](https://github.com/greydragon888/real-router/pull/3529) [`e364f8f`](https://github.com/greydragon888/real-router/commit/e364f8f016115b12d8d8aa454a3205be8c83c23a) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave the check of a string `defaultRoute` to core ([#3516](https://github.com/greydragon888/real-router/issues/3516))
+
+  `createRouter` of `@real-router/core` now refuses a string `defaultRoute` that names no route, with this plugin and without it, so `usePlugin(validationPlugin())` no longer looks the name up.
+
+  **Breaking Change:**
+
+  - A name that none of the routes passed to `createRouter` has is refused there, with `[router] defaultRoute "hmoe" does not exist — declare the route, or pass a callback if it is added later`. `usePlugin` refused it, with `[validation-plugin] defaultRoute resolved to non-existent route: "hmoe"`, unless the route had been added before the plugin.
+  - A router whose default route has left the table since, by `remove`, `replace` or `clear`, takes the plugin, and `cloneRouter` copies such a router with the plugin on it. Both calls threw that error. `navigateToDefault()` rejects there with `ROUTE_NOT_FOUND`, as it does without the plugin.
+
+  The name a `defaultRoute` callback answers is checked as before, at `navigateToDefault()`.
+
+  **Migration:** move a `try` around `usePlugin` that caught this error to `createRouter`. Write a default whose route is added later as a callback: `defaultRoute: () => "home"`. Until that route is there, `navigateToDefault()` rejects with an `Error` that has no `code`.
+
+### Patch Changes
+
+- Updated dependencies [[`e364f8f`](https://github.com/greydragon888/real-router/commit/e364f8f016115b12d8d8aa454a3205be8c83c23a)]:
+  - @real-router/core@0.199.0
+
+
 ### @real-router/angular@0.33.0
 
 ### Minor Changes
