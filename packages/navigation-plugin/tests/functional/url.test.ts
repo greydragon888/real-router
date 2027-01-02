@@ -57,6 +57,26 @@ describe("buildUrl extension (via plugin)", () => {
   });
 });
 
+describe("a page at the top of the table with an empty path (#3518)", () => {
+  it("navigate() adds an entry at '/'", async () => {
+    const mock = new MockNavigation("http://localhost/users");
+    const browser = createMockNavigationBrowser(mock);
+    const router = createRouter([
+      { name: "home", path: "" },
+      { name: "users", path: "/users" },
+    ]);
+
+    router.usePlugin(navigationPluginFactory({}, browser));
+    await router.start();
+    await router.navigate("home");
+
+    expect(mock.entries().map(({ url }) => url)).toStrictEqual([
+      "http://localhost/users",
+      "http://localhost/",
+    ]);
+  });
+});
+
 describe("matchUrl extension (via plugin)", () => {
   it("matches URL and returns state", async () => {
     const mock = new MockNavigation("http://localhost/home");

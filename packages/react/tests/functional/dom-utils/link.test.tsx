@@ -1,7 +1,7 @@
 import { format } from "node:util";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
-import { createRouter } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { validationPlugin } from "@real-router/validation-plugin";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -818,15 +818,47 @@ describe("<Link> through the adapter", () => {
       ).toBe("/list?lang=en");
     });
 
-    it("renders no href for a route whose path is empty, and says why", async () => {
-      const target = await startedRouter([{ name: "blank", path: "" }], "/");
+    it.each<[string, LinkProps, boolean, string]>([
+      ["without a URL plugin", { routeName: "blank" }, false, "/"],
+      [
+        "without a URL plugin, with a query",
+        { routeName: "blank", routeSearch: { tab: "x" } },
+        false,
+        "/?tab=x",
+      ],
+      ["under browser-plugin", { routeName: "blank" }, true, "/"],
+      [
+        "under browser-plugin, with a hash",
+        { routeName: "blank", hash: "features" },
+        true,
+        "/#features",
+      ],
+    ])(
+      "%s, leads to the address of a page declared with an empty path (#3518)",
+      async (_case, props, urlPlugin, href) => {
+        const target = await startedRouter(
+          [{ name: "blank", path: "" }],
+          "/",
+          {},
+          urlPlugin,
+        );
+
+        expect(mountLink(target, props).getAttribute("href")).toBe(href);
+      },
+    );
+
+    // The not-found page prints the path it is given, and a link gives it none.
+    it("renders no href for a route that prints an empty path, and says why", async () => {
+      const target = await startedRouter(ROUTES, "/");
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
-      const anchor = mountLink(target, { routeName: "blank" });
+      const anchor = mountLink(target, { routeName: UNKNOWN_ROUTE });
 
       expect({
         href: anchor.hasAttribute("href"),
         said: error.mock.calls.some(([message]) =>
-          String(message).includes('Route "blank" yielded an empty path'),
+          String(message).includes(
+            `Route "${UNKNOWN_ROUTE}" yielded an empty path`,
+          ),
         ),
       }).toStrictEqual({ href: false, said: true });
     });

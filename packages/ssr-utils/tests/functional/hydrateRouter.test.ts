@@ -54,6 +54,18 @@ describe("hydrateRouter", () => {
     expect(router.getState()?.name).toBe("users.list");
   });
 
+  it("opens a page with an empty path that the server rendered for a URL with a query (#3518)", async () => {
+    const table = [{ name: "home", path: "" }];
+    const server = createRouter(table);
+    const payload = serializeRouterState(await server.start("/?utm_source=ad"));
+    const { name, search } = await hydrateRouter(createRouter(table), payload);
+
+    expect({ name, search }).toStrictEqual({
+      name: "home",
+      search: { utm_source: "ad" },
+    });
+  });
+
   it("adopts no field of a payload that names a route the router lacks", async () => {
     const fullState: State = {
       name: "stale.from.server",

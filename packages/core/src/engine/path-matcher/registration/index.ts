@@ -226,9 +226,9 @@ function compileAndRegisterRoute(
     collectDeclaredQueryParams(state.rootQueryParams, segments),
   );
 
-  // Slash-child: use parent path for buildParts (not slash-child's path)
+  // A slash-child prints the path above it, and `/` where there is none.
   const buildPath = slashChild
-    ? normalizeTrailingSlash(parentPath)
+    ? normalizeTrailingSlash(parentPath) || "/"
     : normalizedPath;
 
   const { buildStaticParts, buildParamSlots } = compileBuildParts(

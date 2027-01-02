@@ -101,6 +101,27 @@ describe("hash-plugin: the path of an address", () => {
 });
 
 describe("hash-plugin: the path of a URL (matchUrl)", () => {
+  it("reads back the URL of a page with an empty path, its query included (#3518)", () => {
+    const router = createRouter([{ name: "home", path: "?tab" }]);
+
+    router.usePlugin(hashPluginFactory());
+
+    const url = router.buildUrl("home", {}, { tab: "x" });
+    const state = router.matchUrl(url);
+
+    expect({
+      bare: router.buildUrl("home"),
+      url,
+      name: state?.name,
+      search: state?.search,
+    }).toStrictEqual({
+      bare: "#/",
+      url: "#/?tab=x",
+      name: "home",
+      search: { tab: "x" },
+    });
+  });
+
   it("reads the route and the query from the hash", () => {
     const state = routerWith().matchUrl(
       "https://example.com/?page=1#/users/list?sort=asc",

@@ -73,9 +73,22 @@ const arbRoot = fc.constantFrom("", "/app", "/app/", "/", "/a/b/");
 
 function segPath(segments: readonly Seg[], depth: number): string {
   const segment = segments[depth];
+  const tail = segment.slash ? "/" : "";
+  const query = segment.query ? `?q${depth}` : "";
 
+  // An index route adds no segment, whichever way its path is written: "", "/",
+  // "?q0", and "~" for one at the top of the table (#3518). Registration refuses
+  // "~" below a param, which it would drop (#2570), and below another page at
+  // "/" (#3381).
   if (segment.kind === "index") {
-    return "/";
+    const absolute =
+      segment.absolute &&
+      depth > 0 &&
+      segments
+        .slice(0, depth)
+        .every(({ kind }) => kind !== "param" && kind !== "index");
+
+    return `${absolute ? "~" : ""}${tail}${query}`;
   }
 
   const BODY = {
@@ -98,8 +111,6 @@ function segPath(segments: readonly Seg[], depth: number): string {
   // fully generated.
   const absolute = segment.absolute && depth > 0;
   const marker = absolute ? "~" : "";
-  const tail = segment.slash ? "/" : "";
-  const query = segment.query ? `?q${depth}` : "";
   // An absolute path repeats every param bound above it: registration refuses
   // one that leaves a param out (#2570), and a refused tree is judged by nothing.
   const repeated = segments
@@ -169,9 +180,9 @@ function resolveOwners(
 }
 
 describe("Tree-shape roundtrip properties (#2002)", () => {
-  test.prop([arbTree, arbRoot], { numRuns: NUM_RUNS.thorough })(
-    "a URL the router builds matches back to the route that built it",
-    (segments: Seg[], rootPath: string) => {
+  test.prop([arbTree, arbRoot, fc.boolean()], { numRuns: NUM_RUNS.thorough })(
+    "a URL the router builds starts with a slash and matches back to the route that built it",
+    (segments: Seg[], rootPath: string, withQuery: boolean) => {
       const paths = segments.map((_segment, index) => segPath(segments, index));
 
       let definition: Record<string, unknown> = {
@@ -206,6 +217,10 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
       }
 
       const params: Record<string, string> = {};
+      // Every route gets a value for each query key of the tree, or none does: a
+      // key that a route does not declare prints as well, so an index child and
+      // the route above it print one URL.
+      const search: Record<string, string> = {};
 
       segments.forEach((segment, index) => {
         if (segment.kind === "param") {
@@ -213,7 +228,29 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
         } else if (segment.kind === "splat") {
           params[`w${index}`] = "a/b";
         }
+
+        if (segment.query && withQuery) {
+          search[`q${index}`] = "v";
+        }
       });
+
+      // Build EVERY route first: a URL two routes claim carries no round-trip.
+      const built = new Map<string, string>();
+      const claims = new Map<string, number>();
+
+      for (let depth = 0; depth < segments.length; depth += 1) {
+        const name = segments
+          .slice(0, depth + 1)
+          .map((_, index) => `n${index}`)
+          .join(".");
+
+        const url = router.buildPath(name, params, search);
+
+        expect(url, `${paths.join(" > ")} built "${url}"`).toMatch(/^\//);
+
+        built.set(name, url);
+        claims.set(url, (claims.get(url) ?? 0) + 1);
+      }
 
       // ⚠ A NON-FINAL splat has no round-trip to assert, and that is #1568's
       // documented contract rather than a shape being dodged: such a splat
@@ -229,22 +266,6 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
 
       if (lastSplat !== -1 && lastSplat !== segments.length - 1) {
         return;
-      }
-
-      // Build EVERY route first: a URL two routes claim carries no round-trip.
-      const built = new Map<string, string>();
-      const claims = new Map<string, number>();
-
-      for (let depth = 0; depth < segments.length; depth += 1) {
-        const name = segments
-          .slice(0, depth + 1)
-          .map((_, index) => `n${index}`)
-          .join(".");
-
-        const url = router.buildPath(name, params);
-
-        built.set(name, url);
-        claims.set(url, (claims.get(url) ?? 0) + 1);
       }
 
       const { owner, contested } = resolveOwners(built, segments);
