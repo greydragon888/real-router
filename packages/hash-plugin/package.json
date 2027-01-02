@@ -1,6 +1,6 @@
 {
   "name": "@real-router/hash-plugin",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "type": "commonjs",
   "description": "Hash-based routing plugin for Real-Router",
   "main": "./dist/cjs/index.js",
@@ -57,6 +57,6 @@
     "jsdom": "31.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.197.0"
+    "@real-router/core": "workspace:>=0.198.0"
   }
 }

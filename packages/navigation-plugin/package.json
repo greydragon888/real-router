@@ -1,6 +1,6 @@
 {
   "name": "@real-router/navigation-plugin",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "type": "commonjs",
   "description": "Navigation API integration plugin for browser URL synchronization",
   "main": "./dist/cjs/index.js",
@@ -58,6 +58,6 @@
     "jsdom": "31.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.197.0"
+    "@real-router/core": "workspace:>=0.198.0"
   }
 }

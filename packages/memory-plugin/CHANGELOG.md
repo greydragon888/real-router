@@ -1,5 +1,20 @@
 # @real-router/memory-plugin
 
+## 0.8.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Keep one history entry for an index route and its parent ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  The two have one path under the default `trailingSlash`, and `@real-router/core` opens the one from the other now. The navigation overwrites the entry of that path, and `back()` goes to the one before it, whichever of the two is shown.
+
+  **Breaking Change:** with `force: true` or `reload: true`, this navigation added an entry and dropped the ones after it, so `back()` stayed at the path. It overwrites the entry now, with `replace: false` too, and `forward()` still has the ones after it.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
 ## 0.7.1
 
 ### Patch Changes
