@@ -122,7 +122,6 @@ function assertPlainBagSlot(
 /**
  * Validates route properties for every registered route: the codecs are
  * synchronous, and the default bags are plain objects.
- * Adapted from: validateRouteProperties() in forwardToValidation.ts
  *
  * ⚠ A `forwardTo` callback is not judged here: core refuses an async one at
  * every registration door, `createRouter` included, and a `forwardTo` that is

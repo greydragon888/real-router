@@ -14,8 +14,8 @@ import type { Route, Router } from "@real-router/core";
  *
  * The oracle is the same batch ADDED to an empty router under the same root:
  * that is the table `replace` produces, reached through the door that extends a
- * table rather than discarding one. Whatever the plugin says there, it says on
- * `replace` whatever the table being replaced holds.
+ * table rather than discarding one. Whatever a router with the plugin says there,
+ * it says on `replace` whatever the table being replaced holds.
  *
  * ⚑ The pools are small on purpose. A batch meets the table it replaces only by
  * colliding with it — re-declaring its routes, forwarding to a route it drops,

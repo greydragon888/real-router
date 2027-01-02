@@ -92,11 +92,11 @@ lists that used to stand here could never fire.
 
 ## Route batches — `replace`
 
-`replace` discards the registered table, so this plugin judges its batch as the whole new one (#2562). Tested in `replace-batch.properties.ts`.
+`replace` discards the registered table, so nothing of it counts against the batch (#2562). Tested in `replace-batch.properties.ts`.
 
 | #   | Invariant                                                                                                           | Runs |
 | --- | ------------------------------------------------------------------------------------------------------------------- | ---- |
-| 1   | The route checks judge `replace(batch)` over any table the plugin installs over as they judge `add(batch)` on an empty router with the same root path — the same message, or both accepted | 300  |
+| 1   | A router with the plugin answers `replace(batch)` over any table the plugin installs over as it answers `add(batch)` on an empty router with the same root path — the same message, or both accepted | 300  |
 
 The one refusal that names a different door is outside the property's name pool: a reserved `@@` name is refused as `[router.replaceRoutes]` on `replace`, the door the caller called (`validator-boundary-authority-2322.test.ts`).
 
@@ -106,7 +106,7 @@ Under `{ parent: "p" }`, a batch route `c` is the table's `p.c` (#2566). Tested 
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
-| 1   | The route checks judge `add(batch, { parent: "p" })` as they judge `p` declared again with its children and the batch appended, over the table without `p` — the same message, or both accepted | 300  |
+| 1   | A router with the plugin answers `add(batch, { parent: "p" })` as it answers `p` declared again with its children and the batch appended, over the table without `p` — the same message, or both accepted | 300  |
 
 The property's tables never forward to `p`, whose removal would leave no table to compare against, and its batches never re-declare a child of `p`. That batch is refused both ways, with different messages: `Route "p.d0" already exists` under `{ parent }`, and `Duplicate route "p.d0" in batch` when declared again with `p`.
 
@@ -114,7 +114,7 @@ Its params are named as words (`:id`) or not (`:user-id`): a route is read by co
 
 ## Route tables — the plugin against bare core
 
-The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). What a route meets in its batch or in the table is core's rule alone: a name taken twice, a static `forwardTo` that names no route or that a navigation cannot follow, a URL taken twice — core's `INVARIANTS.md` § Route Management, #6, #22, #24 and #25. Tested in `route-table-oracle.properties.ts`.
+The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). What a route meets in its batch or in the table is core's rule alone: a name taken twice, a static `forwardTo` that names no route or that a navigation cannot follow, an absolute path that leaves out a `:param` bound above it, a URL taken twice — core's `INVARIANTS.md` § Route Management, #6 and #22–#25. Tested in `route-table-oracle.properties.ts`.
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |

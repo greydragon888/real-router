@@ -14,8 +14,9 @@ import type { Route, Router } from "@real-router/core";
  *
  * The oracle is `p` declared again with its children and the batch appended,
  * in one nested `add` over the table without `p`: the spelling whose names are
- * full by construction. `{ parent }` is only another way to write it, so the
- * plugin owes both the same verdict — the same message, or both accepted.
+ * full by construction. `{ parent }` is only another way to write it, so a
+ * router with the plugin owes both the same verdict — the same message, or both
+ * accepted.
  *
  * ⚑ The pools are small on purpose. A batch meets the name space in four ways —
  * forwarding to a route of its own by its full name, holding a short name a

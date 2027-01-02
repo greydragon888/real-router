@@ -483,7 +483,7 @@ export function validateRoutes<Dependencies extends DefaultDependencies>(
 }
 
 // ============================================================================
-// Instance-level validators (moved from routesCrud.ts)
+// Instance-level validators
 // ============================================================================
 
 /** Refuses the update of a route the table does not hold. */
