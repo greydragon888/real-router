@@ -11,7 +11,8 @@
 // href lands on the anchor, and the class add/remove transitions execute.
 import { Component, Directive, effect, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { createRouter, type Params } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE, type Params } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
 import {
   describe,
   beforeEach,
@@ -237,6 +238,75 @@ describe("RealLink / RealLinkActive (AOT)", () => {
       expect(router.getState()?.name).toBe(shown);
     },
   );
+
+  // An index route and its parent print one URL, and so do a 404 and a route
+  // added for its address. The link names the page that the router does not show.
+  describe("a realLink to the other page of the URL shown (#3320)", () => {
+    beforeEach(() => {
+      router.stop();
+      router = createRouter(
+        [
+          {
+            name: "users",
+            path: "/users",
+            children: [{ name: "index", path: "/" }],
+          },
+        ],
+        { allowNotFound: true },
+      );
+    });
+
+    it("opens the parent of the index route, with the hash of the link", async () => {
+      @Component({
+        template: `<a realLink [routeName]="'users'" [hash]="'team'">Team</a>`,
+        imports: [RealLink],
+      })
+      class TestHost {}
+
+      await router.start("/users");
+
+      expect(router.getState()?.name).toBe("users.index");
+
+      const navigate = vi.spyOn(router, "navigate");
+      const fixture = mount(TestHost);
+
+      fixture.nativeElement
+        .querySelector("a")
+        .dispatchEvent(new MouseEvent("click", { cancelable: true }));
+      await fixture.whenStable();
+
+      expect(navigate.mock.lastCall?.[3]).toStrictEqual({ hash: "team" });
+      expect(router.getState()?.name).toBe("users");
+    });
+
+    it("opens the route of the URL that a 404 stands at", async () => {
+      @Component({
+        template: `<a
+          realLink
+          [routeName]="'report'"
+          [routeParams]="{ id: 'q3' }"
+          >Report</a
+        >`,
+        imports: [RealLink],
+      })
+      class TestHost {}
+
+      await router.start("/reports/q3");
+
+      expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
+
+      getRoutesApi(router).add({ name: "report", path: "/reports/:id" });
+
+      const fixture = mount(TestHost);
+
+      fixture.nativeElement
+        .querySelector("a")
+        .dispatchEvent(new MouseEvent("click", { cancelable: true }));
+      await fixture.whenStable();
+
+      expect(router.getState()?.name).toBe("report");
+    });
+  });
 
   it("active-state flip toggles the active class via the source subscription", async () => {
     @Component({

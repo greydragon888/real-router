@@ -1746,6 +1746,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "recover › code:errorCodes.TRANSITION_CANCELLED": EQ_ARM,
     "recover › code:instanceof RouterError": NO,
     "refuse › sign:navigate": NO,
+    "refuseAsShown › code:errorCodes.SAME_STATES": NO,
     "restoreNotFound › sign:navigateToNotFound": NO,
     "returnOrRollback › writer:go": OBJECT,
   },

@@ -131,7 +131,7 @@ export class MemoryPlugin {
 
       onTransitionSuccess: (
         toState: State,
-        _fromState: State | undefined,
+        fromState: State | undefined,
         opts: NavigationOptions,
       ) => {
         const restore = this.#restores.get(toState.context);
@@ -153,7 +153,11 @@ export class MemoryPlugin {
 
         this.#inFlight = undefined;
 
-        if (opts.replace && base >= 0) {
+        if (
+          base >= 0 &&
+          (opts.replace ||
+            opensAnotherPageAt(this.#entries[base].path, toState, fromState))
+        ) {
           this.#entries[base] = toState;
           this.#shown = base;
         } else {
@@ -424,4 +428,21 @@ export class MemoryPlugin {
     this.#inFlight = undefined;
     this.#waiting?.stop();
   }
+}
+
+/**
+ * Whether a commit opens another page of `path`, where both the router and the
+ * stack stand: the parent of an index route, for one. It takes the entry, as
+ * under the URL plugins (#3320).
+ */
+function opensAnotherPageAt(
+  path: string,
+  toState: State,
+  fromState: State | undefined,
+): boolean {
+  return (
+    toState.path === path &&
+    fromState?.path === path &&
+    fromState.name !== toState.name
+  );
 }

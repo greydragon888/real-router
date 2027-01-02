@@ -10,8 +10,10 @@ import {
   arbRouteWithParams,
   createTestRouter,
   executeAction,
+  push,
 } from "./helpers";
 
+import type { Action } from "./helpers";
 import type { Router } from "@real-router/core";
 
 function getHistoryIndex(router: Router): number {
@@ -279,13 +281,7 @@ describe("Push counting invariants", () => {
       let successfulPushes = 0; // starts at 1 (home)
 
       for (const route of routes) {
-        const ok = await executeAction(router, {
-          type: "navigate",
-          name: route.name,
-          params: route.params,
-        });
-
-        if (ok) {
+        if (await push(router, route)) {
           successfulPushes++;
         }
       }
@@ -310,13 +306,7 @@ describe("Push counting invariants", () => {
       let successfulPushes = 0;
 
       for (const route of routes) {
-        const ok = await executeAction(router, {
-          type: "navigate",
-          name: route.name,
-          params: route.params,
-        });
-
-        if (ok) {
+        if (await push(router, route)) {
           successfulPushes++;
         }
       }
@@ -400,13 +390,7 @@ describe("Navigate-after-back truncation invariant", () => {
       router.back();
       await settle();
 
-      const ok = await executeAction(router, {
-        type: "navigate",
-        name: tail.name,
-        params: tail.params,
-      });
-
-      if (ok) {
+      if (await push(router, tail)) {
         expect(router.canGoForward()).toBe(false);
       }
 
@@ -456,6 +440,83 @@ describe("Back/forward round-trip invariant", () => {
       await settle();
 
       expect(router.getState()?.path).toBe(pathBefore);
+
+      router.stop();
+    },
+  );
+});
+
+describe("The page of the entry the history stands on", () => {
+  const shownBy = (router: Router) => ({
+    name: router.getState()?.name,
+    path: router.getState()?.path,
+  });
+
+  /** The router refuses the page it shows, and no other. */
+  const opensAnother = (
+    action: Extract<Action, { name: string }>,
+    shown: ReturnType<typeof shownBy>,
+  ): boolean =>
+    action.name !== shown.name ||
+    (action.name === "user" && shown.path !== `/users/${action.params.id}`);
+
+  /** How far a step through the history goes. */
+  const deltaOf = (action: Exclude<Action, { name: string }>): number => {
+    if (action.type === "go") {
+      return action.delta;
+    }
+
+    return action.type === "back" ? -1 : 1;
+  };
+
+  test.prop([arbActionSequence], { numRuns: NUM_RUNS.async })(
+    "is the one the router shows, unless the step stayed at the path (#3320)",
+    async (actions) => {
+      const router = await createTestRouter(0);
+      let page = shownBy(router);
+      const entries = [page];
+      let index = 0;
+
+      const step = (delta: number): void => {
+        const entry = entries.at(index + delta);
+
+        if (index + delta < 0 || entry === undefined) {
+          return;
+        }
+
+        index += delta;
+        page = entry.path === page.path ? page : entry;
+      };
+
+      const open = (type: Action["type"], opened: typeof page): void => {
+        // Another page of the path takes the entry, as a replace does.
+        if (type === "navigate" && opened.path !== page.path) {
+          index++;
+          entries.length = index;
+        }
+
+        entries[index] = opened;
+        page = opened;
+      };
+
+      for (const action of actions) {
+        const succeeded = await executeAction(router, action);
+
+        if ("name" in action) {
+          expect(succeeded).toBe(opensAnother(action, page));
+
+          if (succeeded) {
+            open(action.type, shownBy(router));
+          }
+        } else {
+          step(deltaOf(action));
+        }
+
+        expect({
+          ...shownBy(router),
+          index: getHistoryIndex(router),
+        }).toStrictEqual({ ...page, index });
+      }
 
       router.stop();
     },
@@ -616,13 +677,7 @@ describe("Consistency counting invariant", () => {
       let successfulPushes = 0;
 
       for (const route of routes) {
-        const ok = await executeAction(router, {
-          type: "navigate",
-          name: route.name,
-          params: route.params,
-        });
-
-        if (ok) {
+        if (await push(router, route)) {
           successfulPushes++;
         }
       }

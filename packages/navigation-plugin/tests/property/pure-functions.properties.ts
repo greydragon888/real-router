@@ -202,6 +202,15 @@ describe("deriveNavigationType Properties (partitioned)", () => {
     },
   );
 
+  test.prop([arbState, arbState], { numRuns: NUM_RUNS.fast })(
+    "another page of the same URL → replace (#3320)",
+    (to, { name }) => {
+      fc.pre(to.name !== name);
+
+      expect(deriveNavigationType({}, to, { ...to, name })).toBe("replace");
+    },
+  );
+
   // C8: reload:true on the initial navigation (fromState === undefined)
   // cannot match the same-path precondition of the reload branch (there is
   // no previous path to compare), so classification falls through to

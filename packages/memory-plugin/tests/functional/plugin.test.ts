@@ -1,5 +1,5 @@
-import { createRouter } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { memoryPluginFactory } from "@real-router/memory-plugin";
@@ -479,6 +479,155 @@ describe("Memory plugin", () => {
     expect(router.getState()?.name).toBe("users");
 
     unsubFull();
+  });
+
+  // Two pages can stand at one path. A restore onto the entry of the other one
+  // is a navigation to it, not a move of the stack alone (#3320).
+  describe("an index route and its parent, two pages of one path (#3320)", () => {
+    beforeEach(() => {
+      router = createRouter([
+        { name: "home", path: "/" },
+        { name: "about", path: "/about" },
+        {
+          name: "users",
+          path: "/users",
+          children: [{ name: "index", path: "/" }],
+        },
+      ]);
+      router.usePlugin(memoryPluginFactory());
+    });
+
+    it.each([
+      {
+        shown: "users",
+        arrive: async (): Promise<void> => {
+          await router.navigate("users");
+        },
+      },
+      {
+        shown: UNKNOWN_ROUTE,
+        arrive: async (): Promise<void> => {
+          await router.navigate("about");
+          router.navigateToNotFound("/users");
+        },
+      },
+    ])(
+      "go() onto an entry of the path leaves $shown",
+      async ({ shown, arrive }) => {
+        await router.start("/users");
+        await router.navigate("home");
+        await arrive();
+
+        // History: [users.index, home, the page shown], index=2.
+        router.go(-2);
+        await settle();
+
+        expect(router.getState()).toMatchObject({
+          name: shown,
+          path: "/users",
+          context: { memory: { direction: "back", historyIndex: 0 } },
+        });
+
+        // The entry recorded this page, and the navigation takes it.
+        const state = await router.navigate("users.index");
+
+        expect(state.context.memory?.historyIndex).toBe(0);
+        expect(router.canGoForward()).toBe(true);
+      },
+    );
+
+    it.each([
+      { from: "users.index", to: "users", options: {} },
+      { from: "users", to: "users.index", options: {} },
+      { from: "users.index", to: "users", options: { force: true } },
+      { from: "users.index", to: "users", options: { reload: true } },
+      {
+        from: "users.index",
+        to: "users",
+        options: { force: true, replace: false },
+      },
+    ])(
+      "a navigation from $from with $options takes its entry",
+      async ({ from, to, options }) => {
+        await router.start("/");
+        await router.navigate(from);
+        await router.navigate("home");
+        router.back();
+        await settle();
+
+        const state = await router.navigate(to, {}, undefined, options);
+
+        // History: [home, the page navigated to, home], index=1: a replace keeps
+        // the entries ahead.
+        expect(state.context.memory).toStrictEqual({
+          direction: "navigate",
+          historyIndex: 1,
+        });
+        expect(router.canGoForward()).toBe(true);
+
+        router.back();
+        await settle();
+
+        expect(router.getState()).toMatchObject({ name: "home", path: "/" });
+      },
+    );
+
+    // The stack stands on the entry the held back() goes to.
+    it.each([
+      { start: "/about", visits: ["home", "users.index"], held: "home" },
+      { start: "/users", visits: ["home"], held: "users.index" },
+    ])(
+      "a navigation to the parent while back() to $held is held adds an entry after it",
+      async ({ start, visits, held }) => {
+        await router.start(start);
+
+        for (const name of visits) {
+          await router.navigate(name);
+        }
+
+        getLifecycleApi(router).addActivateGuard(
+          held,
+          () => () => new Promise<boolean>(() => {}),
+        );
+        router.back();
+
+        const state = await router.navigate("users");
+
+        expect(state.context.memory).toStrictEqual({
+          direction: "navigate",
+          historyIndex: visits.length,
+        });
+
+        getLifecycleApi(router).removeActivateGuard(held);
+        router.back();
+        await settle();
+
+        expect(router.getState()?.context.memory?.historyIndex).toBe(
+          visits.length - 1,
+        );
+      },
+    );
+  });
+
+  it("back() passes the route that stood at the path before the one shown (#3320)", async () => {
+    router = createRouter([
+      { name: "home", path: "/" },
+      { name: "loading", path: "/admin/*rest" },
+    ]);
+    router.usePlugin(memoryPluginFactory());
+    await router.start("/");
+    await router.navigate("loading", { rest: "users" });
+
+    const table = getRoutesApi(router);
+
+    table.add([{ name: "admin", path: "/admin/users" }]);
+    await router.navigate("admin");
+    table.remove("loading");
+
+    router.back();
+    await settle();
+
+    expect(router.getState()?.name).toBe("home");
   });
 
   it("should navigate back normally when target entry has a different path", async () => {

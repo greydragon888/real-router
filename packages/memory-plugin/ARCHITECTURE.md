@@ -66,7 +66,8 @@ Forward navigation: navigate("users", { id: "1" })
     ├── base = position (the target of a restore still in flight, else #shown)
     │   the restore in flight, if any, is cancelled by this commit
     │
-    ├── opts.replace === true AND base >= 0?
+    ├── base >= 0 AND (opts.replace === true OR another page of the path shown,
+    │   the path of #entries[base])?
     │   └── YES → #entries[base] = entry  (overwrite)
     │
     └── NO → splice(base + 1)              (discard forward history)
@@ -119,10 +120,10 @@ router.navigate("page", params)
     │
     [transition pipeline]
     │
-    onTransitionSuccess(toState, _, opts)
+    onTransitionSuccess(toState, fromState, opts)
     │
     ├── a restore record? NO
-    ├── opts.replace? NO
+    ├── opts.replace, or another page of the path? NO
     └── splice(base + 1) → push entry → #shown = base + 1
 ```
 

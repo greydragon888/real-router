@@ -57,7 +57,7 @@ Each comparison is asked in both directions.
 
 ## Navigate Helper (navigateWithHash, #532)
 
-These properties drive a structural double: its own `isActiveRoute` decides, and `getPluginApi` refuses it, so the helper's second arm never runs here. On a real router, a link core refuses because it prints the committed path with other values gets the page re-committed with the bypass; the next section holds that arm (#3040), and `shared/dom-utils/CLAUDE.md` names its exceptions.
+These properties drive a structural double: its own `isActiveRoute` decides, and `getPluginApi` refuses it, so the helper's second arm never runs here. On a real router, a link core refuses because it goes to the page shown with other values gets the page re-committed with the bypass; the next section holds that arm (#3040), and `shared/dom-utils/CLAUDE.md` names its exceptions.
 
 | #   | Invariant                                         | Description                                                                                                                                                                                                                                         |
 | --- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,12 +76,13 @@ File: `tests/property/dom-utils/navigateWithHash-same-page.properties.ts`. A rea
 
 | #   | Invariant                                   | Description                                                                                                                                                |
 | --- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | No dead link                                | Outside a 404 page, the click commits a new state.                                                                                                         |
+| 1   | No dead link                                | The click commits a new state, on a 404 page too.                                                                                                          |
 | 2   | Values match → navigated with them          | A link whose values match the page (`isActiveRoute(…, true, false)`) is navigated with them and the bypass, with the page's query where it names none (#1925). |
 | 3   | Core refuses, values differ → page kept     | The page is re-committed as it is — its name, params and query — with the bypass.                                                                          |
 | 4   | Otherwise as written                        | Any other link is navigated as written: its own options plus `hash`.                                                                                       |
 | 5   | A 404 page → as written                     | `navigate` cannot target `UNKNOWN_ROUTE`, so the page is never re-committed.                                                                               |
 | 6   | #1925 on the state's own link               | A link naming the state's route and params, and no query, keeps the state's query.                                                                         |
+| 7   | Another page of the URL shown → opened      | A link to the parent of the index route shown, or to the route of a 404's address, opens that page with the new fragment (#3320).                          |
 
 ## HTTP Status Sink (createHttpStatusSink)
 
@@ -203,7 +204,7 @@ Issues [#3375](https://github.com/greydragon888/real-router/issues/3375) and [#3
 | `tests/property/linkUtils.properties.ts`           | 9 + 7      | `buildActiveClassName` (9 — incl. very-long base) + `buildHref` (7)                                                                                                                                                                                                                                                              |
 | `tests/property/dom-utils/linkUtils.properties.ts` | 6          | `shared/dom-utils` white-box (react hosts the dir's white-box tests) — `shouldNavigate` purity, `targetsAnotherContext` browsing-context split (#1834: absent / `""` / `_self` are the router's, every other value the browser's), `buildActiveClassName`, `applyLinkA11y` idempotence + attribute preservation, `buildHref` never throws |
 | `tests/property/navigateWithHash.properties.ts`    | 8          | `navigateWithHash` (#532) — same-route same/different hash, cross-route, propagation, no-state, tandem, params by value, ask-and-navigate (#1925)                                                                                                                                                                                |
-| `tests/property/dom-utils/navigateWithHash-same-page.properties.ts` | 6 | `navigateWithHash` against core's `SAME_STATES` on a real router (#3040) — no dead link, value arm, page re-commit, as written, 404, #1925 on the state's own link |
+| `tests/property/dom-utils/navigateWithHash-same-page.properties.ts` | 7 | `navigateWithHash` against core's `SAME_STATES` on a real router (#3040) — no dead link, value arm, page re-commit, as written, 404, #1925 on the state's own link, another page of the URL (#3320) |
 | `tests/property/dom-utils/routeAnnouncer.properties.ts` | 6 | `createRouteAnnouncer` — one region, prefix, create and destroy, one of many (#783), the options of the moment against a model of the region (#3335), the focus against a model of the reader (#3349) |
 | `tests/property/dom-utils/pageLoad.properties.ts` | 1 | `skipPageLoadCommits` on a real router against what `start()` answers with (#3364) |
 | `tests/property/dom-utils/scrollSpy.properties.ts` | 7 | `createScrollSpy` against a model of the page (#3369, #3370, #3428) — a named section, no named section, a link to the address itself, a new query, a link to another page, a page that grows, the reader's scroll; each beside a page that never stops changing, too |

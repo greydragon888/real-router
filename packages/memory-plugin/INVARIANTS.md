@@ -19,7 +19,7 @@
 | --- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
 | 5   | maxHistory cap    | When `maxHistoryLength > 0`, `#entries.length` never exceeds `maxHistoryLength` after any operation.       |
 | 6   | Replace preserves | A `replace` navigation does not increase `#entries.length`. The replaced entry overwrites the current one. |
-| 7   | Push increases    | A non-replace navigation increases `#entries.length` by 1 (or stays at `maxHistoryLength` after trim).     |
+| 7   | Push increases    | A non-replace navigation to another path increases `#entries.length` by 1 (or stays at `maxHistoryLength` after trim). One to another page of the path shown — the parent of an index route — takes the current entry, as a replace does (#3320). |
 
 ## Navigation Consistency
 
@@ -27,7 +27,8 @@
 | --- | ------------------- | ------------------------------------------------------------------------------------------------------ |
 | 8   | Back decrements     | After a successful `back()`, `historyIndex` decreases by 1.                                            |
 | 9   | Forward increments  | After a successful `forward()`, `historyIndex` increases by 1.                                         |
-| 10  | Navigate-after-back | Navigating to a new route after `back()` truncates all entries after the current index before pushing. |
+| 10  | Navigate-after-back | Navigating to another path after `back()` truncates all entries after the current index before pushing. |
+| 16  | The page of a step  | Without guards, a step of `back()`, `forward()` or `go()` opens the page its entry recorded, and leaves the page shown where the entry stands at its path (#3320). |
 
 ## Lifecycle
 
@@ -57,7 +58,7 @@
 
 | File                                        | Invariants | Category                                         |
 | ------------------------------------------- | ---------- | ------------------------------------------------ |
-| `tests/property/memoryPlugin.properties.ts` | 1–14       | Index bounds, history size, navigation, context  |
+| `tests/property/memoryPlugin.properties.ts` | 1–14, 16   | Index bounds, history size, navigation, context  |
 | `tests/property/superseded-restore.properties.ts` | 15   | Superseded restore                               |
 | `tests/property/helpers.ts`                 | —          | Shared arbitraries and router factory            |
 

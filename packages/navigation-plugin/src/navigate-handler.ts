@@ -317,10 +317,16 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
         state,
       );
 
-    // The router holds nothing at the path and the query it shows: the entry of
-    // a history-backed modal, `history.pushState()` of the URL in view. It
-    // answers that at once, and the handler hears so a few microtasks later.
-    taken = onPage && !hashChange ? undefined : record;
+    // The router answers a navigation at the path and the query it shows at
+    // once, and holds nothing. A link there that opens another page is a
+    // request for it, and the router takes that one as any other. What stays in
+    // the document is no request: a write of the history, the Back that closes
+    // the dialog it opened, a link to the fragment of the URL.
+    const atPage = onPage && !hashChange;
+    const another = opensAnother(matchedState, state);
+    const stays = atPage && another && event.destination.sameDocument;
+
+    taken = atPage && (stays || !another) ? undefined : record;
 
     const unfollow = follow(event, record, earlier);
 
@@ -378,7 +384,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
         const newer = watchNewerNavigations(api);
 
         const arrived = await withRecovery(
-          () => begin(navigate, reading.refused),
+          () => (stays ? undefined : begin(navigate, reading.refused)),
           router,
           browser,
           record,
@@ -475,6 +481,18 @@ function isOfPage(
     state !== undefined &&
     isSameHref(buildEntryUrl(state.path, undefined, base), withoutFragment(url))
   );
+}
+
+/**
+ * Whether an address opens another page than `shown`, the one the router shows
+ * at it: the 404 a page showed in its place, the parent of an index route
+ * (#3320).
+ */
+function opensAnother(
+  opens: State | undefined,
+  shown: State | undefined,
+): boolean {
+  return opens !== undefined && opens.name !== shown?.name;
 }
 
 /**
@@ -733,14 +751,15 @@ function begin(
 }
 
 /**
- * Runs the router's navigation for one the handler took, and answers whether
- * the router stands on its destination: `false` when the browser has ended the
+ * Runs the router's navigation for one the handler took — `run` answers
+ * `undefined` for one that asks the router for none — and answers whether the
+ * router stands on its destination: `false` when the browser has ended the
  * navigation, or the transition was cancelled and another navigation owns the
  * URL once a look finds none the router announced since running. A refusal, a
  * cancel nothing else owns the URL behind, or a crash rejects.
  */
 async function withRecovery(
-  run: () => Promise<State>,
+  run: () => Promise<State> | undefined,
   router: Router,
   browser: NavigationBrowser,
   taken: Taken,

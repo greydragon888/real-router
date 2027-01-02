@@ -595,7 +595,7 @@ interface Hold {
 }
 
 /** The address a URL plugin reads, or `undefined` without one. */
-function locationOf(router: Router): string | undefined {
+export function locationOf(router: Router): string | undefined {
   const url = router as Router & { getLocation?: unknown };
 
   return typeof url.getLocation === "function"

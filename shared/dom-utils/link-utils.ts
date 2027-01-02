@@ -1,4 +1,3 @@
-import { UNKNOWN_ROUTE } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { putField } from "@real-router/core/utils";
 
@@ -487,11 +486,12 @@ function reportUnbuilt(
 }
 
 /**
- * Does `(routeName, routeParams, routeSearch)` print `path` through the
- * resolving door `buildHref` renders (#2250)? `forwardState` resolves the
- * chain — `forwardTo` and the interceptors plugins register on it — and
- * `buildPathResolved` prints the target: for a link `navigate` accepts, the
- * path core compares with the committed one.
+ * Does `(routeName, routeParams, routeSearch)` go to `page`: to its route, and
+ * to its path through the resolving door `buildHref` renders (#2250)?
+ * `forwardState` resolves the chain — `forwardTo` and the interceptors plugins
+ * register on it — and `buildPathResolved` prints the target: for a link
+ * `navigate` accepts, the route and the path core compares with the ones
+ * shown.
  *
  * ⚠ No literal fallback: `router.buildPath` does not follow `forwardTo`, so it
  * is not the path `navigate` builds.
@@ -500,23 +500,24 @@ function reportUnbuilt(
  * "no", as does a print that throws; the caller then navigates as the link
  * wrote it.
  */
-function printsPath(
+function goesToPage(
   router: Router,
   routeName: string,
   routeParams: Params,
   routeSearch: SearchParams | undefined,
-  path: string,
+  page: State,
 ): boolean {
   try {
     const api = getPluginApi(router);
     const forwarded = api.forwardState(routeName, routeParams, routeSearch);
 
     return (
+      forwarded.name === page.name &&
       api.buildPathResolved(
         forwarded.name,
         forwarded.params,
         forwarded.search,
-      ) === path
+      ) === page.path
     );
   } catch {
     return false;
@@ -568,10 +569,10 @@ function callerBypasses(opts: HashAwareNavigationOptions): boolean {
  * slot 3 in RFC-4 M2 (#1548) — with same-page different-hash detection. A
  * hash-bearing Link that asks for a different fragment gets `force: true` and
  * `hashChange: true` in two cases: its values match the page, or core would
- * refuse it as `SAME_STATES` because it builds the committed path with other
- * values — then the page itself is re-committed. `printsPath` and the path arm
- * name the exceptions to the second case. Subscribers can then disambiguate
- * via `state.context.url.hashChanged`.
+ * refuse it as `SAME_STATES` because it goes to the page with other values —
+ * then the page itself is re-committed. `goesToPage` and the second arm name
+ * the exceptions to the second case. Subscribers can then disambiguate via
+ * `state.context.url.hashChanged`.
  *
  * For pure programmatic same-route hash-only navigation, callers are
  * documented to pass `{ force: true }` themselves; the auto-bypass here is
@@ -667,25 +668,23 @@ export function navigateWithHash(
         navigatedSearch = sameLocationSearch;
       } else if (
         !callerBypasses(opts) &&
-        current.name !== UNKNOWN_ROUTE &&
-        printsPath(router, routeName, routeParams, routeSearch, current.path)
+        goesToPage(router, routeName, routeParams, routeSearch, current)
       ) {
         // `sameValues` misses part of what core refuses: core refuses a
         // navigation with neither `reload` nor `force` truthy in its options
-        // that builds the path the router shows (`isSameNavigation`), and a
-        // link can build that path with other values — for example one that
-        // prints no key (`[]`, `null` under `nullFormat: "hidden"`), a key an
-        // interceptor adds, the parent of an index route at the same URL
-        // (#3040). Such a link points at this page, so the page is
-        // re-committed with the new fragment: the route, params and query the
-        // router shows. The link's own values could commit a state the URL
-        // does not show — `{ tags: [] }` behind `/products` — and run guards
-        // on a fragment click: an empty value re-enters the route, the parent
-        // of an index route leaves its child.
+        // that goes to the route shown and builds its path
+        // (`isSameNavigation`), and a link can build that path with other
+        // values — for example one that prints no key (`[]`, `null` under
+        // `nullFormat: "hidden"`), or a key an interceptor adds (#3040). Such
+        // a link points at this page, so the page is re-committed with the new
+        // fragment: the params and query the router shows. The link's own
+        // values could commit a state the URL does not show — `{ tags: [] }`
+        // behind `/products` — and run guards on a fragment click: an empty
+        // value re-enters the route.
         //
-        // ⚠ A 404 page is not re-committed: `navigate` cannot target
-        // `UNKNOWN_ROUTE`, so a link that prints its URL stays refused as
-        // `SAME_STATES`.
+        // A link to another page of the URL — the parent of an index route, a
+        // route on the 404 of its address — is navigated below, as written:
+        // core does not refuse it (#3320).
         addBypass(opts);
 
         return router.navigate(

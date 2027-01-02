@@ -1,5 +1,7 @@
-import { events } from "@real-router/core";
+import { events, UNKNOWN_ROUTE } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
+
+import { locationOf } from "./scroll-restore.js";
 
 import type { Params, Router, SearchParams, State } from "@real-router/core";
 
@@ -104,12 +106,18 @@ export function createDirectionTracker(router: Router): DirectionTracker {
     }
   };
 
-  // ⚑ A traversal onto the URL of the router's own state starts no
-  // transition: a URL plugin's return after a refused Back or Forward
-  // (#2740), or a Back onto an entry holding that state. The URL comes from
-  // the URL plugin's `buildUrl`; without one, every popstate arms the flag.
+  // ⚑ A traversal onto the URL of the router's own state arms nothing: a URL
+  // plugin's return after a refused Back or Forward (#2740) and a Back onto an
+  // entry of the page shown start no transition. The URL comes from the URL
+  // plugin's `buildUrl`; without one, every popstate arms the flag. It prints
+  // none for a not-found page, whose `path` is the address it stands at
+  // (#3320).
   const landsOnRouterState = (): boolean => {
     const state = router.getState();
+
+    if (state?.name === UNKNOWN_ROUTE) {
+      return locationOf(router) === state.path;
+    }
 
     return state !== undefined && hrefOf(state) === globalThis.location.href;
   };

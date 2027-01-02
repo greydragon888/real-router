@@ -869,6 +869,16 @@ describe("a navigation the browser starts while the router holds another (#3354)
       shows: UNKNOWN_ROUTE,
       options: { allowNotFound: true },
     },
+    // The address opens another page than the one the router shows (#3320).
+    {
+      where: "over a 404 in place of the page",
+      at: "/list",
+      url: "/list",
+      shows: UNKNOWN_ROUTE,
+      arrive: ({ router }: Stand): void => {
+        router.navigateToNotFound();
+      },
+    },
   ])("the entry of a dialog $where, made in the same task", (dialog) => {
     const { base = "", page = "/list", at, url, shows = "list" } = dialog;
 
@@ -904,6 +914,7 @@ describe("a navigation the browser starts while the router holds another (#3354)
           dialog.options,
         );
 
+        dialog.arrive?.(stand);
         stand.mock.loadNothing();
         stand.mock.runHandlersWithinCall();
         stand.mock.historyPushState(`${ORIGIN}${url}`);

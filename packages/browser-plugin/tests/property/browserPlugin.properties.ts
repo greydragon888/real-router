@@ -346,20 +346,32 @@ describe("Browser Plugin URL Invariants", () => {
         {
           replace: fc.option(fc.boolean(), { nil: undefined }),
           reload: fc.option(fc.boolean(), { nil: undefined }),
+          hash: fc.constantFrom("", "part", "#part", "other"),
         },
         { requiredKeys: [] },
       );
 
-      const arbStubState: fc.Arbitrary<State> = fc.constantFrom("/a", "/b").map(
-        (path) =>
-          ({
-            path,
-            name: "stub",
-            params: {},
-            transition: undefined,
-            context: {},
-          }) as unknown as State,
-      );
+      const arbStubState: fc.Arbitrary<State> = fc
+        .record({
+          path: fc.constantFrom("/a", "/b"),
+          name: fc.constantFrom("page", "another page"),
+          context: fc.constantFrom(
+            {},
+            { url: { hash: "", hashChanged: false } },
+            { url: { hash: "part", hashChanged: false } },
+          ),
+        })
+        .map(
+          (state) =>
+            ({
+              ...state,
+              params: {},
+              transition: undefined,
+            }) as unknown as State,
+        );
+
+      const fragmentOf = (state: State): string =>
+        (state.context as { url?: { hash: string } }).url?.hash ?? "";
 
       test.prop(
         [
@@ -369,7 +381,7 @@ describe("Browser Plugin URL Invariants", () => {
         ],
         { numRuns: 1000 },
       )(
-        "matches the specification: replace===true, or !fromState and replace!==false, or reload+same path",
+        "matches the specification: replace===true, or !fromState and replace!==false, or reload+same path, or another page of the same URL",
         (navOptions, toState, fromState) => {
           const actual = shouldReplaceHistory(navOptions, toState, fromState);
 
@@ -378,7 +390,14 @@ describe("Browser Plugin URL Invariants", () => {
           if (navOptions.replace === true) {
             expected = true;
           } else if (fromState) {
-            expected = !!navOptions.reload && toState.path === fromState.path;
+            const from = `${fromState.path}#${fragmentOf(fromState)}`;
+            const fragment =
+              navOptions.hash?.replace("#", "") ?? fragmentOf(fromState);
+            const sameUrl = from === `${toState.path}#${fragment}`;
+
+            expected =
+              (!!navOptions.reload && toState.path === fromState.path) ||
+              (sameUrl && toState.name !== fromState.name);
           } else {
             expected = navOptions.replace !== false;
           }

@@ -55,6 +55,12 @@
 | 1   | A refused traversal returns to the entry it started from | After any journey of router navigations, a Back, Forward or `go(±n)` to an entry of another route that `canDeactivate` or `canActivate` refuses leaves the browser on the entry it started from, with the router's state unchanged, and the entry it reached keeps its URL: the same traversal after `stop()` lands on it. |
 | 2   | A navigation committed while the return travels stands | After a refusal, a navigation the router commits while the plugin's `history.go()` travels stands on the router and the URL, and it is written where the return lands: a replace in place of the entry the traversal started from, a push after it (#2879) |
 
+## A Page at Its Own Address (#3320)
+
+| #   | Invariant | Description |
+| --- | --------- | ----------- |
+| 1   | An event within the document that keeps the URL keeps the page shown, though the URL opens another | The router shows the page of an address, a 404 in that page's place, the 404 of an address whose route came after it, or the parent of an index route. At a URL without a fragment, after any sequence of `history.pushState()` and `replaceState()` of the URL in view, before the page came or after it, of Backs and Forwards among those entries and of links to `#`, whatever state a script wrote on an entry, the page and the URL are the same, and an entry the user steps onto records the page. |
+
 ## Same-Origin URL
 
 | #   | Invariant | Description |
@@ -68,4 +74,5 @@
 | -------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
 | `tests/property/browserPlugin.properties.ts` | 15         | URL roundtrip, base path, trailing slash, query string resilience, path extraction, negative matching |
 | `tests/property/refused-traversal.properties.ts` | 2 | refused traversal |
+| `tests/property/page-at-its-address.properties.ts` | 1 | a page at its own address |
 | `tests/property/browser-env/browserEnv.properties.ts` | 2 of its properties | same-origin URL |

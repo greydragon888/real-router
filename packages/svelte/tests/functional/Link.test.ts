@@ -1,4 +1,5 @@
-import { createRouter } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
 import { createActiveRouteSource } from "@real-router/sources";
 import { userEvent } from "@testing-library/user-event";
 import { flushSync } from "svelte";
@@ -479,6 +480,61 @@ describe("Link component", () => {
     );
 
     consoleError.mockRestore();
+  });
+
+  // An index route and its parent print one URL, and so do a 404 and a route
+  // added for its address. The link names the page that the router does not show.
+  describe("a link to the other page of the URL shown (#3320)", () => {
+    let own: Router;
+
+    beforeEach(() => {
+      own = createRouter(
+        [
+          {
+            name: "users",
+            path: "/users",
+            children: [{ name: "index", path: "/" }],
+          },
+        ],
+        { allowNotFound: true },
+      );
+    });
+
+    afterEach(() => {
+      own.dispose();
+    });
+
+    it("opens the parent of the index route, with the hash of the link", async () => {
+      await own.start("/users");
+
+      expect(own.getState()?.name).toBe("users.index");
+
+      const navigate = vi.spyOn(own, "navigate");
+
+      renderWithRouter(own, Link, { routeName: "users", hash: "team" });
+
+      await userEvent.click(document.querySelector("a")!);
+
+      expect(navigate.mock.lastCall?.[3]).toStrictEqual({ hash: "team" });
+      expect(own.getState()?.name).toBe("users");
+    });
+
+    it("opens the route of the URL that a 404 stands at", async () => {
+      await own.start("/reports/q3");
+
+      expect(own.getState()?.name).toBe(UNKNOWN_ROUTE);
+
+      getRoutesApi(own).add({ name: "report", path: "/reports/:id" });
+
+      renderWithRouter(own, Link, {
+        routeName: "report",
+        routeParams: { id: "q3" },
+      });
+
+      await userEvent.click(document.querySelector("a")!);
+
+      expect(own.getState()?.name).toBe("report");
+    });
   });
 
   describe("no-params active state — fast path (#1099) vs slow-path dedup (#776)", () => {

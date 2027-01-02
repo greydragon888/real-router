@@ -7128,6 +7128,9 @@ Two follow-ups in `@real-router/sources`:
 
 - Default `activeClassName="active"` is hash-aware: only the matching variant lights up — tab-style UIs work without manual workaround.
 - Click handler routes through `navigateWithHash` (`shared/dom-utils/link-utils.ts`). When `hash` differs from `state.context.url.hash` on the same route+params, helper auto-adds `force: true, hashChange: true` → bypasses SAME_STATES. #3040 widened this to a link core refuses because it prints the committed path with other values (`[]`, `null` under `nullFormat: "hidden"`): the helper re-commits the page. The current rule is the `navigateWithHash` section of `shared/dom-utils/CLAUDE.md`.
+
+  > **Updated (2027-01-02, #3320).** The parent of an index route, at the same URL, is another page: the link opens it with the fragment, and the page shown is not re-committed. See "Two pages can stand at one address, and core tells them apart by the route".
+
 - Solid's fast-path `routeSelector` is bypassed when `hash` is set (selector is hash-agnostic, slow path through `createActiveRouteSource` is required).
 
 ### Encoding contract
@@ -8082,7 +8085,7 @@ This is a **forced same-route same-params transition** with `hashChange: true`:
 - `hashChange: true` signals URL plugins (`browser-plugin` / `navigation-plugin`) to write `state.context.url = { hash: newHash, hashChanged: true }` in their `onTransitionSuccess` claim.
 - `replace: true` keeps `state.transition.replace === true` portable across both URL plugins so [`createScrollRestoration`](shared/dom-utils/scroll-restore.ts) skips magnetic-snap on spy-emitted transitions (foundation #648).
 
-> **Updated (2026-12-08).** Core's `SAME_STATES` refusal compares `state.path`, not the name and params (`isSameNavigation`). The emit names the state the router shows, so it builds the path the router shows, and `force` is what lets it through.
+> **Updated (2026-12-08).** Core's `SAME_STATES` refusal compares `state.path`, and the route name with it since #3320, not the params (`isSameNavigation`). The emit names the state the router shows, so it builds the path the router shows, and `force` is what lets it through.
 
 Same write API as `<Link hash>` click via `navigateWithHash`, just with `replace: true` so the spy doesn't pollute history with one entry per visible section.
 
@@ -20444,6 +20447,9 @@ A navigation of the router's own comes before all three. While the handler of th
 - **A download is asked about by its own event.** The abort of the navigation it ends would do, but in WebKit a download also ends a load the browser is performing, and nothing aborts the event of that load. In Chromium and Firefox the load goes on (measured without the plugin). A traversal within the event of a download cancels it in no engine; a write does, and with no entry to go back to the return is one, so the browser is asked on the next task.
 - **A navigation cancelled within its own event gives the record back.** A listener that runs after the plugin's cancels a link the plugin has just taken. The router never hears of that link, so what decided before it decides again: a guard's redirect that still loads, among others.
 - **The router holds nothing at the path and the query it shows.** `history.pushState()` of the URL in view is the entry of a dialog. The router answers it with `SAME_STATES` at once, and the handler hears so a few microtasks later, so a draft took the entry away when the same task started a `mailto:` or a file. The path and the query say it without waiting. They are compared as the browser spells them: it writes the `'` of a query as `%27` and gives a form without fields the URL `/list?`, and the router prints neither so. A fragment is the exception: a link to a part of the page that a leave animation holds brings another one, and returns as any other.
+
+  > **Updated (2027-01-02, #3320).** A link there that opens another page of the address is an exception too: the router holds it as any other navigation.
+
 - **An entry is known by its key and its URL.** A held `location.replace()` puts its own URL on the entry of the page, so there is no entry to go back to, and the current one gets the router's URL, as after a refusal without an origin. The handler compared the entry's id as well (#2751); the URL says what the id said, and the id went.
 - **The abort listener goes with the handler.** The rejection of a handler aborts the signal too, after the handler has asked for its return; with a custom browser, which goes on answering the entry it leaves while the traversal travels, the timer would ask again.
 
@@ -21748,6 +21754,9 @@ The scroll helpers had asked what "the same page" is before. `isSamePage` of `sc
 
 - **The address tells a new page from the same one.** React Router 8.5.5, TanStack Router 1.171.0 and Vue Router 5.7.6 move no focus. Reach Router 1.3.4, on whose research the feature stands, moves it when the pathname changes, and Gatsby 5.15.0 has its pages in a fork of that router. Next.js 16.5.3 and Nuxt 4.7.1 announce a text that differs from the last one, and move no focus. The other way round there are `ember-a11y-refocus` 5.2.0 and `svelte-navigator` 3.2.2, to which a new query is a page.
 - **The route name is a part of the announcer's rule, and of no other.** A 404 stands at the path of the page that was not found, `navigateToNotFound()` leaves the path of the page that called it, and an index child has the path of its parent: each of them has a heading of its own to tell of. To the scroll spy a 404 and the way back from it are one visit. With the name in its rule, too, a page that came back from a 404 at its path kept the hash from before it, while the page stood at its top and showed another section.
+
+  > **Updated (2027-01-02, #3320).** Core's `SAME_STATES` rule and the click helper of `<Link hash>` name the route too now. The scroll restoration and the scroll spy go by the path, as before. See "Two pages can stand at one address, and core tells them apart by the route".
+
 - **`input` tells that the reader is changing a control, and the focus alone does not.** The field of a combobox keeps the focus while a click on a suggestion opens a page, and a field with `autofocus` has it before the reader has done anything.
 - **Rejected: the address alone.** The header's search box still kept the "c".
 - **Rejected: every commit is announced, and only a field keeps the focus.** The region spoke in the middle of a word, a page with the spy moved the focus as it opened, and Enter in a search box left the reader in it.
@@ -22425,3 +22434,46 @@ What followed hung on `queryParamsMode`. Under `"default"` the key left the stat
 - **On a clone the factories run one after another**, and each call has the parts of those that have run. So a table that stands only under the path such a plugin adds is refused when another factory asks first, and `cloneRouter` throws: that plugin is to be registered first. Asking once, after the last factory, needs a mode of its own in `cloneRouter`.
 - **An interceptor that no plugin factory registers does not reach a clone**, as on the other two methods. The clone starts under the base's root path, its part included, and the first `setRootPath` there goes without it, the call of a plugin's factory included.
 - **Unsupported: an interceptor of `setRootPath` that calls `next` and then throws or returns a promise.** A promise the seam refuses with a `TypeError`, as `forwardState` does (#3111), and either way the root path has moved by then.
+
+## Two pages can stand at one address, and core tells them apart by the route (#3320, 2027-01-02)
+
+### Problem
+
+Core refused a navigation with `SAME_STATES` when its target had the `state.path` of the page shown. Two different pages can have one path, and then the second one could not be opened:
+
+- a 404 and the route of its address. The router starts on an address that no route matches yet, `getRoutesApi(router).add()` brings the route, and `navigate()` to it is refused. So is the way back from a 404 that a page showed in its own place with `navigateToNotFound()`;
+- an index route and its parent, which print one path under the default `trailingSlash`.
+
+The user stayed on the page shown with nothing in the console, and `reload: true` or `force: true` was the way out.
+
+### Solution
+
+- **The same page is the same route at the same address** (owner decision, 2027-01-02). `isSameNavigation` compares `name` and `path`. What compares on the router's behalf compares the same two: `goesToPage` of `<Link hash>`, and the handlers of the URL plugins. `findLastEntryForRoute` of navigation-plugin compares the path alone: it looks for another entry to travel to, and the pages of one address share one.
+- **One address in a row is one history entry** (owner decision, 2027-01-02). A navigation to another page of the address shown takes the current entry under the four history plugins, whatever its `force` and `replace` say. `shouldReplaceHistory` is the rule of the URL plugins, and `navigationType` of navigation-plugin follows from it; `opensAnotherPageAt` is memory-plugin's. From a route, another fragment makes another URL under browser-plugin and navigation-plugin, so that navigation is a push, unless it carries `replace: true` or `reload: true`. From a 404 core replaces the entry, a new fragment included.
+- **A step between the entries of the address leaves the page shown,** whatever page the entry recorded: the Back that closes a dialog over a 404 must not take the 404 away. `keepsPage` in the popstate handler, `stays` in the navigate handler, and the comparison of paths in `#go` of memory-plugin.
+- **A link to the address opens the page of the address,** as the browser does. Under browser-plugin it loads the document; the other two handlers see it as an event — `destination.sameDocument === false`, and a `popstate` with a `null` state under hash-plugin — and let it through. Firefox fires nothing for such a link under hash-plugin, and the page stays there. The entries are the browser's: a GET form adds one, and `location.assign()` does in WebKit.
+- **The direction tracker knows the address of a 404.** `buildUrl` prints no address for `UNKNOWN_ROUTE`. Under browser-plugin it answers `""`, which reads as the URL in view, so a Back from the 404 armed nothing and was labelled `forward`. Under hash-plugin it answers `#`, and with a `base` the base, so the Back that closed a dialog over the 404 armed the flag, and the next navigation was labelled `back`. The tracker compares `getLocation()` with `state.path` there.
+
+### Why
+
+- **The name, and not a word for the 404.** An exception for `UNKNOWN_ROUTE` closes the report and leaves the parent of an index route, which is refused by the same line for the same reason.
+- **Replace, and not push.** The first version of the fix pushed an entry and let Back restore the page that the entry recorded. That needed exceptions of its own: for a dialog over a 404, for an entry whose route was removed at the same address, and for a `push` label where no entry came. Measured on the releases that `cross-router-bench` pins: TanStack Router 1.172.1 adds no entry for a navigation to the address shown, and `<Link>` of React Router 8.5.5 replaces there, as a link does in the browser. Vue Router 5.7.7 pushes one from an index route to its parent. All three open the route that came after a 404.
+- **The entries are not asked which page they hold.** The rule of memory-plugin reads the page the router showed. With the page of the entry instead, a `go()` within the address, which leaves the page alone, would make the next navigation add a second entry of the address.
+- **Rejected: comparing with the address bar.** `shouldReplaceHistory` would then ask the browser for its URL, which covers the first three points of "What it leaves". The prototype had +206/−77 lines against +189/−63, and wrote two entries of one address when a navigation committed while the return of a refused Back was on its way (`createHeldWrites`). The cases it covers are rare (owner decision, 2027-01-02).
+
+### What an app sees change
+
+- `navigate()` and `<Link>` to another page of the address open it, and the guards run as for any navigation. A 404 component that navigates to `previousRoute` by itself was stopped by `SAME_STATES` where a page had shown that 404 in its own place. Now the page opens, shows its 404, and the two go round.
+- The navigation between such pages with `force: true` adds no entry, and `replace: false` does not bring one back. Under navigation-plugin its `navigationType` is `"replace"`, not `"push"`.
+- From a route, `state.transition.replace` is set only for a caller that asked for it, so it is absent on these commits, as it is on a `reload` of the page shown. A subscriber that counts entries tells them by the two routes: another `name` at the same `path`.
+- Back onto an entry that recorded a 404 at the address shown leaves the page shown, under browser-plugin and hash-plugin. A Back or a Forward between two pages of the address reports no `SAME_STATES`.
+- `<Link hash="x">` from an index route to its parent opens the parent with `#x`, where it put the fragment on the index route.
+
+### What it leaves
+
+- **Unsupported: a navigation to another page of the address while a Back is held** by an async guard or a leave animation. The router still shows the page of the address, and the browser stands on the entry the Back has reached, so the navigation takes that one. In memory-plugin it adds an entry after that one, where the two stand at different paths.
+- **Unsupported: a fragment the router has not published,** written by `replaceHistoryState(…, { hash })` or by another script. A navigation from a route to another page of the address that names it in `{ hash }` counts as one to a new URL: browser-plugin adds an entry, and navigation-plugin labels it `push` without one. The same holds for `{ hash }` under hash-plugin, which ignores the option.
+- **Under hash-plugin an entry with a `null` state reads as a link to the address:** both arrive as one `popstate`. So the Back between two dialogs that `history.pushState(null, "")` opened over a 404 opens the route, and so does the Forward that opens such a dialog again. An entry with a state of its own leaves the 404 alone. Measured on Chromium 160, Firefox 159 and WebKit 27.2.
+- **Unsupported: the direction of a Back from a page's own 404 at `#x` to the page at the same path.** The tracker compares paths there, and labels it `forward`.
+- `force: true` on the page shown adds a second entry of it under browser-plugin, hash-plugin and memory-plugin, as before.
+- `getRoutesApi(router).replace()` reads the address again by itself; `add()` does not, and the application navigates.
