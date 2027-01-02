@@ -75,7 +75,7 @@ Accepts: non-negative integers. Rejects (throws `TypeError`): negatives, `NaN`, 
 
 ### `back()`/`forward()` to entry with same path → sync position update + context rewrite
 
-When `back(-1)` or `forward(+1)` would land on a history entry whose `path` equals the router's current state path (e.g. history `[home, home]` with `back()` from index 1), `#go(delta)` short-circuits: the stack lands on that entry **synchronously** and no `api.navigateToState` call is made. `canGoBack()`/`canGoForward()` immediately reflect it.
+When a step would land on a history entry whose `path` equals the router's current state path (e.g. history `[home, home]` with `back()` from index 1), `#go(delta)` short-circuits, whatever page of that path the entry recorded (#3320): the stack lands on that entry **synchronously** and no `api.navigateToState` call is made. `canGoBack()`/`canGoForward()` immediately reflect it.
 
 `state.context.memory` is rewritten in place during the short-circuit — `direction` is set to `"back"` or `"forward"` and `historyIndex` to the new position. The state object identity is preserved (same reference as before), but its `context.memory` payload is current, so a **synchronous** `router.getState().context.memory` read right after `back()`/`forward()` reflects the new direction/index (fix for #508).
 
@@ -86,6 +86,8 @@ The short-circuit holds only while no restore is in flight: one in flight is abo
 ### `replace` option replaces current entry
 
 When `router.navigate(name, params, undefined, { replace: true })` succeeds, the current history entry is overwritten instead of pushing a new one. If the history is empty, replace falls through to normal push.
+
+A navigation to another page of the path the router shows overwrites the entry too, whatever its options say (`opensAnotherPageAt`, #3320): the parent of an index route, a route added at an address a catch-all matched. One path in a row is one entry, as under the URL plugins, so `back()` from either page goes to the entry before it. `force: true` on the page shown pushes a second entry of it: `[home, home]`. While a `back()` is held, the navigation applies to the entry that restore moves to: it adds an entry after one of another path, and overwrites one of the path shown.
 
 ### `onStop` clears history, `teardown` clears history AND removes extensions
 

@@ -225,7 +225,7 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // check asking where one WOULD land (#2256). It belongs in this column for
     // exactly that reason: a check that asked the literal door would compare the
     // manifest against a URL no link renders, which is the defect it exists to
-    // catch. `printsPath` is the same kind: `navigateWithHash` asks it which
+    // catch. `goesToPage` is the same kind: `navigateWithHash` asks it which
     // path a link's navigation would build, to compare it with the committed
     // one (#3040).
     expect(doors.fallback).toStrictEqual([
@@ -233,7 +233,7 @@ describe("which door a URL producer outside core asks (#2250)", () => {
       "packages/ssr-utils/src/getStaticPaths.ts::forwardedHref",
       "shared/browser-env/plugin-utils.ts::(anonymous)",
       "shared/dom-utils/link-utils.ts::buildHref",
-      "shared/dom-utils/link-utils.ts::printsPath",
+      "shared/dom-utils/link-utils.ts::goesToPage",
     ]);
   });
 

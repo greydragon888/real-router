@@ -62,7 +62,7 @@ are the same code.
 
 ## navigateWithHash (#532)
 
-These properties drive a structural double: its own `isActiveRoute` decides, and `getPluginApi` refuses it, so the helper's second arm never runs here. On a real router, a link core refuses because it prints the committed path with other values — `[]`, `null` under `nullFormat: "hidden"` — gets the page re-committed with the bypass (#3040); `packages/react/tests/property/dom-utils/navigateWithHash-same-page.properties.ts` holds that arm, and `shared/dom-utils/CLAUDE.md` names its exceptions.
+These properties drive a structural double: its own `isActiveRoute` decides, and `getPluginApi` refuses it, so the helper's second arm never runs here. On a real router, a link core refuses because it goes to the page shown with other values — `[]`, `null` under `nullFormat: "hidden"` — gets the page re-committed with the bypass (#3040); `packages/react/tests/property/dom-utils/navigateWithHash-same-page.properties.ts` holds that arm, and `shared/dom-utils/CLAUDE.md` names its exceptions.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|

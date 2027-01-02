@@ -168,6 +168,25 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
 
+    it.each([true, false])(
+      "allowNotFound:%s — the route's own entry comes back without a look at its address",
+      async (allowNotFound) => {
+        const { live, ran } = await behindIt(allowNotFound);
+
+        await live.navigate("view", { id: "2" });
+        await live.navigate("home");
+
+        ran.length = 0;
+        await travel(-1);
+
+        expect(live.getState()).toMatchObject({
+          name: "view",
+          path: "/users/view/2",
+        });
+        expect(ran).toStrictEqual(["canActivate"]);
+      },
+    );
+
     it("allowNotFound:true — Forward restores the page, and no callback of the route runs", async () => {
       const { live, ran } = await behindIt(true);
 

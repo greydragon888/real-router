@@ -15,12 +15,15 @@ export const NUM_RUNS = {
 
 const ROUTES: Route[] = [
   { name: "home", path: "/" },
-  { name: "users", path: "/users" },
+  // `users` and `users.index` are two pages at one path (#3320).
+  { name: "users", path: "/users", children: [{ name: "index", path: "/" }] },
   { name: "user", path: "/users/:id" },
   { name: "settings", path: "/settings" },
 ];
 
-const ROUTE_NAMES = ROUTES.map((r) => r.name);
+// The pair is listed thrice: a run has to reach both of its pages.
+const PAIR = ["users", "users.index"];
+const ROUTE_NAMES = ["home", "user", "settings", ...PAIR, ...PAIR, ...PAIR];
 
 export const arbRouteName: fc.Arbitrary<string> = fc.constantFrom(
   ...ROUTE_NAMES,
@@ -149,4 +152,23 @@ export async function executeAction(
   } catch {
     return false;
   }
+}
+
+/**
+ * Navigates and tells whether that added an entry. A refused navigation adds
+ * none, and one to another page of the path shown takes the entry it stands on
+ * (#3320).
+ */
+export async function push(
+  router: Router,
+  { name, params }: { name: string; params: Record<string, string> },
+): Promise<boolean> {
+  const from = router.getState()?.path;
+  const succeeded = await executeAction(router, {
+    type: "navigate",
+    name,
+    params,
+  });
+
+  return succeeded && router.getState()?.path !== from;
 }

@@ -513,7 +513,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 
 **Postcondition:**
 - If `reload: true` and `toState.path === fromState.path`: `navigationType = "reload"`
-- If `shouldReplaceHistory()` returns true: `navigationType = "replace"`
+- If `shouldReplaceHistory()` returns true: `navigationType = "replace"` — for another page of the same URL too, which adds no entry (#3320)
 - Otherwise: `navigationType = "push"`
 
 **Why it matters:** `state.context.navigation.navigationType` tells consumers a reload or a replace from a push. The history write does not read it: it decides with `shouldReplaceHistory`.
@@ -1029,7 +1029,7 @@ The guard is implemented by the pure helper `isSameHref(target, currentHref)` in
 - A newer one the browser performs loads its document. For a push the plugin asks the browser back within the navigate event, and only while the entry to go back to is there, at its URL; after a link or a form it asks again on the next task; for a replace, a reload and a traversal it asks nothing
 - With nothing newer — `window.stop()`, a download, a navigation a listener cancels — the browser returns to the entry the router stands on, on the next task
 - While a navigation of the router's own that has cancelled the held one runs, nothing takes the browser back, whatever ends the held one: the entry of a redirect with `replace: true` is the held navigation's, and the page behind stays in the history. The browser returns once that navigation is refused. A file, a `mailto:` or a download that the redirecting guard starts itself is the exception: the page behind can leave the history
-- An entry at the path and the query the router shows is left alone, whatever ends its navigation, unless that one brings another fragment (A10): the router holds nothing there
+- An entry at the path and the query the router shows is left alone, whatever ends its navigation, unless that one brings another fragment (A10) or leaves the document for another page of the address (#3320): the router holds nothing there
 
 **Test:** `tests/functional/overtaken-navigation-3354.test.ts` owns the table, in the user's order of events and in a script's; `tests/property/refused-navigation.properties.ts` asserts the rule for random traversals and pushes that another one, a file of the server or a stop ends.
 
@@ -1110,6 +1110,7 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 **Precondition:**
 - `navOptions.replace` can be `true`, `false`, or `undefined`
 - `navOptions.reload` can be `true`, `false`, or `undefined`
+- `navOptions.hash` can be a string or `undefined`
 - `fromState` can be `State` or `undefined`
 
 **Postcondition:**
@@ -1118,8 +1119,9 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 - `fromState === undefined` + `replace` nullish (undefined) → `true` (initial navigation replaces by default)
 - `fromState === undefined` + `replace: false` (explicit override) → `false` (user asks for push on first nav)
 - `reload && same path` → `true`
+- same path, another route name, `hash` `undefined` or the published one → `true` (another page of the URL takes its entry, #3320)
 
-**Why it matters:** Guard must be total over the entire `(replace, reload, fromState)` domain. Regression #447 made `replace: false` + `fromState: undefined` throw; the `??` fix made it return `false`, which is the explicit user choice.
+**Why it matters:** Guard must be total over the entire `(replace, reload, hash, fromState)` domain. Regression #447 made `replace: false` + `fromState: undefined` throw; the `??` fix made it return `false`, which is the explicit user choice.
 
 ---
 

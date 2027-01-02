@@ -420,8 +420,10 @@ They measure different things from different sources and coexist.
 | push?                        | by elimination                               | `navigationType === "push"`     |
 
 Read `transition.*` for what the caller asked; read the plugin field for how the
-browser classified it. `shared/dom-utils/scroll-restore.ts` reads both, and
-dropping either side silently regresses one case.
+browser classified it. A navigation with no options between two routes at one
+path carries no flag, and the plugin field says `"replace"`.
+`shared/dom-utils/scroll-restore.ts` reads both, and dropping either side
+silently regresses one case.
 
 ### navigate() Flow
 
@@ -444,7 +446,7 @@ dropping either side silently regresses one case.
 ┌──────────────────────┐
 │  Build target state  │  buildNavigateState(): the checks at navigate:state, then src/pipeline: canonicalize → buildURL + materialize
 │  + force replace     │  substituteForcedReplace(opts, forcedReplace)
-│  + SAME_STATES check │  fromState.path === toState.path — canonical path comparison
+│  + SAME_STATES check │  the route name and the canonical path of the page shown
 └──────────┬───────────┘
            │
            ▼

@@ -10,13 +10,13 @@
  * router in the same state, with the same options; whether the link's values
  * match the page, by `isActiveRoute` asked before the click.
  *
- * - **No dead link:** outside a 404 page, the click commits a new state.
+ * - **No dead link:** the click commits a new state, from a 404 page too.
  * - **Values match:** the link's own values are navigated, with the page's
  *   query where it names none (#1925), and the bypass flags.
  * - **Core refuses, values differ:** the page is re-committed as it is.
  * - **Otherwise:** the link is navigated as written.
- * - **A 404 page:** the link is navigated as written — `navigate` cannot
- *   target `UNKNOWN_ROUTE`, so the page is never re-committed.
+ * - **Another page of the URL shown** — an index route's parent, the route of a
+ *   404 page's URL: the link opens it (#3320).
  * - **#1925 on the state's own link:** a link naming the state's route and
  *   params, and no query, keeps the state's query.
  */
@@ -53,6 +53,8 @@ const ROUTES: Route[] = [
     children: [{ name: "index", path: "", defaultSearch: { sort: "asc" } }],
   },
   { name: "u", path: "/u/:id" },
+  // No default tells the two apart: both print `/users`.
+  { name: "users", path: "/users", children: [{ name: "index", path: "/" }] },
 ];
 
 type Arrival =
@@ -97,6 +99,8 @@ const arbArrival = fc.constantFrom<Arrival>(
   "/docs",
   "/docs?q=x",
   "/u/7",
+  "/users",
+  ["users", {}, {}],
   ["products", {}, { tags: [] }],
   ["products", {}, { tags: null }],
   ["products", {}, { tags: ["a"], q: "x" }],
@@ -111,7 +115,19 @@ const arbNotFound = fc.constantFrom<Arrival>(
   { notFound: "/old" },
   { notFound: "/docs" },
   { notFound: "/u/7" },
+  { notFound: "/users" },
   { notFound: "/nowhere" },
+);
+
+// A page, and a link to another page that stands at its URL.
+const arbOtherPage = fc.constantFrom<
+  readonly [arrival: Arrival, name: string, params: Params]
+>(
+  ["/users", "users", {}],
+  [["users", {}, {}], "users.index", {}],
+  [{ notFound: "/users" }, "users", {}],
+  [{ notFound: "/products" }, "products", {}],
+  [{ notFound: "/u/7" }, "u", { id: "7" }],
 );
 
 const arbSearch = fc.constantFrom<SearchParams | undefined>(
@@ -138,7 +154,15 @@ const arbRouteOptions = fc.constantFrom<NavigationOptions | undefined>(
 
 const arbLink: fc.Arbitrary<Link> = fc.oneof(
   fc.record({
-    name: fc.constantFrom("home", "products", "old", "docs", "docs.index"),
+    name: fc.constantFrom(
+      "home",
+      "products",
+      "old",
+      "docs",
+      "docs.index",
+      "users",
+      "users.index",
+    ),
     params: fc.constantFrom<Params>({}, { tab: "other" }),
     search: arbSearch,
   }),
@@ -241,16 +265,15 @@ const pageOf = (state: State): Pick<State, "name" | "params" | "search"> => ({
 });
 
 describe("navigateWithHash against core's SAME_STATES (#3040)", () => {
-  test.prop([arbOptions, arbArrival, arbLink, arbRouteOptions], {
-    numRuns: NUM_RUNS.standard,
-  })(
-    "outside a 404 page, a link asking for another fragment commits a new state",
+  test.prop(
+    [arbOptions, fc.oneof(arbArrival, arbNotFound), arbLink, arbRouteOptions],
+    { numRuns: NUM_RUNS.standard },
+  )(
+    "a link asking for another fragment commits a new state",
     async (options, arrival, link, routeOptions) => {
       const router = await startOn(options, arrival);
 
       try {
-        fc.pre(router.getState()!.name !== UNKNOWN_ROUTE);
-
         const result = await click(router, link, routeOptions);
 
         expect({
@@ -303,7 +326,7 @@ describe("navigateWithHash against core's SAME_STATES (#3040)", () => {
       try {
         const before = router.getState()!;
 
-        fc.pre(before.name !== UNKNOWN_ROUTE && !matchesPage(router, link));
+        fc.pre(!matchesPage(router, link));
         fc.pre(await coreRefuses(options, arrival, link, routeOptions));
 
         const result = await click(router, link, routeOptions);
@@ -336,16 +359,13 @@ describe("navigateWithHash against core's SAME_STATES (#3040)", () => {
       const router = await startOn(options, arrival);
 
       try {
-        const before = router.getState()!;
-        const refuses = await coreRefuses(options, arrival, link, routeOptions);
-
         fc.pre(!matchesPage(router, link));
-        fc.pre(!refuses || before.name === UNKNOWN_ROUTE);
+        fc.pre(!(await coreRefuses(options, arrival, link, routeOptions)));
 
         const result = await click(router, link, routeOptions);
 
         expect({ outcome: result.outcome, call: result.call }).toStrictEqual({
-          outcome: refuses ? errorCodes.SAME_STATES : "navigated",
+          outcome: "navigated",
           call: [
             link.name,
             link.params,
@@ -371,12 +391,46 @@ describe("navigateWithHash against core's SAME_STATES (#3040)", () => {
 
         const result = await click(router, link, routeOptions);
 
-        expect(result.call).toStrictEqual([
-          link.name,
-          link.params,
-          link.search,
-          { ...routeOptions, hash: HASH },
-        ]);
+        expect({ outcome: result.outcome, call: result.call }).toStrictEqual({
+          outcome: "navigated",
+          call: [
+            link.name,
+            link.params,
+            link.search,
+            { ...routeOptions, hash: HASH },
+          ],
+        });
+      } finally {
+        router.dispose();
+      }
+    },
+  );
+
+  test.prop([arbOptions, arbOtherPage, arbRouteOptions], {
+    numRuns: NUM_RUNS.standard,
+  })(
+    "a link to another page of the URL shown opens that page",
+    async (options, [arrival, name, params], routeOptions) => {
+      const router = await startOn(options, arrival);
+
+      try {
+        expect(router.getState()!.name).not.toBe(name);
+
+        const result = await click(
+          router,
+          { name, params, search: undefined },
+          routeOptions,
+        );
+
+        expect({
+          outcome: result.outcome,
+          call: result.call,
+          opened: result.after.name,
+        }).toStrictEqual({
+          outcome: "navigated",
+          call: [name, params, undefined, { ...routeOptions, hash: HASH }],
+          opened: name,
+        });
       } finally {
         router.dispose();
       }

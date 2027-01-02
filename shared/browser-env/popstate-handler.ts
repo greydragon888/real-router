@@ -107,6 +107,11 @@ function resolveHashOptions(
     : { hash: fragment.hash };
 }
 
+/** Core's answer for the page it shows: the entry gets that page's state. */
+function refuseAsShown(): Promise<State> {
+  return Promise.reject(new RouterError(errorCodes.SAME_STATES));
+}
+
 /**
  * The popstate listener, plus the two pieces of its state that outlive a
  * single event: the slot holding an event queued behind an in-flight
@@ -423,8 +428,37 @@ export function createPopstateHandler(
   }
 
   /**
+   * Whether an event at the address of the page the router shows leaves that
+   * page alone, though the entry records another one or the address opens it:
+   * the 404 a page showed in its place, the parent of an index route (#3320).
+   * It is a Back or a Forward between the entries of the address, a dialog's
+   * among them, or a link to the fragment the page has.
+   *
+   * ⚑ A link to the address asks for the page it opens. One loads the document
+   * under browser-plugin. Under hash-plugin it is a `popstate` with a null
+   * state, which Firefox does not fire. A step onto an entry another script
+   * wrote with a null state looks the same, so the address decides there too.
+   */
+  function keepsPage(
+    opens: State,
+    arrivedState: unknown,
+    fragment: FragmentRead | undefined,
+  ): boolean {
+    const shown = deps.router.getState();
+
+    return (
+      shown?.path === opens.path &&
+      shown.name !== opens.name &&
+      (fragment === undefined
+        ? arrivedState !== null
+        : fragment.hash === fragment.published())
+    );
+  }
+
+  /**
    * The navigation an event leads to. The page an entry of this plugin recorded
-   * is restored with no callback of a route; core reads any other address.
+   * is restored with no callback of a route; core reads any other address. A
+   * step within the address of the page shown leads to none.
    *
    * ⚑ The not-found page is restored without a look at its address: an
    * application shows one at a route's address too, for a record its API does
@@ -438,20 +472,26 @@ export function createPopstateHandler(
    */
   function enter(
     evt: PopStateEvent | HashChangeEvent,
+    arrivedState: unknown,
     location: string,
     fragment: FragmentRead | undefined,
   ): Promise<State> {
     const recorded = getRouteFromEvent(evt, deps.api);
 
-    if (recorded !== undefined && recorded.name !== UNKNOWN_ROUTE) {
-      return deps.api.navigateToState(
-        recorded,
-        optionsFor(recorded.path, fragment),
-      );
-    }
+    if (
+      recorded !== undefined &&
+      (recorded.name !== UNKNOWN_ROUTE || deps.api.getOptions().allowNotFound)
+    ) {
+      if (keepsPage(recorded, arrivedState, fragment)) {
+        return refuseAsShown();
+      }
 
-    if (recorded !== undefined && deps.api.getOptions().allowNotFound) {
-      return restoreNotFound(location);
+      return recorded.name === UNKNOWN_ROUTE
+        ? restoreNotFound(location)
+        : deps.api.navigateToState(
+            recorded,
+            optionsFor(recorded.path, fragment),
+          );
     }
 
     const reading = deps.api.readPath(location);
@@ -463,8 +503,12 @@ export function createPopstateHandler(
 
     // The not-found page is a commit without a transition, which takes no
     // options.
-    return state === undefined || state.name === UNKNOWN_ROUTE
-      ? reading.navigate()
+    if (state === undefined || state.name === UNKNOWN_ROUTE) {
+      return reading.navigate();
+    }
+
+    return keepsPage(state, arrivedState, fragment)
+      ? refuseAsShown()
       : reading.navigate(optionsFor(state.path, fragment));
   }
 
@@ -515,7 +559,7 @@ export function createPopstateHandler(
     let navigating = false;
 
     try {
-      const navigation = enter(evt, location, fragment);
+      const navigation = enter(evt, arrivedState, location, fragment);
 
       navigating = true;
       await navigation;

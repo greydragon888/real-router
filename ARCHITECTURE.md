@@ -390,7 +390,7 @@ flowchart TD
     navigate / navigateToDefault: canonicalize → buildURL + materialize
     navigateToState: the caller's State, channels + context re-copied"] --> SAME
 
-    SAME{"same path,
+    SAME{"same route and path,
     no reload / force?"}
     SAME -->|no| BEGIN["beginTransition()
     supersede whatever is in flight (FSM CANCEL)
@@ -453,7 +453,7 @@ Every navigation runs the same prologue before a guard can run:
 1. **Admission** — the table is asked whether `NAVIGATE` is declared from the state the machine is in. A refusal returns a cached rejection, and a router that is still `STARTING` gets its own sentence, so a caller who is inside `start()` is not told to call `start()`.
 2. **Target state** — per the table above. For `navigate` / `navigateToDefault` this is the **pre-start window**: `forwardState` interceptors, route codecs and the default-resolving callbacks are application code running before anything is announced, so a navigation started from there is refused with `REENTRANT_NAVIGATION`.
 3. **`replace` from a 404** — navigating away from `UNKNOWN_ROUTE` forces `replace: true`, so a 404 never accumulates history entries.
-4. **Same-state check** — an identical `state.path` with neither `reload` nor `force` reports `SAME_STATES` and rejects, and the machine does not move.
+4. **Same-state check** — the route name and the `state.path` of the page shown, with neither `reload` nor `force`, report `SAME_STATES` and reject, and the machine does not move. The path alone does not decide: a 404 and the route of its address, an index route and its parent are two pages at one path.
 5. **`beginTransition`** — supersede whatever is in flight (through FSM `CANCEL`, whose action aborts its controller), read `suspendable`, then `send(NAVIGATE)` with the PLAN as the payload, whose action emits `TRANSITION_START` and whose update adopts the plan as the navigation in flight. Nothing is read back: the send reports whether the machine stands in `TRANSITION_STARTED` once it is over, and a navigation the table did not take, or whose own announcement ended it, is refused here.
 6. **`planPhases`** — segments to deactivate and activate, the guard maps, the per-phase short-circuits, and `hasGuards`. It runs AFTER the announce, because a `TRANSITION_START` listener may still register a guard.
 

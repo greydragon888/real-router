@@ -351,7 +351,8 @@ router.navigate(name, params, search, opts)
   Plugin.onTransitionSuccess(toState, fromState, navOptions)
         │
         ├── shouldReplaceHistory(navOptions, toState, fromState)
-        │     (from browser-env: replace ?? !fromState || reload && path match)
+        │     (from browser-env: (replace ?? !fromState) || path match &&
+        │      (reload || another route, without another fragment))
         │
         ├── skip? popstate + shouldReplace + canSkipPopstateHistoryWrite
         │     (browser already restored the identical entry)
@@ -401,6 +402,10 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         │       api.makeState(name, params, search, path) of it : undefined
         │
         ├── recorded?
+        │     at the path of the page shown, on an entry with a state, where the entry
+        │       recorded another page or the address opens one — a 404 in its
+        │       place, the parent of an index route: the page stays, and the entry
+        │       is taken as on a SAME_STATES (keepsPage)
         │     a route's state: await api.navigateToState(recorded, transitionOptions)
         │     the not-found page, under allowNotFound: restoreNotFound(location) —
         │       router.navigateToNotFound(), unless the router shows that page

@@ -122,7 +122,8 @@ export interface NavigationOptions {
    * execution, allowing route components to reload with the same parameters.
    *
    * Without `reload`:
-   * - A navigation to the current `state.path` rejects with `SAME_STATES`
+   * - A navigation to the route shown, at its `state.path`, rejects with
+   *   `SAME_STATES`
    * - No lifecycle hooks execute
    * - `TRANSITION_ERROR` fires carrying that error — the refusal is announced,
    *   not silent
@@ -182,9 +183,10 @@ export interface NavigationOptions {
    * `tests/functional/routes/shouldUpdateNode.test.ts`; reach for `reload` when
    * a component bound to such a node must re-render.
    *
-   * The equality check compares `state.path`, the target's against the current
-   * one, query string included — so a key that prints nowhere, such as a
-   * `params` key the route does not declare, makes no difference.
+   * The equality check compares `name` and `path`, the target's against the
+   * current state's, query string included — so a key that prints nowhere, such
+   * as a `params` key the route does not declare, makes no difference, and two
+   * routes at one path are two pages (#3320).
    *
    * @default false
    *

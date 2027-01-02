@@ -529,15 +529,15 @@ const PLACES: Readonly<Record<string, Row>> = {
     "reader",
     "a link's `href`: the link renders without one",
   ],
+  "shared/dom-utils/link-utils.ts › goesToPage": [
+    "buildPathResolved, forwardState",
+    "silent",
+    "whether a click changes the fragment alone: the click's navigation names it",
+  ],
   "shared/dom-utils/link-utils.ts › navigateWithHash": [
     "isActiveRoute",
     "active",
     "whether a click changes the fragment alone",
-  ],
-  "shared/dom-utils/link-utils.ts › printsPath": [
-    "buildPathResolved, forwardState",
-    "silent",
-    "whether a click changes the fragment alone: the click's navigation names it",
   ],
   "shared/dom-utils/scroll-restore.ts › addressKey": [
     "readPath",

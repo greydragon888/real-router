@@ -496,7 +496,8 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │
         ├── the last navigation taken = record
         │     none, at the router's own path and query without another fragment:
-        │     the router holds nothing there
+        │     the router holds nothing there — but for a navigation that leaves
+        │     the document and opens another page than the one shown (opensAnother())
         │
         ├── follow(event, record, held()): the signal aborts while the handler has
         │     not finished? → goBack(record)
@@ -527,9 +528,15 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │             events too; left out when the browser would move the focus by
         │             itself (movesFocus()), or when the call that starts this
         │             navigation has ended such a one before its reset (RESET_SKIPPED)
-        │           handler: () => withRecovery(() => matchedState
-        │             ? reading.navigate({ ...transitionOptions, hash, signal: event.signal })
-        │             : reading.navigate())
+        │           handler: () => withRecovery(() => stays
+        │             ? undefined
+        │             : matchedState
+        │               ? reading.navigate({ ...transitionOptions, hash, signal: event.signal })
+        │               : reading.navigate())
+        │             stays: an event within the document at the router's own path,
+        │             query and fragment, whose address opens another page than the
+        │             one shown (opensAnother()) — a 404 in its place, the parent
+        │             of an index route: the page stays
         │         })
         │         (+ force and hashChange, when hashChange above)
         │         withRecovery: rejected, signal aborted → nothing: what has ended
@@ -717,7 +724,7 @@ router.navigate() called
   → onTransitionSuccess
   → no record → derive from navOptions:
       reload && same path → "reload"
-      shouldReplaceHistory → "replace"
+      shouldReplaceHistory → "replace" (another page of the same URL among others)
       otherwise → "push"
   → claim.write(toState, Object.freeze(derivedMeta))
 ```

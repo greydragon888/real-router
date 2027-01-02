@@ -90,13 +90,24 @@ function substituteForcedReplace(
   return freeze({ ...opts, replace: true });
 }
 
+/**
+ * Does the navigation ask for the page the router shows? The name decides with
+ * the path: two pages can stand at one address — the 404 and a route added
+ * after it, an index route and its parent (#3320).
+ */
 function isSameNavigation(
   fromState: State | undefined,
   reload: boolean | undefined,
   force: boolean | undefined,
   toState: State,
 ): boolean {
-  return !!fromState && !reload && !force && fromState.path === toState.path;
+  return (
+    !!fromState &&
+    !reload &&
+    !force &&
+    fromState.name === toState.name &&
+    fromState.path === toState.path
+  );
 }
 
 /**

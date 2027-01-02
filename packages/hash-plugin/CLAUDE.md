@@ -37,7 +37,7 @@ Both `popstate` and `hashchange` route through the **same** `createPopstateHandl
 All navigation methods return `Promise<State>`:
 
 - `router.start(path?)` — path made optional via `createStartInterceptor` from `browser-env` which injects `browser.getLocation()` when no path given
-- `api.navigateToState()` — what the popstate handler calls for an entry the plugin recorded, with the state `history.state` holds: no callback of the route runs (#525). Under `allowNotFound: true` a recorded not-found page is committed by `router.navigateToNotFound()`, unless the router shows it already
+- `api.navigateToState()` — what the popstate handler calls for an entry the plugin recorded, with the state `history.state` holds: no callback of the route runs (#525). Under `allowNotFound: true` a recorded not-found page is committed by `router.navigateToNotFound()`, unless the router shows it already. Neither is called for an entry at the address of the page shown that recorded another page: the page stays (see "Two pages of one address")
 - `api.readPath(location).navigate()` — what it calls for any other address, a `hashchange` among them. Core decides what the address is: a route's state is navigated to, an unmatched one commits the not-found page under `allowNotFound: true` and rejects with `ROUTE_NOT_FOUND` without it, and what a route's codec, `forwardTo` or a `forwardState` interceptor throws rejects with that object. No silent `navigateToDefault()` fallback (#483)
 - A rejection of either is recovered from as a refused traversal (see "A refused traversal returns to the entry it started from"). Core has reported it by then — `onTransitionError`, and one log line for an unexpected failure — so the handler writes none. Its own line, `Critical error in onPopState`, is for what core does not hear of: a history write the browser refuses during the recovery, and a call that throws before its navigation begins. A call core refuses, from inside a router notification among others, gets no line, unless its address could not be read: then the line carries what reading it threw
 
@@ -60,6 +60,16 @@ Only the **last** deferred event is kept (intermediate states skipped). A transi
 ### Not-Found Popstate Same-State Short-Circuit (#1448)
 
 A not-found page is committed outside the transition pipeline, so no `SAME_STATES` stops a second commit of it. `readPath().navigate()` does, and so does the handler for an entry that recorded the page: at an address whose not-found page the router **already shows for the exact same path** the state stays in place and nothing is committed. A storm of identical not-found popstates therefore collapses to a **single** commit, as a storm onto one route does. The rule is **path-specific** — a popstate to a _different_ unmatched path still commits.
+
+### Two pages of one address (#3320)
+
+Two pages can stand at one address: a 404 that a page showed in its place with `navigateToNotFound()`, the 404 of an address whose route came after it, an index route and its parent. Core tells them apart by the route name, so a navigation to the other one is a transition, not a `SAME_STATES`. The two share a history entry:
+
+- **A navigation to another page of the address takes the entry** (`shouldReplaceHistory`), as a click on a link to the current URL does in a browser. Back then goes to the entry before it, whichever page of the address is shown. The rule asks the page the router shows, not the entry the browser stands on: a navigation to the other page of the address made while a Back is held, by an async guard or a leave animation, takes the entry that Back has reached. This is not supported.
+- **A step between the entries of the address leaves the page that is shown** (`keepsPage` in the popstate handler), whatever page the entry recorded or the address opens: the Back and the Forward of a dialog. Where that is another page, the router is asked for nothing, so no observer hears a `SAME_STATES`; the entry gets the router's state either way.
+- **An entry with a `null` state gives way to the page of the address.** A click on a link to the hash on screen makes one, and so do `location.assign()` and `location.replace()` of it: a `popstate` with that state in Chromium and WebKit, and nothing in Firefox, where the page stays. A Back or a Forward onto an entry another script wrote with a `null` state looks the same, so a dialog over a 404 needs a state of its own on its entry: `history.pushState({ dialog: true }, "")`.
+
+Measured on Chromium 160, Firefox 159 and WebKit 27.2. `tests/functional/another-page-at-the-address-3320.test.ts` owns the tables.
 
 ### Hashchange listener + popstate/hashchange dedup (#759)
 
@@ -157,7 +167,8 @@ hold up. Four things that guard does (#1837 / #1838):
   cannot have one shape approved and another one land.
 - **A persisted `UNKNOWN_ROUTE` answers to `allowNotFound`.** Under `true` the
   page is restored without a look at its address, which can be a route's: an
-  application shows its 404 there for a record its API does not have. Under
+  application shows its 404 there for a record its API does not have — unless
+  the router shows another page of that address, which stays (#3320). Under
   `false` the address is read as any other.
 
 ⚠ Only the first of those is visible in a real browser without help:

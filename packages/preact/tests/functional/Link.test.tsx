@@ -1,4 +1,5 @@
-import { createRouter } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
 import { createActiveRouteSource } from "@real-router/sources";
 import { screen, render, act, fireEvent } from "@testing-library/preact";
 import { userEvent } from "@testing-library/user-event";
@@ -1351,6 +1352,74 @@ describe("Link component", () => {
 
       expect(screen.getByTestId("link-profile")).toHaveClass("active");
       expect(screen.getByTestId("link-account")).not.toHaveClass("active");
+    });
+  });
+
+  // An index route and its parent print one URL, and so do a 404 and a route
+  // added for its address. The link names the page that the router does not show.
+  describe("a link to the other page of the URL shown (#3320)", () => {
+    let own: Router;
+
+    beforeEach(() => {
+      own = createRouter(
+        [
+          {
+            name: "users",
+            path: "/users",
+            children: [{ name: "index", path: "/" }],
+          },
+        ],
+        { allowNotFound: true },
+      );
+    });
+
+    afterEach(() => {
+      own.dispose();
+    });
+
+    it("opens the parent of the index route, with the hash of the link", async () => {
+      await own.start("/users");
+
+      expect(own.getState()?.name).toBe("users.index");
+
+      const navigate = vi.spyOn(own, "navigate");
+
+      render(
+        <RouterProvider router={own}>
+          <Link routeName="users" hash="team" data-testid="link">
+            Test
+          </Link>
+        </RouterProvider>,
+      );
+
+      await user.click(screen.getByTestId("link"));
+
+      expect(navigate.mock.lastCall?.[3]).toStrictEqual({ hash: "team" });
+      expect(own.getState()?.name).toBe("users");
+    });
+
+    it("opens the route of the URL that a 404 stands at", async () => {
+      await own.start("/reports/q3");
+
+      expect(own.getState()?.name).toBe(UNKNOWN_ROUTE);
+
+      getRoutesApi(own).add({ name: "report", path: "/reports/:id" });
+
+      render(
+        <RouterProvider router={own}>
+          <Link
+            routeName="report"
+            routeParams={{ id: "q3" }}
+            data-testid="link"
+          >
+            Test
+          </Link>
+        </RouterProvider>,
+      );
+
+      await user.click(screen.getByTestId("link"));
+
+      expect(own.getState()?.name).toBe("report");
     });
   });
 

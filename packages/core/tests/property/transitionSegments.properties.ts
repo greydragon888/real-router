@@ -13,11 +13,14 @@ import {
   createFixtureRouter,
   createStartedRouter,
   arbNavigableRoute,
+  getApis,
+  NAVIGABLE_ROUTE_NAMES,
   NUM_RUNS,
   navArgsForRoute,
 } from "./helpers";
 
 import type {
+  NavigationOptions,
   PluginFactory,
   Route,
   SearchParamValue,
@@ -170,6 +173,28 @@ const arbQueryValue = fc.oneof(
 function printed(value: SearchParamValue | undefined): string | undefined {
   return value === undefined ? undefined : [value].flat().map(String).join("&");
 }
+
+/** The index routes of the fixture, each with the parent that prints its path. */
+const INDEX_PARENTS: Partial<Record<string, string>> = {
+  "users.list": "users",
+  "admin.dashboard": "admin",
+};
+
+/** Two pages that print the address of `route`, possibly one page twice. */
+const arbPagesOfOneAddress = arbNavigableRoute.chain((route) => {
+  const parent = INDEX_PARENTS[route];
+  const arbPage = fc.constantFrom(
+    route,
+    UNKNOWN_ROUTE,
+    ...(parent === undefined ? [] : [parent]),
+  );
+
+  return fc.record({
+    route: fc.constant(route),
+    shown: arbPage,
+    asked: arbPage,
+  });
+});
 
 describe("navigate() → transition.segments Properties", () => {
   test.prop([arbDeepNode, arbDeepNode], { numRuns: NUM_RUNS.standard })(
@@ -556,12 +581,26 @@ describe("navigate() → transition.segments Properties", () => {
     },
   );
 
-  // N-8/§6.5: the `isSameNavigation` bypass matrix. Re-navigating to the CURRENT
-  // route rejects SAME_STATES — UNLESS `reload` OR `force` is set. The `force`
-  // branch of `isSameNavigation` had no property coverage at all.
+  it("the table of index routes holds every one of the fixture", () => {
+    const router = createFixtureRouter();
+    const path = (name: string): string =>
+      router.buildPath(name, ...navArgsForRoute(name));
+    const found = NAVIGABLE_ROUTE_NAMES.map(
+      (name) => [name, name.slice(0, name.lastIndexOf("."))] as const,
+    ).filter(
+      ([name, parent]) => name.includes(".") && path(name) === path(parent),
+    );
+
+    expect(Object.fromEntries(found)).toStrictEqual(INDEX_PARENTS);
+  });
+
+  // N-8/§6.5: the `isSameNavigation` matrix. Navigating to the page shown
+  // rejects SAME_STATES — UNLESS `reload` OR `force` is set. Another page of the
+  // same address opens whatever the options are (#3320): an index route and its
+  // parent print one path, and every address has a not-found page.
   test.prop(
     [
-      arbNavigableRoute,
+      arbPagesOfOneAddress,
       fc.constantFrom(
         {},
         { reload: true },
@@ -569,25 +608,42 @@ describe("navigate() → transition.segments Properties", () => {
         { reload: true, force: true },
       ),
     ],
-    { numRuns: NUM_RUNS.fast },
+    { numRuns: NUM_RUNS.standard },
   )(
-    "same-route navigate rejects SAME_STATES iff neither reload nor force is set",
-    async (target, opts) => {
-      const [params, search] = navArgsForRoute(target);
+    "a navigation at the address shown rejects SAME_STATES iff it asks for the page shown with neither reload nor force",
+    async ({ route, shown, asked }, opts) => {
       const router = createFixtureRouter();
+      const address = router.buildPath(route, ...navArgsForRoute(route));
+      const open = (
+        page: string,
+        options: NavigationOptions,
+      ): Promise<State> => {
+        const { plugin } = getApis(router);
 
-      await router.start(router.buildPath(target, params, search));
+        return page === UNKNOWN_ROUTE
+          ? plugin.navigateToState(
+              plugin.makeState(UNKNOWN_ROUTE, {}, {}, address),
+              options,
+            )
+          : router.navigate(page, ...navArgsForRoute(page), options);
+      };
 
-      expect(router.getState()?.name).toBe(target);
+      await router.start("/");
 
-      if ("reload" in opts || "force" in opts) {
-        const state = await router.navigate(target, params, search, opts);
+      const before = await open(shown, { force: true });
 
-        expect(state.name).toBe(target);
+      expect(before).toMatchObject({ name: shown, path: address });
+
+      if (shown === asked && Object.keys(opts).length === 0) {
+        await expect(open(asked, opts)).rejects.toMatchObject({
+          code: errorCodes.SAME_STATES,
+        });
+        expect(router.getState()).toBe(before);
       } else {
-        await expect(
-          router.navigate(target, params, search, opts),
-        ).rejects.toMatchObject({ code: errorCodes.SAME_STATES });
+        await expect(open(asked, opts)).resolves.toMatchObject({
+          name: asked,
+          path: address,
+        });
       }
 
       router.stop();

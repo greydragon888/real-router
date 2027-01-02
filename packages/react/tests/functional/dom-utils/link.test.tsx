@@ -514,6 +514,60 @@ describe("<Link> through the adapter", () => {
     });
   });
 
+  // The link names another page than the one the router shows at its URL. It
+  // opens that page with the fragment; re-committing the page shown would leave
+  // the page the link names closed to it.
+  describe("<Link hash> to another page of the URL the router shows (#3320)", () => {
+    const REPORT: Route = { name: "report", path: "/report" };
+
+    it.each([
+      {
+        from: "an index route to its parent",
+        routes: [
+          {
+            name: "users",
+            path: "/users",
+            children: [{ name: "index", path: "/" }],
+          },
+        ],
+        at: "/users",
+        shown: "users.index",
+        opens: "users",
+      },
+      {
+        from: "the 404 to a route added after it",
+        routes: [],
+        at: "/report",
+        shown: UNKNOWN_ROUTE,
+        opens: "report",
+      },
+      {
+        from: "a catch-all to a route added after it",
+        routes: [{ name: "missing", path: "/*rest" }],
+        at: "/report",
+        shown: "missing",
+        opens: "report",
+      },
+    ])("from $from", async ({ routes, at, shown, opens }) => {
+      const target = await startedRouter(routes, at, {}, true);
+
+      expect(target.getState()?.name).toBe(shown);
+
+      getRoutesApi(target).add([REPORT]);
+
+      await expect(
+        clickOutcome(target, { routeName: opens, hash: "part" }),
+      ).resolves.toBe("navigated");
+
+      expect(target.getState()).toMatchObject({
+        name: opens,
+        path: at,
+        context: { url: { hash: "part", hashChanged: true } },
+      });
+      expect(location.pathname + location.hash).toBe(`${at}#part`);
+    });
+  });
+
   describe("<Link> whose href cannot be built (#2853)", () => {
     const failure = new Error("a callback's own");
     const boom = (): never => {

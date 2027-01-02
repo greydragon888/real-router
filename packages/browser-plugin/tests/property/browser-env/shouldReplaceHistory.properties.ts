@@ -53,8 +53,10 @@ describe("shouldReplaceHistory Properties", () => {
 
   describe("normal navigation — returns false", () => {
     test.prop([arbState, arbState], { numRuns: NUM_RUNS.standard })(
-      "non-replace, non-reload, different states returns false",
+      "non-replace, non-reload, another path returns false",
       (toState: State, fromState: State) => {
+        fc.pre(toState.path !== fromState.path);
+
         const navOptions: NavigationOptions = {
           replace: false,
           reload: false,
@@ -62,6 +64,26 @@ describe("shouldReplaceHistory Properties", () => {
 
         expect(shouldReplaceHistory(navOptions, toState, fromState)).toBe(
           false,
+        );
+      },
+    );
+
+    test.prop([arbState], { numRuns: NUM_RUNS.standard })(
+      "non-replace, non-reload, the page shown returns false",
+      (state: State) => {
+        expect(shouldReplaceHistory({}, state, state)).toBe(false);
+      },
+    );
+  });
+
+  describe("another page of the URL (#3320) — returns true", () => {
+    test.prop([arbState, arbState], { numRuns: NUM_RUNS.standard })(
+      "the same path under another name returns true",
+      (toState: State, { name }: State) => {
+        fc.pre(toState.name !== name);
+
+        expect(shouldReplaceHistory({}, toState, { ...toState, name })).toBe(
+          true,
         );
       },
     );

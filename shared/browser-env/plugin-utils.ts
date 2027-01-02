@@ -249,6 +249,12 @@ export function createReplaceHistoryState(
   };
 }
 
+/**
+ * Whether a commit writes over the entry the browser stands on instead of
+ * adding one after it. A navigation to another page of the URL in view does,
+ * the parent of an index route for one, as a link to that URL does in the
+ * browser (#3320). Another fragment makes another URL.
+ */
 export function shouldReplaceHistory(
   navOptions: NavigationOptions,
   toState: State,
@@ -262,5 +268,21 @@ export function shouldReplaceHistory(
     return navOptions.replace !== false;
   }
 
-  return !!navOptions.reload && toState.path === fromState.path;
+  if (toState.path !== fromState.path) {
+    return false;
+  }
+
+  return (
+    !!navOptions.reload ||
+    (toState.name !== fromState.name && keepsFragment(navOptions, fromState))
+  );
+}
+
+/** Whether a navigation from `fromState` leaves the fragment it published. */
+function keepsFragment({ hash }: { hash?: string }, fromState: State): boolean {
+  const published = (fromState.context as { url?: { hash?: string } }).url;
+
+  return (
+    hash === undefined || normalizeHashInput(hash) === (published?.hash ?? "")
+  );
 }
