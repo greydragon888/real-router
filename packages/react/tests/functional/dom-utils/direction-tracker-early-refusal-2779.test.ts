@@ -23,10 +23,14 @@ const settle = async (): Promise<void> => {
 
 const noop = (): void => {};
 
+/** What a plugin does with an address: a refusal of it cancels nothing (#3513). */
+const navigateTo = (router: Router, path: string): Promise<unknown> =>
+  getPluginApi(router).readPath(path).navigate().catch(noop);
+
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it (#2779). "about" is the committed route.
 const REFUSALS: Record<string, (router: Router) => Promise<unknown>> = {
-  SAME_STATES: (router) => router.navigate("about").catch(noop),
+  SAME_STATES: (router) => navigateTo(router, "/about"),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(noop),
 };
 
@@ -85,12 +89,13 @@ function countErrors(created: Router): () => number {
 
 /**
  * A Back away from "about", held by its deactivation guard, which then allows
- * it — or refuses it, and a link to "contact" leaves instead. Returns the label
- * of whichever navigation left, and how many errors the refusal reported.
+ * it or refuses it. Where the Back does not leave, a link to "contact" leaves
+ * instead. Returns the label of whichever navigation left, and how many errors
+ * the refusal reported.
  */
 async function heldBack(
   refuse: ((router: Router) => Promise<unknown>) | undefined,
-  allow = true,
+  { allow = true, leaves = allow }: { allow?: boolean; leaves?: boolean } = {},
 ): Promise<{ label: string | undefined; refusalErrors: number }> {
   const created = await install(ROUTES);
 
@@ -124,7 +129,7 @@ async function heldBack(
   release?.(allow);
   await settle();
 
-  if (allow) {
+  if (leaves) {
     expect(created.getState()?.name).toBe("home");
   } else {
     expect(created.getState()?.name).toBe("about");
@@ -155,11 +160,21 @@ describe("createDirectionTracker — a refusal that starts no transition (#2779)
   it.each(Object.keys(REFUSALS))(
     "a Back its own guard refuses still spends the flag after an unrelated %s refusal",
     async (refusal) => {
-      const outcome = await heldBack(REFUSALS[refusal], false);
+      const outcome = await heldBack(REFUSALS[refusal], { allow: false });
 
       expect(outcome).toStrictEqual({ label: "forward", refusalErrors: 1 });
     },
   );
+
+  // The plugin returns the browser from the entry of the Back (#3513).
+  it("a call for the page shown ends a held Back, and the next navigation is no Back", async () => {
+    const outcome = await heldBack(
+      (created) => created.navigate("about").catch(noop),
+      { leaves: false },
+    );
+
+    expect(outcome).toStrictEqual({ label: "forward", refusalErrors: 1 });
+  });
 
   it("a SAME_STATES refusal naming the route of the Back in flight leaves the flag to the Back", async () => {
     const created = await install([
@@ -190,7 +205,7 @@ describe("createDirectionTracker — a refusal that starts no transition (#2779)
     expect(release).toBeTypeOf("function");
 
     // Refused against the committed `user` 2: a fresh state of the same name.
-    await created.navigate("user", { id: "2" }).catch(noop);
+    await navigateTo(created, "/users/2");
 
     expect(errors()).toBe(1);
 

@@ -70,8 +70,7 @@ export type RouteExitHandler = (
  * rejects `navigate()` with the handler's **original error** (a value that
  * is not an `Error` arrives wrapped in one) and emits `TRANSITION_ERROR` —
  * it is NOT re-coded to `TRANSITION_CANCELLED` (that arises when the
- * navigation's `signal` aborts: a superseding navigation, `stop()`,
- * `dispose()`, or an external `opts.signal`). A handler that rejects with a
+ * navigation's `signal` aborts). A handler that rejects with a
  * `RouterError(TRANSITION_CANCELLED)` itself cancels the navigation quietly:
  * `navigate()` rejects with that error and the router emits
  * `TRANSITION_CANCEL` instead (#2787). A handler that rejects with the

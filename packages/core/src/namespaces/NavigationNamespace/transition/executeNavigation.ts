@@ -1,5 +1,10 @@
 import { errorCodes, constants } from "../../../constants";
-import { adoptNavigationOptions, ownFlag, ownSignal } from "../../../helpers";
+import {
+  adoptNavigationOptions,
+  isSamePage,
+  ownFlag,
+  ownSignal,
+} from "../../../helpers";
 import { recordNavigationEnd } from "../../../navigationEnds";
 import { RouterError, markThrownError } from "../../../RouterError";
 import { getTransitionPath } from "../../../transitionPath";
@@ -90,24 +95,14 @@ function substituteForcedReplace(
   return freeze({ ...opts, replace: true });
 }
 
-/**
- * Does the navigation ask for the page the router shows? The name decides with
- * the path: two pages can stand at one address — the 404 and a route added
- * after it, an index route and its parent (#3320).
- */
+/** Does the navigation ask for the page the router shows, as it stands? */
 function isSameNavigation(
   fromState: State | undefined,
   reload: boolean | undefined,
   force: boolean | undefined,
   toState: State,
 ): boolean {
-  return (
-    !!fromState &&
-    !reload &&
-    !force &&
-    fromState.name === toState.name &&
-    fromState.path === toState.path
-  );
+  return !reload && !force && isSamePage(fromState, toState);
 }
 
 /**
@@ -165,7 +160,7 @@ function openController(plan: NavigationContext): AbortController {
   // Born aborted when the machine already cancelled this navigation, with the
   // reason the `CANCEL` action recorded — the sender's own where there is one
   // (an external `opts.signal`, #943), a synthesised `TRANSITION_CANCELLED`
-  // where there is not (`stop()` / `dispose()` / supersede).
+  // where there is not.
   if (plan.cancelReason !== undefined) {
     controller.abort(plan.cancelReason);
     recordNavigationEnd(controller.signal.reason);
@@ -597,11 +592,11 @@ export function executeNavigation(
       const controller = openController(plan);
       // The liveness the guard walk is fenced on, and the same predicate
       // `finishAsyncNavigation` asks (#1687). ONE term, because `aborted` is what
-      // decides on every source: a supersede, a `stop()`/`dispose()` and the
-      // caller's own `opts.signal` all reach the controller through FSM
-      // `CANCEL`. `CANCEL` carries no `update`, so `ctx.inflight` still names
-      // this navigation on the way out (#1671) and the machine lands in `READY`
-      // — which is why identity cannot answer here and `aborted` must.
+      // decides on every source: each, the caller's own `opts.signal` included,
+      // reaches the controller through FSM `CANCEL`. `CANCEL` carries no
+      // `update`, so `ctx.inflight` still names this navigation on the way out
+      // (#1671) and the machine lands in `READY` — which is why identity cannot
+      // answer here and `aborted` must.
       //
       // ⚑ Scope, deliberately: this stops GUARDS. The `subscribeLeave` dispatch
       // is NOT fenced and must not be — a leave listener is documented to fire
@@ -695,7 +690,7 @@ async function finishAsyncNavigation(
   // cannot wedge navigate() forever. `abortRace` RESOLVES on abort, so the
   // post-race `isLive()` check below throws TRANSITION_CANCELLED — the same
   // path that already handles a guard which swallows the abort and resolves
-  // `true`. `stop()`/`dispose()`/supersede all abort the controller. Mirrors
+  // `true`. Every cancel aborts the controller. Mirrors
   // the leave-path protection `settleLeavePromises` (#663/#673).
   const abortRace = new Promise<void>((resolve) => {
     if (controller.signal.aborted) {

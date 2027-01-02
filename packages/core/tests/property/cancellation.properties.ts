@@ -1143,3 +1143,56 @@ describe("И-1′ — a cancelled navigation asks ZERO further guards (#1733)", 
     expect(reached).toStrictEqual(["x"]);
   });
 });
+
+// --------------------------------------------------------------------------
+// #3513 — the application's last call decides the page
+// --------------------------------------------------------------------------
+//
+// A call for another page supersedes the navigation in flight, and a call for
+// the page shown, which the router refuses, cancels it. Every navigation waits in
+// a leave listener until the calls are made, so `r0` is the page shown for each
+// of them, and the only page a call is refused for.
+
+const arbCall = fc.record({
+  page: fc.constantFrom("r0", ...GUARDED),
+  reload: fc.boolean(),
+  // Microtasks the navigation before this call has had.
+  ticks: fc.nat(4),
+});
+
+describe("#3513 — a burst of calls ends on the page of the last one", () => {
+  test.prop([fc.array(arbCall, { minLength: 1, maxLength: 6 })], {
+    numRuns: NUM_RUNS.fast,
+  })("whatever the calls before it asked for", async (calls) => {
+    const router = createRouter(
+      ["r0", ...GUARDED].map((name) => ({ name, path: `/${name}` })),
+      { logger: { level: "none" } },
+    );
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    await router.start("/r0");
+    router.subscribeLeave(() => opened);
+
+    const ends: Promise<unknown>[] = [];
+
+    for (const { page, reload, ticks } of calls) {
+      for (let tick = 0; tick < ticks; tick++) {
+        await Promise.resolve();
+      }
+
+      ends.push(
+        router.navigate(page, {}, undefined, { reload }).catch(() => undefined),
+      );
+    }
+
+    open();
+    await Promise.all(ends);
+
+    expect(router.getState()?.name).toBe(calls.at(-1)?.page);
+
+    router.dispose();
+  });
+});

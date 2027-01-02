@@ -657,9 +657,14 @@ describe("#2802 — a restore a newer navigation cancels leaves the stack to tha
     void r.navigate("settings").catch(() => undefined);
     await ticks();
     // Refused against the committed state, with the newer one still running:
-    // one error carries no state, the other a state of its own.
+    // one error carries no state, the other a state of its own. A plugin asks
+    // for the page shown: the application's own call cancels the newer
+    // navigation (#3513).
     await r.navigate("nowhere").catch(() => undefined);
-    await r.navigate("users").catch(() => undefined);
+    await getPluginApi(r)
+      .readPath("/users")
+      .navigate()
+      .catch(() => undefined);
     end(true);
     await ticks();
 

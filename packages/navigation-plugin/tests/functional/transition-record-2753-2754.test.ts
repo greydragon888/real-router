@@ -26,8 +26,8 @@ import type {
  * - A navigation that supersedes a router transition an async guard holds ends
  *   as it ends alone: it keeps its own record (#2753), and its success
  *   publishes no record the superseded one staged (#2754).
- * - A refusal that starts no transition — `SAME_STATES`, `ROUTE_NOT_FOUND` —
- *   leaves the record of the transition in flight alone.
+ * - A refusal that cancels nothing — `ROUTE_NOT_FOUND`, the `SAME_STATES` of a
+ *   plugin's call — leaves the record of the transition in flight alone.
  * - No navigation takes a record staged for another: not one a guard starts
  *   inside the staging call, not a commit after a failed transition or after
  *   one an earlier listener ended before the plugin heard it start, not a
@@ -460,10 +460,11 @@ const REFUSALS: readonly {
   readonly run: (env: Env) => Promise<unknown>;
 }[] = [
   // The router already shows `users.list`: the transition in flight has not
-  // committed.
+  // committed. Asked for by its address, as a plugin asks: the application's own
+  // call cancels the transition (#3513).
   {
     code: errorCodes.SAME_STATES,
-    run: (env) => env.router.navigate("users.list"),
+    run: (env) => getPluginApi(env.router).readPath("/users/list").navigate(),
   },
   {
     code: errorCodes.ROUTE_NOT_FOUND,
@@ -631,7 +632,7 @@ describe("a refusal that starts no transition leaves the one in flight its recor
       await settle();
 
       const refusal = refuse
-        ? await codeOf(env.router.navigate("item", { id: "2" }))
+        ? await codeOf(getPluginApi(env.router).readPath("/item/2").navigate())
         : undefined;
 
       env.release();

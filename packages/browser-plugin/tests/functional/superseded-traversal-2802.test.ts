@@ -819,9 +819,14 @@ describe("#2802 — a Back a newer navigation cancels leaves what that navigatio
     void r.navigate("users.list").catch(() => undefined);
     await settle();
     // Refused against the committed state, with the newer one still running:
-    // one error carries no state, the other a state of its own.
+    // one error carries no state, the other a state of its own. A plugin asks
+    // for the page shown: the application's own call cancels the newer
+    // navigation (#3513).
     await r.navigate("nowhere").catch(() => undefined);
-    await r.navigate("users.view", { id: "42" }).catch(() => undefined);
+    await getPluginApi(r)
+      .readPath("/users/view/42")
+      .navigate()
+      .catch(() => undefined);
     await settle();
     end(true);
     await settle();

@@ -869,6 +869,7 @@ const LEDGER = new Map<string, string>([
     BAN_BRIDGE, // row 12
   ],
   [`${EBN} › sendCancelIfInFlight › bus:sendCancelIfPossible`, "identity:plan"], // row 13
+  [`${EBN} › sendCancelIfLeaving › bus:sendCancelIfPossible`, SLOT], // same-page-call-cancels-3513.test.ts
   [`${EBN} › sendCancelIfPossible › bus:sendCancel`, SLOT], // row 3
   [`${EBN} › sendCancelIfPossible › phase:canCancel`, SLOT], // row 3
   [`${EBN} › systemCommit › phase:canSend`, EQ_VACANT], // row 7
@@ -878,6 +879,7 @@ const LEDGER = new Map<string, string>([
     `${NAV}/NavigationNamespace.ts › #settleBoot › call:isTransitionCancelled`,
     CONTRACT_3294,
   ],
+  [`${NAV}/NavigationNamespace.ts › #navigate › send:cancelIfLeaving`, SLOT], // same-page-call-cancels-3513.test.ts
   [`${NAV}/NavigationNamespace.ts › refuseUnstarted › phase:isStarting`, NOT],
   [
     `${NAV}/constants.ts › isExpectedRejection › code:instanceof RouterError`,
@@ -1094,6 +1096,7 @@ function cellTitles(file: string): Set<string> {
 /** The wiring a reference crosses to its callers: it decides nothing. */
 const FORWARDERS: readonly string[] = [
   "wiring/wireNamespaces.ts › cancelIfInFlight",
+  "wiring/wireNamespaces.ts › cancelIfLeaving",
   "wiring/wireNamespaces.ts › cancelNavigation",
   "wiring/wireNamespaces.ts › completeStart",
   "wiring/wireNamespaces.ts › sendLeaveApprove",

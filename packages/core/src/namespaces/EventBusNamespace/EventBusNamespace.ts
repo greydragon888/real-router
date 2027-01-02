@@ -6,7 +6,11 @@ import {
   errorCodes,
   events,
 } from "../../constants";
-import { adoptForeignBag, adoptForeignTransition } from "../../helpers";
+import {
+  adoptForeignBag,
+  adoptForeignTransition,
+  isSamePage,
+} from "../../helpers";
 import { DIAGNOSTIC } from "../../internals";
 import { recordNavigationEnd } from "../../navigationEnds";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
@@ -82,8 +86,8 @@ function settleLeavePromises(
     // `RouterError(TRANSITION_CANCELLED)` carrying the external reason, so the
     // no-guards leave path classifies identically to the guard path (no raw
     // reject, no spurious TRANSITION_ERROR). Internal sources
-    // (supersede/stop/dispose) already abort with such a RouterError — thread it
-    // through unchanged so the #943 reason is preserved.
+    // already abort with such a RouterError — thread it through unchanged so
+    // the #943 reason is preserved.
     const onAbort = (): void => {
       reject(asCancellation(signal.reason));
     };
@@ -1059,9 +1063,10 @@ export class EventBusNamespace {
   }
 
   // Single entry point for routing a cancel into the FSM `CANCEL` action — every
-  // source comes through here: stop/dispose and a supersede pass no reason, the
-  // external `opts.signal` passes its abort reason (#943), and a cancel
-  // application code raised passes the value it raised (#2787).
+  // source comes through here: stop/dispose, a supersede and a call for the page
+  // shown pass no reason, the external `opts.signal` passes its abort reason
+  // (#943), and a cancel application code raised passes the value it raised
+  // (#2787).
   //
   // The `canCancel()` ask is not a safety net — a `send` with no edge is a
   // silent no-op, and removing the ask reds nothing at 100 % coverage. It states
@@ -1078,6 +1083,19 @@ export class EventBusNamespace {
     }
 
     this.sendCancel(fromState, reason);
+  }
+
+  /**
+   * `CANCEL` from a call for the page shown, which the router refuses (#3513):
+   * sent when the navigation in flight leaves that page. One that stays on it, a
+   * reload or a new fragment, is what the page shown waits for, and runs on.
+   */
+  sendCancelIfLeaving(): void {
+    const { current, inflight } = this.#fsm.getContext();
+
+    if (!isSamePage(inflight?.toState, current)) {
+      this.sendCancelIfPossible(current);
+    }
   }
 
   /**

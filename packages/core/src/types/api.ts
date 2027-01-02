@@ -792,6 +792,8 @@ export interface PluginApi {
    *   navigated to is the source of truth.
    * - Pipeline: SAME_STATES check, FSM transition, guards, `subscribeLeave`,
    *   `completeTransition`, plugin lifecycle hooks — all unchanged.
+   * - A SAME_STATES refusal leaves a navigation in flight alone, where that of
+   *   `router.navigate()` cancels one that leaves the page shown (#3513).
    * - The STATE you pass is not the state that gets committed (#1792). Both
    *   channels are copied into the router's own FROZEN bags, so
    *   `getState().params !== yourBag`, writing into it throws, and

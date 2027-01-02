@@ -1,6 +1,6 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDirectionTracker } from "@real-router/react";
@@ -239,7 +239,9 @@ async function backBehindHeldOne(refuse: boolean): Promise<string[]> {
   await settle();
 
   if (refuse) {
-    await created.navigate("contact").catch(noop); // SAME_STATES
+    // SAME_STATES, from a plugin: the application's own call would end the
+    // first Back (#3513).
+    await getPluginApi(created).readPath("/contact").navigate().catch(noop);
   }
 
   held.release();

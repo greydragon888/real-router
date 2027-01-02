@@ -196,7 +196,7 @@ A record is the metadata `state.context.navigation` publishes and, for `traverse
 
 The activation record waits in a slot of its own for the router's first transition or commit, which uses it up. `#takesActivation` says whether that one publishes it (see "Cross-document Activation Priming").
 
-`tests/functional/transition-record-2753-2754.test.ts` owns the tables: a navigation that supersedes a held `router.navigate()` or `traverseToLast()` ends as it ends alone, a refusal leaves the transition in flight its record, no navigation takes a record staged for another, and the activation's record reaches the router's first transition or commit, or, once the start has failed before one, only the page of another `start()` or one that stays at the address (#3364).
+`tests/functional/transition-record-2753-2754.test.ts` owns the tables: a navigation that supersedes a held `router.navigate()` or `traverseToLast()` ends as it ends alone, a refusal that cancels nothing leaves the transition in flight its record, no navigation takes a record staged for another, and the activation's record reaches the router's first transition or commit, or, once the start has failed before one, only the page of another `start()` or one that stays at the address (#3364).
 
 ### NavigationMeta Undefined in Guards During Programmatic Navigation
 

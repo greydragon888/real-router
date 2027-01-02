@@ -530,9 +530,9 @@ describe("a navigation refused before it starts has an end too", () => {
     ask: (router: Router) => Promise<State>,
   ])[] = [
     [
-      "the state already current",
+      "the state already current, from a plugin",
       errorCodes.SAME_STATES,
-      (r) => r.navigate("home"),
+      (r) => getPluginApi(r).navigateToState(r.getState()!),
     ],
     [
       "a route the tree lacks",
@@ -635,6 +635,41 @@ describe("a navigation refused before it starts has an end too", () => {
         router.dispose();
       },
     );
+
+    // The application's own call for the page shown ends the navigation (#3513).
+    it("the state already current: the navigation still running is cancelled", async () => {
+      const router = createRouter([
+        { name: "home", path: "/" },
+        { name: "p", path: "/p" },
+      ]);
+      const log: string[] = [];
+
+      await router.start("/");
+      install(router, () => router.navigate("home").then(() => true));
+      router.usePlugin(() => ({
+        onTransitionStart: (toState: State) =>
+          log.push(`START:${toState.name}`),
+        onTransitionCancel: (toState: State) =>
+          log.push(`CANCEL:${toState.name}`),
+        onTransitionError: (
+          _toState: State | undefined,
+          _fromState: State | undefined,
+          error: unknown,
+        ) => log.push(`ERROR:${labelOf(error)}`),
+      }));
+
+      await expect(router.navigate("p")).rejects.toMatchObject({
+        code: errorCodes.TRANSITION_CANCELLED,
+      });
+      expect(log).toStrictEqual([
+        "START:p",
+        `ERROR:${errorCodes.SAME_STATES}`,
+        "CANCEL:p",
+      ]);
+      expect(router.getState()?.name).toBe("home");
+
+      router.dispose();
+    });
   });
 });
 

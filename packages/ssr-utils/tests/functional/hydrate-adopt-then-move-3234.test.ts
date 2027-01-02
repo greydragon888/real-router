@@ -1867,10 +1867,13 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
       await hydrateRouter(client, await payloadFor("/products"));
 
       const redirect = client.navigate("login");
-      const refused = await client.navigate("products").then(
-        () => undefined,
-        (error: unknown) => (error as RouterError).code,
-      );
+      const refused = await getPluginApi(client)
+        .readPath("/products")
+        .navigate()
+        .then(
+          () => undefined,
+          (error: unknown) => (error as RouterError).code,
+        );
 
       await completeHydration(client);
       await redirect;
@@ -1995,6 +1998,38 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
         reports,
       }).toStrictEqual({
         refused: "CANNOT_ACTIVATE",
+        path: "/products?page=2",
+        address: "/products?page=2",
+        reports: [],
+      });
+    });
+
+    // The call is refused, and it cancels a navigation that leaves the page
+    // shown (#3513), the step's among them.
+    it("moves again when a call for the page shown cancels it", async () => {
+      const client = clientAt("/products?page=2", guardedOn("products", later));
+
+      await hydrateRouter(client, await payloadFor("/products"));
+
+      const moving = client.completeHydration?.();
+
+      // The step's navigation waits on its guard.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const refused = await client.navigate("products").then(
+        () => "committed",
+        (error: unknown) => (error as RouterError).code,
+      );
+
+      await moving;
+
+      expect({
+        refused,
+        path: client.getState()?.path,
+        address: address(),
+        reports,
+      }).toStrictEqual({
+        refused: "SAME_STATES",
         path: "/products?page=2",
         address: "/products?page=2",
         reports: [],
@@ -2138,8 +2173,11 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
       });
     });
 
-    it("rejects, and reports it once, when a newer navigation supersedes it again", async () => {
-      let redirects = 0;
+    it.each([
+      ["a newer navigation supersedes it", "home"],
+      ["a call for the page shown cancels it", "products"],
+    ])("rejects, and reports it once, when %s again", async (_call, name) => {
+      let calls = 0;
       const client = clientAt(
         "/products?page=2",
         routes().map((route): Route => {
@@ -2155,8 +2193,8 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
                     return true;
                   }
 
-                  redirects += 1;
-                  void owner.navigate("home").catch(() => undefined);
+                  calls += 1;
+                  void owner.navigate(name).catch(() => undefined);
 
                   return false;
                 },
@@ -2171,13 +2209,13 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
 
       expect({
         settled,
-        redirects,
+        calls,
         path: client.getState()?.path,
         address: address(),
         reports,
       }).toStrictEqual({
         settled: "CANCELLED",
-        redirects: 2,
+        calls: 2,
         path: "/products",
         address: "/products?page=2",
         reports: ["warn"],

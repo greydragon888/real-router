@@ -348,6 +348,12 @@ export interface NavigationDependencies {
   cancelNavigation: (reason?: unknown) => void;
 
   /**
+   * Cancel the in-flight navigation the same way when it leaves the page shown,
+   * and do nothing when it stays on it (#3513).
+   */
+  cancelIfLeaving: () => void;
+
+  /**
    * Cancel `nav` the same way while the machine still carries it, and do
    * nothing once anything else has moved it (#2787).
    */

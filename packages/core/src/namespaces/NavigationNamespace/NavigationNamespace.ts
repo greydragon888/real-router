@@ -12,6 +12,7 @@ import { reportUnexpected } from "../../utils/reportUnhandled";
 import {
   CACHED_NOT_STARTED_REJECTION,
   CACHED_PRE_BOOT_COMMIT_REJECTION,
+  CACHED_SAME_STATES_REJECTION,
   isAsyncResult,
   PRE_SUPPRESSED,
 } from "./constants";
@@ -532,7 +533,16 @@ export class NavigationNamespace {
       );
     }
 
-    return executeNavigation(this.#deps, toState, opts);
+    const result = executeNavigation(deps, toState, opts);
+
+    // The application asks for the page shown, so the navigation that leaves it
+    // ends (#3513). `navigateToState` ends none: a URL plugin also hands that door
+    // the steps that a script or the visitor takes inside the page.
+    if (result === CACHED_SAME_STATES_REJECTION) {
+      deps.cancelIfLeaving();
+    }
+
+    return result;
   }
 
   /**

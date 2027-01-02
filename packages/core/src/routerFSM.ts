@@ -278,7 +278,9 @@ export interface RouterFSMContext {
    * - the CANCEL action, declared on `TRANSITION_STARTED` / `LEAVE_APPROVED`
    *   only, so it runs in-band by construction;
    * - the two FAIL actions, same argument;
-   * - `mayCommit` / `mayFail`, which compare against it by reference.
+   * - `mayCommit` / `mayFail`, which compare against it by reference;
+   * - `sendCancelIfLeaving`, which reads its target ahead of `canCancel()`, so a
+   *   stale one sends nothing.
    *
    * ⚠ Declaring `CANCEL` or `FAIL` from a state outside the band would make
    * the staleness reachable. That is the one edit this field cannot survive

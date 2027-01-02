@@ -47,12 +47,11 @@ type LeaveHandler = (context: RouteExitContext) => void | Promise<void>;
  * **Error contract:** a rejected handler Promise rejects `navigate()` with the
  * handler's **original error** (a value that is not an `Error` arrives
  * wrapped in one) and emits `TRANSITION_ERROR` — it is NOT re-coded to
- * `TRANSITION_CANCELLED`, which arises when the payload `signal` aborts
- * (supersede / `stop()` / `dispose()` / external `opts.signal`). A handler
- * that rejects with a `RouterError(TRANSITION_CANCELLED)` itself cancels the
- * navigation quietly: `navigate()` rejects with that error and core emits
- * `TRANSITION_CANCEL` instead (#2787). A handler that rejects with the error
- * the router ended ANOTHER navigation with — it awaited that navigation's
+ * `TRANSITION_CANCELLED`, which arises when the payload `signal` aborts. A
+ * handler that rejects with a `RouterError(TRANSITION_CANCELLED)` itself
+ * cancels the navigation quietly: `navigate()` rejects with that error and core
+ * emits `TRANSITION_CANCEL` instead (#2787). A handler that rejects with the
+ * error the router ended ANOTHER navigation with — it awaited that navigation's
  * work — fails this one with `CANNOT_DEACTIVATE` (#2786). A fire-and-forget
  * call here would silently un-block the transition, so arm 3 must stay a
  * passthrough.

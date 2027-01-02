@@ -79,7 +79,7 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
     router.stop();
   });
 
-  it("7.2: 50 concurrent navigations — consumers see the last one in flight, and it wins", async () => {
+  it("7.2: 49 concurrent navigations — consumers see the last one in flight, and it wins", async () => {
     const router = createStressRouter(50);
 
     // An async guard on every route, so a navigation stays in flight until a
@@ -107,15 +107,13 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
 
     const results: Promise<unknown>[] = [];
 
-    for (let i = 1; i <= 50; i++) {
-      results.push(router.navigate(`route${i % 50}`).catch(() => {}));
+    for (let i = 1; i < 50; i++) {
+      results.push(router.navigate(`route${i}`).catch(() => {}));
     }
 
     await Promise.allSettled(results);
     await tick();
 
-    // route0 is the committed state while the burst runs, so the 50th
-    // navigation is refused as SAME_STATES and the 49th is the last in flight.
     expect(
       seen.some((t) => t.isTransitioning && t.toRoute?.name === "route49"),
     ).toBe(true);
