@@ -7,7 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2027-01-02]
 
-### @real-router/core@0.199.2
+### @real-router/core@0.200.0
+
+### Minor Changes
+
+- [#3535](https://github.com/greydragon888/real-router/pull/3535) [`f995a9a`](https://github.com/greydragon888/real-router/commit/f995a9a2708e8faa1e1a0af54d022294b8834ac3) Thanks [@greydragon888](https://github.com/greydragon888)! - Cancel the navigation in flight when the application asks for the page shown ([#3513](https://github.com/greydragon888/real-router/issues/3513))
+
+  A visitor clicks a link to a slow page, changes their mind and clicks the link of the page still on screen. That second call was refused with `SAME_STATES` and left the first navigation running, so the visitor was taken to the slow page all the same.
+
+  The call is refused as before, and it now cancels the navigation that leaves the page shown, whether for another route, other params or another query. That one rejects with `CANCELLED`, and the router stays. This holds for the application's own calls without `force` or `reload`: `navigate()`, `navigateToDefault()`, a click on a `<Link>` or a link directive, a redirect from a guard.
+
+  - A navigation that stays on the page shown runs on: a `reload`, a `force`, a new fragment.
+  - A call for a route that does not exist leaves the navigation in flight alone, as before.
+  - So does a refused `PluginApi.navigateToState()` or `readPath(path).navigate()`. A URL plugin makes these calls for the steps of the browser.
+
+  **Breaking Change:**
+
+  - A guard that redirects to the page already shown cancels the navigation it was asked about, as a redirect to any other page does. That navigation rejects with `CANCELLED`. It rejected with `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`, with the guard's own error when it threw after the redirect, or opened its page when it answered `true`. Core no longer logs the error of a guard that throws there.
+  - Code that repeats `navigate()` for the page shown while the visitor goes elsewhere, such as an effect that runs on every render, cancels the visitor's navigation. Such a call had no effect on it.
+
+  **Migration:** where you expect the refusal of such a guard, handle `CANCELLED` too. What a synchronous guard answered or threw is in `error.getField("reason")`, unless the navigation had waited for a promise before that guard. In an effect, ask whether the page is already shown before the call:
+
+  ```ts
+  if (router.buildPath("list", {}, { page }) !== router.getState()?.path) {
+    void router.navigate("list", {}, { page });
+  }
+  ```
+
+  For a route with `forwardTo`, build the path of the route it forwards to.
 
 ### Patch Changes
 
@@ -26,6 +53,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `/users` runs the guards and the loaders of `users`, so `start("/users")` rejects when its guard refuses. Guards on its children do not cover it, as they do not cover `navigate("users")`.
   - Under navigation-plugin a plain link to such a URL stays in the application, where the browser loaded the document.
   - When the server sends the page of `/users/` for `/users`, hydration ends on `users`. With `allowNotFound: false` it stayed on the page of the server. Redirect `/users` to `/users/` there.
+
+### @real-router/ssr-utils@0.11.1
+
+### Patch Changes
+
+- [#3535](https://github.com/greydragon888/real-router/pull/3535) [`f995a9a`](https://github.com/greydragon888/real-router/commit/f995a9a2708e8faa1e1a0af54d022294b8834ac3) Thanks [@greydragon888](https://github.com/greydragon888)! - Repeat the move of `completeHydration()` when a call for the page shown cancels it ([#3513](https://github.com/greydragon888/real-router/issues/3513))
+
+  A page prerendered as `/products` and opened at `/products?page=2` shows page 1 first, and `completeHydration()` then moves the router to page 2. `@real-router/core` now cancels a navigation that leaves the page shown when the application asks for that page, and this move is such a navigation. With that core and the previous version of this package, a click on the link to `/products` while page 2 loads leaves page 1 under the address of page 2, so update the two together.
+
+  `completeHydration()` now moves once more after such a call, as it does after a newer navigation supersedes its own. A second call during the second move ends it: the promise rejects with `CANCELLED`, and the router stays on the server's page.
+
+- Updated dependencies [[`f995a9a`](https://github.com/greydragon888/real-router/commit/f995a9a2708e8faa1e1a0af54d022294b8834ac3), [`b42612f`](https://github.com/greydragon888/real-router/commit/b42612f11fe6d9ac6e872d6fdf98347a7406d744)]:
+  - @real-router/core@0.200.0
 
 
 ### @real-router/validation-plugin@0.52.0
