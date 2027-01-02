@@ -389,6 +389,7 @@ export function cloneRouter<
   // and `/login` is refused, and under "/app" the two are different URLs (#2570).
   // ⚠ Above the guard and plugin factories, which observe the fully-built clone.
   newStore.rootPath = sourceStore.rootPath;
+  newStore.requestedRootPath = sourceStore.requestedRootPath;
   rebuildTreeInPlace(newStore, routes);
 
   const [definitionDeactivate, definitionActivate] = definitionFactories;

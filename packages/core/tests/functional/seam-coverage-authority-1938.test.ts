@@ -61,7 +61,7 @@ describe("which seam each door runs (#1938)", () => {
   ];
 
   /**
-   * A router whose two seams count pass-through calls.
+   * A router whose seams count pass-through calls.
    *
    * The counters are installed BEFORE `start()` so the `start` row measures the
    * same wiring as the rest; every other row resets the counts itself.
@@ -74,7 +74,7 @@ describe("which seam each door runs (#1938)", () => {
   } => {
     const router = createRouter(ROUTES as never);
     const api = getPluginApi(router);
-    const counts: Counts = { start: 0, forwardState: 0 };
+    const counts: Counts = { start: 0, forwardState: 0, setRootPath: 0 };
 
     api.addInterceptor("start", (next, path) => {
       counts.start += 1;
@@ -86,6 +86,11 @@ describe("which seam each door runs (#1938)", () => {
 
       return next(name, params, search);
     });
+    api.addInterceptor("setRootPath", (next, rootPath) => {
+      counts.setRootPath += 1;
+
+      return next(rootPath);
+    });
 
     return {
       router,
@@ -94,6 +99,7 @@ describe("which seam each door runs (#1938)", () => {
       reset: () => {
         counts.start = 0;
         counts.forwardState = 0;
+        counts.setRootPath = 0;
       },
     };
   };
@@ -101,6 +107,7 @@ describe("which seam each door runs (#1938)", () => {
   const expected = (over: Partial<Counts>): Counts => ({
     start: 0,
     forwardState: 0,
+    setRootPath: 0,
     ...over,
   });
 
@@ -188,6 +195,14 @@ describe("which seam each door runs (#1938)", () => {
       expect(router.isActiveRoute("p.c")).toBe(true);
       expect(router.isActiveRoute("p")).toBe(true);
       expect(counts).toStrictEqual(expected({}));
+    });
+
+    it("PluginApi.setRootPath runs its own seam once, and no other", async () => {
+      const { api, counts } = await ready();
+
+      expect(api.setRootPath("/app")).toBe(true);
+      expect(api.getRootPath()).toBe("/app");
+      expect(counts).toStrictEqual(expected({ setRootPath: 1 }));
     });
 
     it("PluginApi.makeState runs NEITHER when the caller supplies the path", async () => {

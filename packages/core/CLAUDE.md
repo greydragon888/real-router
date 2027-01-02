@@ -89,8 +89,8 @@ or removed there too.
   cleanly, never fires and hands back a working `Unsubscribe` (a), and a
   non-function is admitted here and thrown from whichever navigation reaches the
   seam first (b). Membership is asked of `SEAM` in `internals.ts` — the object the
-  three `create*Interceptable` call sites take their own names from, so the set
-  that decides is the set that acts. `satisfies { [K in keyof
+  `create*Interceptable` call sites take their own names from, so the set that
+  decides is the set that acts. `satisfies { [K in keyof
 InterceptableMethodMap]: K }` ties it to the type in both directions: a seam
   added to the map fails the object to compile, and a value drifting from its key
   is an error rather than a silent alias. ⚠ Nothing COERCES the name — `hasOwn`
@@ -441,11 +441,12 @@ member falls on.
 where that bites (#2255).** `getQueryParams` and its siblings hand back a
 SNAPSHOT taken when the tree was last built, so a caller that stores the array
 keeps describing the route as it was. Every tree rebuild mints a new one:
-`replace`, `add`, `remove`, `clear` and `setRootPath` all hand back a different
-object afterwards, and `update` — which rebuilds nothing — hands back the same
+`replace`, `add`, `remove`, `clear` and a `setRootPath` that moves the root all
+hand back a different object afterwards, and `update` and a `setRootPath` that
+leaves the routes where they stand — which rebuild nothing — hand back the same
 one. **Reference identity is therefore an exact rebuild signal**, so a consumer
 either re-reads per use or memoises on `===`; copying per call would destroy
-that signal rather than repair the staleness. ⚑ All six announce themselves —
+that signal rather than repair the staleness. ⚑ All six announce what they change —
 `setRootPath` through its own `op: "rootPath"` (#1752), which is the one member
 of the union carrying no routes, because it leaves every route in place and
 sends every one of them to a new URL.
@@ -457,6 +458,15 @@ prescribes a separate `ROOT_PATH_CHANGED` channel instead. A consumer keyed by
 branch does, and absorbs the new `op` with no edit (#805) — so a separate channel
 would lose that repair and grow a public subscription door for one consumer. The
 union's own docblock tells consumers to tolerate future ops.
+
+⚑ **The root path in force and the one asked for are two values (#3165).**
+`setRootPath` is interceptable: the store keeps what the interceptors made of the
+root path as `rootPath`, and what the caller asked for as `requestedRootPath`.
+The tree, the in-flight gate and the event read the first; `getRootPath()`
+answers the second, so a caller that reads it and sets it again hands no
+interceptor its own part back. An interceptor acts on a call alone, so a plugin
+calls `api.setRootPath(api.getRootPath())` once it has registered one, and again
+once it has removed it. `cloneRouter` copies both values and runs no chain.
 
 ⚑ **What `setRootPath` still does NOT do is rebuild the state the router is
 already on, and that is a recorded decision rather than an omission (#1752 gap
@@ -471,10 +481,10 @@ the history entry a URL plugin already wrote from `toState.path`.
 revalidation re-matches the OLD path, and under a root move EVERY committed path
 fails to match — it would commit `UNKNOWN_ROUTE` for states whose routes are
 alive. Rebuilding from the committed NAME instead is correct and buys nothing
-measured: all three shipped call sites declare a query-only root, which moves no
-paths at all, so the commit would change nothing on every call. And the
-in-flight gate already refuses the path-half change everywhere except on an idle
-router, which is the only shape that reaches this at all.
+measured: the shipped callers change only the query names the root declares,
+which moves no paths at all, so the commit would change nothing on every call.
+And the in-flight gate already refuses the path-half change everywhere except on
+an idle router, which is the only shape that reaches this at all.
 
 ⚠ **A test does not stub a member of these surfaces, and does not move the stub
 one layer down onto `getInternals(router)` either (#2486).** It drives the public

@@ -19,7 +19,6 @@ import {
   refusalOf,
   unresolvedAddress,
 } from "../namespaces/RoutesNamespace/readAddress";
-import { validateSetRootPath } from "../namespaces/RoutesNamespace/routeGuards";
 import { perBuild } from "../perBuild";
 import { buildURL, canonicalize, materialize } from "../pipeline";
 import { raiser } from "../RouterError";
@@ -173,47 +172,7 @@ export function getPluginApi<
       // never call again, so a refused restore is permanent and, returning
       // `void`, undetectable. Measured: a plugin holding a path prefix, torn
       // down mid-navigation, leaked that prefix forever.
-      //
-      // ⚑ The sixth member of the in-flight family rule (#1755).
-      //
-      // ⚠ The argument check runs BELOW this gate, at `setRootPath:entry` in
-      // the `RouterInternals` adapter (#2259): during a navigation a non-string
-      // `rootPath` meets the gate first, and the check does not name it.
-      if (
-        !validateSetRootPath(
-          ctx.getRootPath(),
-          rootPath,
-          ctx.isTransitioning(),
-          ctx.logger,
-        )
-      ) {
-        return false;
-      }
-
-      const previous = ctx.getRootPath();
-
-      ctx.setRootPath(rootPath);
-
-      // ⚑ Announced on the tree-change channel (#1752). The rebuild moves every
-      // path in the tree, so a consumer holding anything keyed by URL is holding
-      // entries that now resolve to nothing — measured on `preload-plugin`'s
-      // href-keyed `#stateCache`, whose `default` branch drops snapshots on "any
-      // structural mutation" and never saw the one that restales all of them.
-      //
-      // ⚠ AFTER the write, like every sibling: the channel is a post-commit
-      // signal, and a listener that reads `getRootPath()` must see the new one.
-      //
-      // ⚠ Only on an actual MOVE. Re-declaring the same root rebuilds nothing a
-      // consumer can observe, and a channel that fires on non-events teaches
-      // consumers to ignore it. The refusal above returns before this line, so a
-      // gated change announces nothing either.
-      if (previous !== rootPath) {
-        ctx
-          .routeGetStore()
-          .treeChanged.emit({ op: "rootPath", previous, next: rootPath });
-      }
-
-      return true;
+      return ctx.setRootPath(rootPath);
     },
     getRootPath: ctx.getRootPath,
     addEventListener: (eventName, cb) => {

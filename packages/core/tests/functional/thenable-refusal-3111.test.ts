@@ -81,6 +81,9 @@ const UNEXPECTED = ["error [router] Unexpected navigation error"];
 const FORWARD_STATE =
   "[router] Async forwardState interceptors are not supported: an interceptor returned a thenable. A forwardState interceptor returns its state synchronously.";
 
+const SET_ROOT_PATH =
+  "[router] Async setRootPath interceptors are not supported: an interceptor returned a thenable. A setRootPath interceptor returns its answer synchronously.";
+
 const optionRefusal = (option: string): string =>
   `[router.navigateToDefault] Async option callbacks are not supported: ${option} returned a thenable. An option callback returns its value synchronously.`;
 
@@ -207,6 +210,47 @@ const PLACES: readonly Place[] = [
       );
 
       return () => router.buildPath("b");
+    },
+  },
+  {
+    place: "R1 — a setRootPath interceptor (#3165)",
+    succeeds: ["returned", true],
+    fails: "threw",
+    logged: [],
+    refusal: SET_ROOT_PATH,
+    door: async (answer, options) => {
+      const api = getPluginApi(createRouter(ROUTES, options));
+
+      api.addInterceptor(
+        "setRootPath",
+        (next, rootPath) => answer(next(rootPath)) as never,
+      );
+
+      return () => api.setRootPath("/app");
+    },
+  },
+  {
+    place: "R1 — a step of the setRootPath chain: an inner interceptor (#3165)",
+    succeeds: ["returned", true],
+    fails: "threw",
+    logged: [],
+    refusal: SET_ROOT_PATH,
+    door: async (answer, options) => {
+      const api = getPluginApi(createRouter(ROUTES, options));
+
+      api.addInterceptor(
+        "setRootPath",
+        (next, rootPath) => answer(next(rootPath)) as never,
+      );
+      // The outer one answers on its own, so its answer tells nothing of the
+      // inner one's.
+      api.addInterceptor("setRootPath", (next, rootPath) => {
+        next(rootPath);
+
+        return true;
+      });
+
+      return () => api.setRootPath("/app");
     },
   },
   {
@@ -746,7 +790,7 @@ const READS: readonly (readonly [string, number])[] = [
 
 describe("the tables (#3111)", () => {
   it("CONTROL — every place and every shape registers its cells", () => {
-    expect(PLACES).toHaveLength(22);
+    expect(PLACES).toHaveLength(24);
     expect(THENABLES).toHaveLength(8);
     expect(SWALLOWING).toHaveLength(2);
     expect(READS).toHaveLength(8);

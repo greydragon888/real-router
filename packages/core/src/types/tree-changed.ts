@@ -153,7 +153,10 @@ export interface TreeChangedRootPath {
   readonly op: "rootPath";
   /** The root in force before the change. `""` when none was set. */
   readonly previous: string;
-  /** The root now in force — what `getRootPath()` answers. */
+  /**
+   * The root now in force, with what the `setRootPath` interceptors added to the
+   * one `getRootPath()` answers (#3165).
+   */
   readonly next: string;
 }
 

@@ -225,6 +225,10 @@ const HOPS = new Map([
     "internals.ts › createTernaryInterceptable()",
     "the method a seam wraps is core's",
   ],
+  [
+    "internals.ts › createUnaryInterceptable()",
+    "the method a seam wraps is core's",
+  ],
   ["internals.ts › executeInterceptorChain().chain", "the chain's own step"],
   [
     "internals.ts › executeInterceptorChain().sanitiseNext",
@@ -718,7 +722,7 @@ const RESULTS = new Map([
   ],
   [
     `internals.ts › executeInterceptorChain › call:${short(T_INTERCEPTORS)}`,
-    "createInterceptable: awaited:#runStart | returned:next; createTernaryInterceptable: consumed:refuseAsyncInterceptor",
+    "createInterceptable: awaited:#runStart | returned:next; createTernaryInterceptable: consumed:refuseAsyncInterceptor; createUnaryInterceptable: consumed:refuseAsyncInterceptor",
   ],
   [`internals.ts › runChecks › call:${short(T_CHECKS)}`, "consumed:runChecks"],
   [

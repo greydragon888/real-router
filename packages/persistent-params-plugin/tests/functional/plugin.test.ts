@@ -964,7 +964,7 @@ describe("Persistent params plugin", () => {
         expect(router.getState()?.path).toBe("/route2/2");
       });
 
-      it("should restore original root path on teardown", async () => {
+      it("should build URLs without the tracked key after teardown", async () => {
         const pathBefore = router.buildPath("route1", { id: "1" });
 
         expect(pathBefore).toBe("/route1/1");
@@ -1419,15 +1419,14 @@ describe("Persistent params plugin", () => {
   });
 });
 
-describe("teardown restores the root path from inside a navigation (#1755)", () => {
+describe("teardown takes the names off the root path from inside a navigation (#1755)", () => {
   /**
    * Core refuses a `setRootPath` while a navigation is in flight — it moves
    * every route's path, including the one being navigated to. This plugin's
-   * `teardown()` restore is the case that made that gate scope itself to the
-   * PATH half of the root: it changes only the `?`-declared names, which move
-   * nothing.
+   * `teardown()` is the case that made that gate scope itself to the PATH half
+   * of the root: it changes only the `?`-declared names, which move nothing.
    *
-   * ⚠ The whole-string gate was written first and made this restore a SILENT
+   * ⚠ The whole-string gate was written first and made that change a SILENT
    * no-op — no throw, so the `try/catch` around it could not see the failure,
    * and the plugin's `?`-declaration survived on a live router it had been
    * uninstalled from. A later `navigate("home", { lang })` then threw
@@ -1438,11 +1437,15 @@ describe("teardown restores the root path from inside a navigation (#1755)", () 
     { name: "users", path: "/users" },
   ];
 
-  it("restores when unsubscribe() is reached from an activation guard", async () => {
+  /** What the root path declares: neither route declares a name of its own. */
+  const declaredIn = (router: Router): readonly string[] =>
+    getPluginApi(router).getDeclaredQueryNames("home");
+
+  it("takes them off when unsubscribe() is reached from an activation guard", async () => {
     const router = createRouter(routes, { allowNotFound: true });
     const unsubscribe = router.usePlugin(persistentParamsPlugin(["lang"]));
 
-    expect(getPluginApi(router).getRootPath()).toBe("?lang");
+    expect(declaredIn(router)).toStrictEqual(["lang"]);
 
     await router.start("/home");
 
@@ -1454,9 +1457,9 @@ describe("teardown restores the root path from inside a navigation (#1755)", () 
 
     await router.navigate("users");
 
-    expect(getPluginApi(router).getRootPath()).toBe("");
-    // The discriminator is not the root string but what it MEANS: a leaked
-    // declaration makes the path bag throw for a plugin that is gone.
+    expect(declaredIn(router)).toStrictEqual([]);
+    // What a leaked declaration MEANS: the path bag throws for a plugin that is
+    // gone.
     await expect(
       router.navigate("home", { lang: "de" } as never),
     ).resolves.toBeDefined();
@@ -1464,7 +1467,7 @@ describe("teardown restores the root path from inside a navigation (#1755)", () 
     router.dispose();
   });
 
-  it("restores when unsubscribe() is reached from a subscribeLeave listener", async () => {
+  it("takes them off when unsubscribe() is reached from a subscribeLeave listener", async () => {
     const router = createRouter(routes, { allowNotFound: true });
     const unsubscribe = router.usePlugin(persistentParamsPlugin(["lang"]));
 
@@ -1476,7 +1479,7 @@ describe("teardown restores the root path from inside a navigation (#1755)", () 
 
     await router.navigate("users");
 
-    expect(getPluginApi(router).getRootPath()).toBe("");
+    expect(declaredIn(router)).toStrictEqual([]);
 
     router.dispose();
   });
@@ -1494,7 +1497,7 @@ describe("teardown restores the root path from inside a navigation (#1755)", () 
 
     await router.navigate("users");
 
-    expect(getPluginApi(router).getRootPath()).toBe("?lang");
+    expect(declaredIn(router)).toStrictEqual(["lang"]);
 
     router.dispose();
   });

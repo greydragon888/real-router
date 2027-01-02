@@ -45,6 +45,12 @@
 | 2   | Removal markers are honored in either channel          | `{ key: undefined }` passed in `search` **or** in the path bag removes the key from the committed state AND from the built URL. One seam answers both: `mergeParams` applies the marker when it arrives in the query bag, the tracked-key loop when it arrives in the path bag — which core reads as a channel error only when it carries a VALUE. On a route with a path slot under the name, the path-bag `undefined` is the slot's and removes nothing (#2939). Neither answer hangs on what the root path declares (#2578). `search-channel-injection` owns a cell per channel (#1563) and one per root path that does not declare the key. |
 | 3   | A path slot named like a tracked key never feeds the stored value | A route that declares a path slot under a tracked name (`/orgs/:org`) carries the route's value in `state.params`: it is never stored, a removal spelled in `search` on that route removes the key, and a path-bag `undefined` resets a slot that has a default and leaves the stored value in place (#2939). |
 
+## Root Path
+
+| #   | Invariant                                                 | Description |
+| --- | --------------------------------------------------------- | ----------- |
+| 1   | Every root path declares the tracked names beside its own | Core reads in the root path the names the application declares there, then the tracked ones it does not declare; a name the path binds as a slot (`/:lang`) stays the path's. It reads the same whether the application set the root path before the plugin or after it, and on a clone. `getRootPath()` answers the application's string, and the tracked names leave with the plugin (#3165). |
+
 ## Removal
 
 | #   | Invariant                                           | Description                                                                                                                                                                                               |
@@ -136,3 +142,4 @@
 | `tests/property/storedValue.properties.ts`      | 5          | Stored Values                                                                               |
 | `tests/property/is-primitive-value.properties.ts` | 5        | Primitive Values                                                                            |
 | `tests/property/validation.properties.ts`       | 3          | Validation                                                                                  |
+| `tests/property/rootPath.properties.ts`         | 1          | Root Path                                                                                   |

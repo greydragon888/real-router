@@ -968,8 +968,11 @@ describe("how many times core reads a caller-owned key", () => {
       table["…and no later rebuild re-reads the definition"] =
         (route.reads.defaultSearch ?? 0) - afterRegistration;
       // Without this the row above reports 0 for rebuilds that never ran.
-      table["…and those rebuilds really happened (rootPath control)"] =
-        getPluginApi(router).getRootPath() === "/root" ? 1 : 0;
+      table["…and those rebuilds really happened (rootPath control)"] = router
+        .buildPath("z")
+        .startsWith("/root/z")
+        ? 1
+        : 0;
       router.dispose();
     }
     {

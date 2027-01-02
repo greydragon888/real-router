@@ -29,6 +29,7 @@ import { adoptChannel, withoutUnsafeKey } from "./helpers";
 import {
   createInterceptable,
   createTernaryInterceptable,
+  createUnaryInterceptable,
   DIAGNOSTIC,
   getInternals,
   hasChecks,
@@ -62,6 +63,7 @@ import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptio
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
 import { isEncoderThrow } from "./namespaces/RoutesNamespace/encoderThrows";
 import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
+import { validateSetRootPath } from "./namespaces/RoutesNamespace/routeGuards";
 import { recordNavigationEnd } from "./navigationEnds";
 import { perBuildBase } from "./perBuild";
 import { buildURL, canonicalize, materialize } from "./pipeline";
@@ -620,6 +622,57 @@ export class Router<
         interceptorsMap,
       )(startPath);
 
+    // The gate judges, the store takes and the channel announces the root path
+    // the interceptors make of `requested`; the store keeps `requested` beside
+    // it, and `getRootPath()` answers that one (#3165).
+    const setRootPath = (requested: string): boolean =>
+      createUnaryInterceptable(
+        SEAM.setRootPath,
+        (rootPath: string) => {
+          const previous = this.#routes.getStore().rootPath;
+
+          // ⚑ The sixth member of the in-flight family rule (#1755).
+          if (
+            !validateSetRootPath(
+              previous,
+              rootPath,
+              this.#eventBus.isTransitioning(),
+              logger,
+            )
+          ) {
+            return false;
+          }
+
+          this.#routes.setRootPath(
+            rootPath,
+            requested,
+            this.#eventBus.isActive(),
+          );
+
+          // ⚑ Announced on the tree-change channel (#1752). The rebuild moves
+          // every path in the tree, so a consumer holding anything keyed by URL
+          // is holding entries that now resolve to nothing — measured on
+          // `preload-plugin`'s href-keyed `#stateCache`, whose `default` branch
+          // drops snapshots on "any structural mutation" and never saw the one
+          // that restales all of them.
+          //
+          // ⚠ AFTER the write, like every sibling: the channel is a post-commit
+          // signal, and a listener that reads `getRootPath()` must see the new
+          // one.
+          //
+          // ⚠ Only on an actual MOVE. Re-declaring the same root rebuilds
+          // nothing, and a channel that fires on non-events teaches consumers to
+          // ignore it. The refusal above returns before this line, so a gated
+          // change announces nothing either.
+          if (previous !== rootPath) {
+            treeChanged.emit({ op: "rootPath", previous, next: rootPath });
+          }
+
+          return true;
+        },
+        interceptorsMap,
+      )(requested);
+
     // ⚑ Named rather than passed as a literal, so an adapter below can reach
     // `internals.checks` at CALL time without a WeakMap hop per call. The
     // guards live on this adapter because `PluginApi` delegates to it (#2259):
@@ -782,9 +835,10 @@ export class Router<
       checks: checksMap,
       setRootPath: (rootPath) => {
         runChecks(checksMap, POSITION["setRootPath:entry"], rootPath);
-        this.#routes.setRootPath(rootPath, this.#eventBus.isActive());
+
+        return setRootPath(rootPath);
       },
-      getRootPath: () => this.#routes.getStore().rootPath,
+      getRootPath: () => this.#routes.getStore().requestedRootPath,
       getTree: () => this.#routes.getStore().tree,
       isDisposed: () => this.#eventBus.isDisposed(),
       // Dependencies (issue #172)

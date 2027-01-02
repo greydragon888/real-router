@@ -11,10 +11,10 @@
 **Integration points with the core:**
 
 - `addInterceptor("forwardState", ...)` — injects persistent params into every state built during navigation
-- `api.setRootPath(...)` — extends the root path with query param placeholders so the core's path builder knows about the persistent params
+- `addInterceptor("setRootPath", ...)` — declares the persistent params on every root path the router stands under, so the core's path builder knows about them
 - `api.claimContextNamespace("persistentParams")` — claims exclusive write access to `state.context.persistentParams`
 - Plugin hook (`onTransitionSuccess`) — reads committed state to update stored param values, then publishes snapshot to `state.context.persistentParams` via `claim.write()`
-- Plugin hook (`teardown`) — removes the interceptor, releases the context claim via `claim.release()`, and restores the original root path
+- Plugin hook (`teardown`) — removes both interceptors, releases the context claim via `claim.release()`, and sets the application's root path again, now without the names
 
 ## Package Structure
 
@@ -24,7 +24,8 @@ persistent-params-plugin/
 │   ├── index.ts              — Public API (exports factory + PersistentParamsConfig type)
 │   │                           Module augmentation: StateContext.persistentParams on @real-router/core/types
 │   ├── factory.ts            — persistentParamsPluginFactory (validation, initialParams, paramNamesSet, closure)
-│   ├── plugin.ts             — PersistentParamsPlugin class (interceptor, state updates, teardown)
+│   ├── plugin.ts             — PersistentParamsPlugin class (interceptors, state updates, teardown)
+│   ├── root-path.ts          — declareNames: a root path with the tracked names declared
 │   ├── param-utils.ts        — Pure param utilities (extractOwnParams, mergeParams)
 │   ├── stored-value.ts       — What a committed query value stores (storedValueOf, isSameStoredValue)
 │   ├── validation.ts         — Config validation (validateConfig, isValidParamsConfig, validateParamKey)
@@ -83,11 +84,12 @@ persistentParamsPluginFactory(params)   ← factory.ts
                 │
                 ├── refuseRepeat(router)  ← throws when REGISTERED holds the router
                 ├── api = getPluginApi(router)
-                ├── new PersistentParamsPlugin(api, initialParams, paramNamesSet, api.getRootPath())
+                ├── new PersistentParamsPlugin(api, initialParams, paramNamesSet)
                 │           │
                 │           │  Constructor:
                 │           │  - api.claimContextNamespace("persistentParams")
-                │           │  - api.setRootPath(originalRootPath + "?" + paramNames.join("&"))
+                │           │  - api.addInterceptor("setRootPath", ...)
+                │           │  - api.setRootPath(api.getRootPath())  ← the one in force takes the names
                 │           │  - api.addInterceptor("forwardState", ...)
                 │           │  - throws "Failed to initialize" when core refuses the root path
                 │           │
@@ -103,7 +105,7 @@ persistentParamsPluginFactory(params)   ← factory.ts
 
 - `factory.ts` runs once — validation and `initialParams` construction don't repeat on every `usePlugin()` call
 - Every router's plugin receives the same `paramNamesSet`, typed `ReadonlySet`: nothing writes to it, so one factory result serves several routers without shared mutable state
-- `PersistentParamsPlugin` encapsulates the mutable `#persistentParams` field and the interceptor's unsubscribe function — a class makes the private field discipline explicit
+- `PersistentParamsPlugin` encapsulates the mutable `#persistentParams` field and the interceptors' unsubscribe functions — a class makes the private field discipline explicit
 - Testability: `PersistentParamsPlugin` can be instantiated directly with a mock `PluginApi`
 
 ### Creation Flow
@@ -145,7 +147,6 @@ export function persistentParamsPluginFactory(
       api,
       initialParams,
       paramNamesSet, // shared by every router: nothing writes to it
-      api.getRootPath(),
     ).getPlugin();
 
     REGISTERED.add(router); // after the last call that may throw
@@ -162,22 +163,29 @@ export function persistentParamsPluginFactory(
 }
 ```
 
-### Constructor: Context Claim, Root Path and Interceptor
+### Constructor: Context Claim, Root Path and Interceptors
 
-The constructor claims the `"persistentParams"` context namespace, declares the keys on the root path, then registers the interceptor:
+The constructor claims the `"persistentParams"` context namespace, registers the `setRootPath` interceptor and sets the current root path again through it, then registers the `forwardState` one:
 
 ```typescript
 // plugin.ts constructor (simplified)
+this.#removeRootPathInterceptor = api.addInterceptor(
+  "setRootPath",
+  (next, rootPath) => next(declareNames(rootPath, paramNamesSet)),
+);
+
 try {
-  api.setRootPath(`${originalRootPath}?${[...paramNamesSet].join("&")}`);
+  api.setRootPath(api.getRootPath());
 } catch (error) {
+  this.#removeRootPathInterceptor();
+
   throw new Error(`${ERROR_PREFIX} Failed to initialize: ...`, { cause: error });
 }
 
 this.#removeForwardStateInterceptor = api.addInterceptor("forwardState", ...);
 ```
 
-Core refuses the root path when one of the keys arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. It refuses before it changes anything, so the router keeps its root path and its table. The namespace stays claimed: a second installation on that router is not supported.
+Core refuses the root path when one of the keys arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. It refuses before it changes anything, so the router keeps its root path and its table, and the constructor takes its interceptor back. The namespace stays claimed: a second installation on that router is not supported.
 
 ### getPlugin(): hooks only, no side effects
 
@@ -303,19 +311,19 @@ unsubscribe() or router.dispose()
         ▼
   Plugin.teardown()
         │
-        ├── #removeForwardStateInterceptor()
+        ├── #removeForwardStateInterceptor(), #removeRootPathInterceptor()
         │     └── pure array.splice — cannot throw
         │
         ├── #claim.release()
         │     └── releases "persistentParams" context namespace
         │
-        └── try { api.setRootPath(#originalRootPath) }
+        └── try { api.setRootPath(api.getRootPath()) }
               catch { /* swallow silently */ }
 ```
 
 **Why `setRootPath` is wrapped in try/catch:**
 
-During `router.dispose()`, the FSM enters the `DISPOSED` state before plugin teardown runs. `setRootPath` calls `throwIfDisposed()` internally and throws `RouterError(ROUTER_DISPOSED)`. Restoring the root path on a destroyed router is unnecessary, so the error is swallowed. This branch is excluded from coverage (`v8 ignore`) because it requires a disposed router to trigger.
+During `router.dispose()`, the FSM enters the `DISPOSED` state before plugin teardown runs. `setRootPath` calls `throwIfDisposed()` internally and throws `RouterError(ROUTER_DISPOSED)`. The root path of a destroyed router is read by nobody, so the error is swallowed.
 
 **Why interceptor removal and claim release cannot throw:**
 
@@ -416,11 +424,15 @@ result = { mode: "dev", id: "2" }
 
 ## Root Path Extension
 
-The plugin calls `api.setRootPath(originalRootPath + "?" + paramNames.join("&"))` in the constructor. This tells the core's path builder that the root path includes query param placeholders for all persistent params.
+The plugin intercepts `setRootPath`: each root path the application sets takes the tracked names on its way to core, and the constructor sets the current one again so that it takes them too. This tells the core's path builder that the root path declares all persistent params.
 
-Without this, `router.buildPath("home")` would return `"/"` even when persistent params are active. With it, the core knows to include the param slots, and the `forwardState` interceptor fills them in — on that door as on the navigate one.
+`declareNames(rootPath, names)` joins the names with `?`, or with `&` after names the root path declares itself: `/app?debug` stands as `/app?debug&lang`. It leaves out a name the path binds as a slot (`/:lang`), which belongs to the path. A name that the root path declares as well stands there twice, and core counts it once. It finds the names by core's rule for the `?`, so a root path that core refuses is refused with the names on it too.
 
-On teardown, `api.setRootPath(originalRootPath)` restores the original value.
+The application and the plugin write one string, and core keeps the application's part apart: `getRootPath()` answers the root path the application set, without the names. A clone starts under the root path of its base with the names in it, so the plugin's factory changes nothing there and core rebuilds no tree, unless another plugin adds to the root path as well.
+
+Without the declaration an injected key is one that no route declares, and `queryParamsMode` decides what becomes of it: `"loose"` prints it after the route's own keys, `"default"` drops it, and under `"strict"` a URL that carries it opens no page. With it, the key is a declared query param of every route, and the `forwardState` interceptor fills it in — on `router.buildPath` as on `router.navigate`.
+
+On teardown the plugin removes the interceptor and sets the application's root path once more, so the names leave it whatever the application set meanwhile.
 
 ## Performance
 

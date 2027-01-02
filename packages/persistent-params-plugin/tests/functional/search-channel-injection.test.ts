@@ -7,9 +7,9 @@ import { persistentParamsPluginFactory } from "../../src";
 import type { Params, Router, SearchParams } from "@real-router/core";
 
 /**
- * The plugin DECLARES its keys as query — a root path `?lang` via `setRootPath`
- * (`plugin.ts`) — so their values belong in the query channel (`search`),
- * never in the path bag (`params`). Writing them to `params` was router5
+ * The plugin DECLARES its keys as query on the root path (`plugin.ts`), so
+ * their values belong in the query channel (`search`), never in the path bag
+ * (`params`). Writing them to `params` was router5
  * single-bag residue: core's `separateChannels` re-routed them back, which made
  * the net output look right while the plugin itself stayed channel-incorrect
  * (#1563).
@@ -30,12 +30,8 @@ const tracked = (router: Router): Router => {
   return router;
 };
 
-/**
- * Routers whose root path does not declare the tracked key, or declares it
- * glued to another name (#3165). The URL prints the key all the same under the
- * default `queryParamsMode`.
- */
-const UNDECLARED_KEY: [label: string, make: () => Router, prefix: string][] = [
+/** The ways a root path and the plugin meet besides the plain one (#3165). */
+const MEETINGS: [label: string, make: () => Router, prefix: string][] = [
   ["a clone", () => cloneRouter(tracked(plain())), ""],
   [
     "a root path set after the plugin",
@@ -150,8 +146,8 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     router.stop();
   });
 
-  it.each(UNDECLARED_KEY)(
-    "honors that marker whatever the root path declares: %s (#2578)",
+  it.each(MEETINGS)(
+    "honors that marker whichever way the root path came: %s (#2578)",
     async (_label, make, prefix) => {
       const router = make();
 

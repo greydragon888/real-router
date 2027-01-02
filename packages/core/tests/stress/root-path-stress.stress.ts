@@ -32,12 +32,12 @@ describe("S24: setRootPath concurrent changes", () => {
       await router.navigate(`route${target}`);
     }
 
-    // Last navigation (i=2999) → route${(2999 % 9) + 1} = route3. The in-loop
-    // getRootPath() check already discriminates setRootPath; this pins the
-    // committed route too. (Dropped a hard-capped heap line — rootPath is a
-    // single last-write-wins scalar, ~bytes retained, structurally below any MB
-    // threshold, so the old heap assert passed even if setRootPath leaked.)
-    expect(router.getState()?.name).toBe("route3");
+    // Last navigation (i=2999) → route${(2999 % 9) + 1} = route3, built under
+    // the last root path: getRootPath() answers the one that was asked for, and
+    // the URL shows the one in force. (Dropped a hard-capped heap line — rootPath
+    // is a single last-write-wins scalar, ~bytes retained, structurally below any
+    // MB threshold, so the old heap assert passed even if setRootPath leaked.)
+    expect(router.getState()?.path).toBe("/app2999/route3");
 
     pluginApi.setRootPath("");
   }, 30_000);

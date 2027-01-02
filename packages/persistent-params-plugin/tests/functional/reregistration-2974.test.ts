@@ -166,6 +166,13 @@ describe("persistent-params-plugin refuses a repeat registration (#2974)", () =>
       '[router.claimContextNamespace] Cannot claim context namespace: "persistentParams" is already claimed by another plugin',
     );
 
+    // No interceptor is left to declare the key on a root path (#3165).
+    getPluginApi(router).setRootPath("/app");
+
+    expect(getPluginApi(router).getDeclaredQueryNames("home")).toStrictEqual(
+      [],
+    );
+
     removeHolder();
 
     expect(() =>

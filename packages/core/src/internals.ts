@@ -198,7 +198,7 @@ export interface RouterInternals<
   readonly checks: Map<string, readonly ((...args: any[]) => void)[]>;
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
-  readonly setRootPath: (rootPath: string) => void;
+  readonly setRootPath: (rootPath: string) => boolean;
   readonly getRootPath: () => string;
 
   readonly getTree: () => RouteTree;
@@ -500,7 +500,7 @@ function executeInterceptorChain<T>(
  * a key here that the map does not declare fails too, and the mapped type makes
  * a value that drifts from its key an error rather than a silent alias.
  *
- * ⚑ The three `create*Interceptable` call sites in `Router.ts` take their name
+ * ⚑ The `create*Interceptable` call sites in `Router.ts` take their name
  * from THIS object rather than spelling a literal, which is what makes "the set
  * that decides is the set that acts" a check instead of a convention. A literal
  * at a call site could drift from the set; a property read cannot.
@@ -508,6 +508,7 @@ function executeInterceptorChain<T>(
 export const SEAM = {
   start: "start",
   forwardState: "forwardState",
+  setRootPath: "setRootPath",
 } as const satisfies { [K in keyof InterceptableMethodMap]: K };
 
 /**
@@ -708,23 +709,51 @@ export function createInterceptable<T extends (...args: any[]) => any>(
   }) as T;
 }
 
-const atTernarySeam = raiser("router");
+const atSyncSeam = raiser("router");
 
 /**
- * What an interceptor of a ternary seam answers, refused when it is a thenable
- * (#3111). The promise is consumed and its reason dropped, and the refusal
- * leaves the seam as the interceptor's own throw would.
+ * What an interceptor of a synchronous seam answers, refused when it is a
+ * thenable (#3111). The promise is consumed and its reason dropped, and the
+ * refusal leaves the seam as the interceptor's own throw would. `answer` is the
+ * message's word for it.
  */
-function refuseAsyncInterceptor<R>(name: string, result: R): R {
+function refuseAsyncInterceptor<R>(name: string, answer: string, result: R): R {
   const pending = adoptThenable(result);
 
   if (pending !== undefined) {
     pending.catch(ignoreRejection);
 
-    throw atTernarySeam.type`Async ${name} interceptors are not supported: an interceptor returned a thenable. A ${name} interceptor returns its state synchronously.`;
+    throw atSyncSeam.type`Async ${name} interceptors are not supported: an interceptor returned a thenable. A ${name} interceptor returns its ${answer} synchronously.`;
   }
 
   return result;
+}
+
+/**
+ * One-argument wrapper of a synchronous seam, `setRootPath` (#3165). An
+ * interceptor's answer that is a thenable is refused at every hop and at the
+ * exit, as {@link createTernaryInterceptable} refuses one.
+ */
+export function createUnaryInterceptable<A, R>(
+  name: string,
+  original: (arg: A) => R,
+  interceptors: Map<
+    string,
+    ((next: (...args: any[]) => any, ...args: any[]) => any)[]
+  >,
+): (arg: A) => R {
+  const accept = (result: R): R =>
+    refuseAsyncInterceptor(name, "answer", result);
+
+  return (arg: A) => {
+    const chain = interceptors.get(name);
+
+    if (!chain || chain.length === 0) {
+      return original(arg);
+    }
+
+    return accept(executeInterceptorChain(chain, original, [arg], accept));
+  };
 }
 
 /**
@@ -771,7 +800,7 @@ export function createTernaryInterceptable<A, B, C, R>(
   prepareArgs: (a: A, b: B, c: C) => [A, B, C],
 ): (a: A, b: B, c: C) => R {
   const acceptNext = (result: R): R =>
-    sanitiseNext(refuseAsyncInterceptor(name, result));
+    sanitiseNext(refuseAsyncInterceptor(name, "state", result));
 
   return (arg1: A, arg2: B, arg3: C) => {
     const chain = interceptors.get(name);
@@ -782,6 +811,7 @@ export function createTernaryInterceptable<A, B, C, R>(
 
     return refuseAsyncInterceptor(
       name,
+      "state",
       executeInterceptorChain(
         chain,
         original,

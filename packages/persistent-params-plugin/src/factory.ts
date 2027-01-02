@@ -65,8 +65,8 @@ function refuseRepeat(router: object): void {
  * it will be removed from the persisted state and omitted from subsequent URLs
  * until a navigation sets it again: the parameter stays tracked.
  *
- * The plugin also adjusts the router's root path to include query parameters for
- * all persistent params, ensuring correct URL construction.
+ * The plugin also declares the persistent params on every root path of the
+ * router, so the URL of each route may carry them.
  *
  * @param params - Either an array of parameter names (strings) to persist,
  *                 or an object mapping parameter names to initial values.
@@ -76,11 +76,11 @@ function refuseRepeat(router: object): void {
  *
  * @example
  * // Persist parameters without default values
- * router.usePlugin(persistentParamsPlugin(['mode', 'lang']));
+ * router.usePlugin(persistentParamsPluginFactory(['mode', 'lang']));
  *
  * @example
  * // Persist parameters with default values
- * router.usePlugin(persistentParamsPlugin({ mode: 'dev', lang: 'en' }));
+ * router.usePlugin(persistentParamsPluginFactory({ mode: 'dev', lang: 'en' }));
  *
  * @example
  * // Removing a persisted parameter
@@ -88,8 +88,8 @@ function refuseRepeat(router: object): void {
  *
  * @example
  * // Unsubscribing (full cleanup)
- * const unsubscribe = router.usePlugin(persistentParamsPlugin(['mode']));
- * unsubscribe(); // Restores original router state
+ * const unsubscribe = router.usePlugin(persistentParamsPluginFactory(['mode']));
+ * unsubscribe(); // `mode` is neither carried nor declared any more
  *
  * @throws {TypeError} If params is not a valid array of strings or object with primitives
  * @throws {Error} From the returned factory, if the plugin is already registered on the router
@@ -143,7 +143,6 @@ export function persistentParamsPluginFactory(
       api,
       initialParams,
       paramNamesSet,
-      api.getRootPath(),
     ).getPlugin();
 
     REGISTERED.add(router);

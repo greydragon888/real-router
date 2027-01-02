@@ -81,10 +81,10 @@ describe("addInterceptor — unregistered method name", () => {
 
     // CONTROL — without it every assertion above is satisfied by a door that
     // refuses everything.
-    it("CONTROL — each real seam still registers, fires and unsubscribes", () => {
-      const SEAMS = ["start", "forwardState"] as const;
+    it("CONTROL — each real seam still registers and unsubscribes", () => {
+      const SEAMS = ["start", "forwardState", "setRootPath"] as const;
 
-      expect(SEAMS).toHaveLength(2);
+      expect(SEAMS).toHaveLength(3);
 
       for (const seam of SEAMS) {
         const unsub = raw().addInterceptor(

@@ -342,8 +342,13 @@ export class RoutesNamespace<
   // Route tree operations
   // =========================================================================
 
-  setRootPath(newRootPath: string, isActive: boolean): void {
-    applyRootPath(this.#store, newRootPath, isActive);
+  /** The tree that stands under `rootPath` already stays as it is (#3165). */
+  setRootPath(rootPath: string, requested: string, isActive: boolean): void {
+    if (rootPath !== this.#store.rootPath) {
+      applyRootPath(this.#store, rootPath, isActive);
+    }
+
+    this.#store.requestedRootPath = requested;
   }
 
   /** `start()`'s own question: the doors leave open what the root path may fill. */

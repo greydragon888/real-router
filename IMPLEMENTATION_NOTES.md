@@ -16896,6 +16896,9 @@ The refusals are checks at five positions. `navigateToState:entry`, `setRootPath
 - **A router disposed by an entry check, a handler of the kind or the logger callback behind it refuses `navigateToDefault` before the navigation.** At `589cb8973`, a logger callback that disposed the router on the watch's warning left the navigation to start on the disposed router, and the call rejected with `ROUTER_NOT_STARTED`. Now the call throws `ROUTER_DISPOSED`. The same question refuses a `navigateToDefault` reference bound before `dispose()`: it rejected with `ROUTER_NOT_STARTED` at `589cb8973` and throws `ROUTER_DISPOSED` now, as the swapped facade does, while a bound `navigate` still rejects with `ROUTER_NOT_STARTED`.
 - **A check that disposes the router at its own position is left alone at the other four.** Measured on the branch: `navigateToState:entry` and `navigateToDefault:route` reject with `ROUTER_NOT_STARTED`, `start:entry` rejects with `ROUTER_DISPOSED` from the commit, and `PluginApi.setRootPath` returns `true`. A check that disposes the router is contrived code, the class of the step-3 places above, and is unsupported.
 - **`setRootPath`'s argument check runs below its in-flight gate.** The gate in `PluginApi.setRootPath` reads `rootPath` before the adapter's check, so during a navigation a non-string root path never reaches the check: a number throws `rootPath.indexOf is not a function` from `pathPartOf`, and an array gets the gate's timing log and `false`, at `589cb8973` and on the branch alike. `replace` orders its gate and its checks the same way; `remove` and `update` check above their gates. The adapter carries the check so that `getInternals` refuses what `PluginApi` refuses (#2259); ordering the two the other way needs the adapter split. A non-string root path from a plugin during a navigation is contrived, and unsupported. The comment that said validation runs above the gate, and its copy in row 6 of INVARIANTS `pluginApi — setRootPath`, are rewritten.
+
+  > **Updated (2027-01-02, #3165).** The check is asked above the gate now, before the interceptors of `setRootPath`. So a root path that is no string is refused by name during a navigation too. See "`setRootPath` can be intercepted, and `getRootPath()` answers what was set".
+
 - **Bare core computes nothing new.** The I3 query finds the same three sites at `589cb8973` and on the branch, all in the port getters of `wireNamespaces`; the positions take the caller's values and the route `resolveDefault` computes for its own return.
 - **Three authorities lost an input to the conversion.** `validator-argument-channel-2382` listed only `options.validateResolvedDefaultRoute` in its anti-vacuum half; the list is now every member its doors still reach, seven, derived by a run. The "one level DOWN" census of `door-census/consumers` had one row keyed through a property, `getInternals.validator` with `options`; a purpose-built file now holds that branch, and switching the branch off reds it. `handed-out-transition-1976` read `navigateToState:entry`, the first position whose tuple carries a `State`, as a door; `NOT_DOORS` names it, with `CheckPositionMap` as its owner.
 
@@ -22361,6 +22364,8 @@ Core had two answers to "which path params does the URL of this route carry". Th
 - **The method went, and was not mended** (owner decision, 2027-01-01). Released versions of `persistent-params-plugin`, `ssr-data-plugin` and `rsc-server-plugin` call it. Before 1.0 that keeps no member: the packages are updated together with core.
 - **Rejected: `getDeclaredQueryNames` for the removal marker.** It answers right only while the root path declares the tracked keys, and three routers do not: a clone, whose root is `?lang?lang` (#3165), a router whose root declared a name before the plugin came, and one whose `setRootPath("/en")` came after it. There the marker stopped removing the value under `loose`, so a link on a request's clone printed another URL than the same link in the browser.
 
+  > **Updated (2027-01-02, #3165).** All three declare the tracked keys now. See "`setRootPath` can be intercepted, and `getRootPath()` answers what was set".
+
 ### What an app sees change
 
 - A query name that only such a splat shares is an ordinary query name of its route: core refuses it in `params` and in `defaultParams`.
@@ -22373,3 +22378,50 @@ Core had two answers to "which path params does the URL of this route carry". Th
 - **Unsupported: a codec that takes a path param out of `params`, on a page that the server answers many addresses with.** The SSR loader tells such addresses apart by `params`, so `completeHydration()` keeps the data of the server's page: `/products/page/:page` read as `search.page`, or `?id` of `/items/:id?id` whose `decodeParams` renames `:id`. 0.10.4 of `ssr-data-plugin` ran the loader there.
 - **A false warning.** A codec may print the splat's value under a query key of its own (`/files/*path` > `/edit?file`). `validation-plugin` says then that the route declares no such param, though the value comes back from the URL. It said so before of any other route with a codec of this kind.
 - `?lang` of a route under the root path `/:lang` behaves as it did (#2579).
+
+## `setRootPath` can be intercepted, and `getRootPath()` answers what was set (#3165, 2027-01-02)
+
+### Problem
+
+`persistent-params-plugin` declares the keys it tracks on the root path, and so the application's root path and the plugin's names shared one string, which each side replaced whole. The plugin read the root path once, when it was registered, and wrote `<root>?lang` over it. Four ordinary orders lost a part:
+
+- a clone starts under the root path of its base, names included, and the plugin's factory runs again on it: `?lang?lang`, which declares the one name `lang?lang`;
+- a root path with a name of its own, `?debug`, became `?debug?lang`;
+- `setRootPath("/app")` after the plugin took the names away;
+- the plugin's `teardown` put back the root path it had met, over the one the application had set since.
+
+What followed hung on `queryParamsMode`. Under `"default"` the key left the state and every URL, under `"strict"` a URL with the key opened no page, and under `"loose"` the clone printed its keys in another order than its base. Two of the orders worked once. Until `cloneRouter` began to copy the root path (#1342), the factory on a clone started from `""`. Until #229 the plugin parsed the root path and joined its names to `?debug` with `&`.
+
+### Solution
+
+- **`setRootPath` is the third method a plugin can intercept.** An interceptor receives the root path that was set and gives `next` the one the routes are to stand under. The gate of a navigation in flight, the rebuild and the `rootPath` event take the second.
+- **The store keeps both.** `getRootPath()` answers the one that was set (`requestedRootPath`). A clone copies the two and runs no chain.
+- **The plugin adds its names in an interceptor.** An interceptor acts on a call alone, so the plugin sets the current root path again, `api.setRootPath(api.getRootPath())`, when it comes and when it goes.
+- **A call that leaves the routes where they stand rebuilds nothing.** The plugin's factory used to build a clone's table a second time. On a router of 100 routes it added 250 µs to the 275 µs that a clone without the plugin takes, and it adds 27 µs now (Node 26.15, 2027-01-02).
+
+### Why
+
+- **The seam, and not the plugin alone** (owner decision, 2027-01-02). A plugin that repeats its names at each `start()` mends every order but one: a root path set on a running router.
+- **Two values, and not one.** Two prototypes left `getRootPath()` on the root path in force. In the first the plugin remembered the string it had been given last; in the second it took off, at its removal, the names it had brought. Both failed the caller that reads the root path and sets it again, which was the wiki's own recipe for a plugin, because the interceptor met its own part as the application's. The name stayed after the plugin had gone, another plugin's prefix came twice, and `setRootPath(getRootPath() + "/v2")` put the segment behind the names.
+- **Rejected: a second `?` read as a separator, or refused.** Read so, it mends the first two orders alone, and it changes what every route path can declare. Refused, it breaks every clone of a router with the plugin.
+- **Rejected: a `PluginApi` method that declares query names.** `setRootPath` would lose its last shipped caller, and the membership rule of `packages/core/CLAUDE.md` takes such a member off the surface.
+- **The plugin holds a copy of core's rule for the `?`.** Nothing hands out where the names of a root path start before that one is set. A plain `includes("?")` would join the names to `/:locale?` with `&`, and core would take a root path that it refuses without the plugin. `tests/property/rootPath.properties.ts` of the plugin compares what core reads with what the plugin meant.
+- **A name that the root path binds as a slot is not declared.** Under `/:lang` a tracked `lang` was a query param and a path param of every route at once, and core refused every URL of the router.
+
+### What an app sees change
+
+- With the plugin, `getRootPath()` answers the application's root path: `""`, where it answered `?lang`. So `setRootPath(getRootPath() + "&debug")`, which added a name beside the plugin's, puts a segment `/&debug` in front of every URL now. It is `setRootPath("?debug")`, and the plugin joins its own names.
+- The `rootPath` event carries the root path the routes stand under. After `setRootPath("/app")` its `next` is `/app?lang`, where it was `/app`.
+- On a clone, under a root path that declared a name before the plugin came, and after a root path set later, the plugin's keys are declared as on any other router with the plugin. Core refuses there a tracked key in `params`, a `defaultParams` that carries one, and a redirect from a path that binds one to a route without it. So `usePlugin` can throw in an application that started before: one with a name of its own on the root path and such a table.
+- With `validation-plugin`, `setRootPath` during a navigation refuses an argument that is no string before the gate asks whether the root path may move. It said nothing of it, or `rootPath.indexOf is not a function`.
+- A `setRootPath` that leaves the routes where they stand does not judge the table once more.
+- `InterceptableMethodMap` has a third key. Code that lists its keys to the last one does not compile without `setRootPath`: a `Record` over them, a `switch` that ends in `never`, a stub of `addInterceptor` typed by the two names.
+
+### What it leaves
+
+- **The plugin and core are released together.** Over an older core `usePlugin` throws `Invalid method: "setRootPath"`. The release raises the plugin's peer floor to the core of the same release.
+- **A removal that core refuses leaves the names until a `setRootPath` is applied:** from a `subscribeChanges` handler, and on a running router whose table holds a forward that `start()` has refused.
+- **A refusal reaches past the plugin it was for.** No package here adds a path to the root path, but a plugin of an application may. Once it is gone and core has refused to take its path off, in a navigation or for the sake of the table, each `setRootPath(getRootPath())` asks for that path to go as well and meets the same refusal. So `persistent-params-plugin` removed after it in one guard leaves its names, and registered after it there declares none, until a `setRootPath` is applied.
+- **On a clone the factories run one after another**, and each call has the parts of those that have run. So a table that stands only under the path such a plugin adds is refused when another factory asks first, and `cloneRouter` throws: that plugin is to be registered first. Asking once, after the last factory, needs a mode of its own in `cloneRouter`.
+- **An interceptor that no plugin factory registers does not reach a clone**, as on the other two methods. The clone starts under the base's root path, its part included, and the first `setRootPath` there goes without it, the call of a plugin's factory included.
+- **Unsupported: an interceptor of `setRootPath` that calls `next` and then throws or returns a promise.** A promise the seam refuses with a `TypeError`, as `forwardState` does (#3111), and either way the root path has moved by then.
