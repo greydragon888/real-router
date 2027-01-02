@@ -21566,6 +21566,19 @@ An application that calls `router.subscribeLeave()` in a `useLayoutEffect` of it
 - **The list of the steps is a copy** of what `scripts/checks.mjs` runs. A step that it lacks runs anew, which costs time and changes no verdict.
 - **Measured.** On `master` the seed took three seconds and found 126 of 150 tasks. For each step turbo then names as many hits in the run's own cache as in the main one. On #3476 the push took 116 of the 128 tasks of its build from the cache, and 91 of the 95 of its stress step.
 
+## The examples of a branch run through one script (2027-01-02)
+
+**Problem.** A change of an export or of a peer range runs the examples on the packages of its branch before the push. `/release-issue` asked for that and did not say how. #2577 spent five calls on finding a way, #3320 wrote a scheduler, and #3454 found that one in the journal of the skill, which git does not track. That scheduler exited with 0 when an example failed, and a script name that no example has passed with "0 of 0".
+
+**Solution.** `.claude/prompts/run-examples.mjs` runs the named scripts of the examples, several at a time, and prints one table. `/release-issue` names it.
+
+**Why.**
+
+- **It sets `CI=true` itself.** Without it 114 of the 117 browser suites take a server that already answers on their port. In a worktree that can be the server of the main checkout, and the suite then tests other code.
+- **An example runs its scripts in the order of the command.** 86 suites serve a `dist` that they do not build. One that starts beside the build of its example can read the old `dist`.
+- **It ends a run with SIGINT.** Playwright closes the server of a suite on that signal alone. The scheduler sent SIGTERM, and after a timeout the server stayed on its port.
+- **It knows the ports, which `pnpm -r` does not.** Two suites have port 4246, and no other port stands in two configs. `examples.yml` runs the suites one by one instead.
+
 ## A page that has left runs no exit handler in React (#3375, 2026-12-30)
 
 > **Updated (2026-12-31, #3484).** With no `<Suspense>` around the page that loads, and when the next page navigates from its body, page A of a `<RouteView>` is not asked about the exit from B any more, and the visitor goes on. `SlotContext` is `PageContext` now. See "A page has one exit while the next route is not on the screen".
