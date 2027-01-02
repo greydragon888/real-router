@@ -58,10 +58,8 @@ export async function retryAddress(
     return;
   }
 
-  // The address is the 404's: a navigation to the path on screen takes
-  // `reload: true`, or the router refuses it as the same state.
   await router.navigate(
     { name: state.name, params: state.params, search: state.search },
-    { replace: true, reload: true },
+    { replace: true },
   );
 }
