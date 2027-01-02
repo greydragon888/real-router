@@ -22324,7 +22324,13 @@ Registration refuses both, in either order, at every door that rebuilds the tabl
 ### Solution
 
 - **The plugin judges one route at a time.** `validateRoute` looks at a definition and at the routes nested in it, and compares it with nothing. Of the table that a batch or an `update` meets it asks one question still: whether the `{ parent }`, or the route to update, is there.
+
+  > **Updated (2027-01-02, #3517).** The question is about the route to update alone: a `{ parent }` that is not there is core's to refuse too. See "The build of the route table asks the rules on a batch".
+
 - **Core refuses the rest at the door, in the same words with the plugin and without it.** A name taken twice is `assertAddable`'s and `assertNoDuplicateNamesInBatch`'s, a URL taken twice the matcher's (#3381), a forward `assertForwardTargetExists`'s and `resolveForwardChain`'s. `assertNoDuplicatePathsInBatch`, which compared path strings, is gone.
+
+  > **Updated (2027-01-02, #3517).** `assertAddable` is gone. `defineBatch`, where the build begins, asks for the names. See "The build of the route table asks the rules on a batch".
+
 - **`setAll` asks before it stores (#3279).** `stageDependencies` reads the bag once. Then `setDependencies:count` is asked about every key the call adds, each with the count the record would hold by then, and only then the first key is stored. So the plugin refuses a whole batch from a check of one count.
 - **A refused call logs nothing about its routes.** With the plugin's checks gone from above the build, a refused `add` or `replace` reached the warnings of the build ("has both forwardTo and canActivate"), and a refused `update` in the middle of a navigation reached its error line. The build collects its warnings now, and the door logs them when the call is done (`logForwardWarnings`): after the change event, and in `replace` after the revalidation. `remove` tells of a navigation in flight at the same point.
 - **A run of checks asks the ones that stood when it began.** `addCheck` and its remover replace the list of a position instead of changing it. A check that removed itself used to hide the next one, and with the plugin's count gone that next one could be the limit.
@@ -22479,3 +22485,44 @@ The user stayed on the page shown with nothing in the console, and `reload: true
 - **Unsupported: the direction of a Back from a page's own 404 at `#x` to the page at the same path.** The tracker compares paths there, and labels it `forward`.
 - `force: true` on the page shown adds a second entry of it under browser-plugin, hash-plugin and memory-plugin, as before.
 - `getRoutesApi(router).replace()` reads the address again by itself; `add()` does not, and the application navigates.
+
+## The build of the route table asks the rules on a batch (#3517, 2027-01-02)
+
+### Problem
+
+`createRouter`, `add` and `replace` take a batch of routes, and each asked the six rules on it by itself, around the build. That was 15 calls in three functions, and a new rule reached the doors its author remembered. "No reserved `@@` name" came to `add` on 2026-06-27, to `replace` three days later (#1047) and to `createRouter` on 2026-07-09 (#1351). "No name twice" missed `createRouter` the same way. A bug report found the door each time. The four rules that came after them were put at all three by hand. Tests held each rule at each door, but not the next rule.
+
+### Solution
+
+- **The rules on names stand in one list, in `defineBatch` of `routesStore.ts`,** the function that makes the definitions of a batch. No definition is made elsewhere, so no door gets a table past the list. What `add` alone asks, of the table its batch joins, is `assertJoinsTable`, called from the list.
+- **`buildArtifacts` asks the two rules on the table it has built:** no default in the wrong channel, and no forward that cannot open its target.
+- **A door calls no rule on a batch, and passes one fact: whether the router runs.** Until it does, a param that only the root path can bind is left open. The constructor's refusals of an empty or a dotted name say no door, and `buildWholeTableArtifacts`, which it shares with `buildReplaceArtifacts`, is where it says so. That builder is private to the file, as the functions that ask the names of a batch are.
+- **`@real-router/validation-plugin` leaves a `{ parent }` that is not there to core.** Its own refusal was a `ReferenceError` in the words of core's `Error`. The plugin is asked first, so it still looks whether the table holds the parent: it joins the parent to the names it prints only then.
+
+| | Before | After |
+| --- | --- | --- |
+| Calls of the six rules at the three doors | 15 | 0 |
+| A new rule on names, written once: the places that ask it, of `createRouter`, `add`, `add` under a parent and `replace`, each at the top and nested | 4 of 8, written at `add` | 8 of 8 |
+| Bad batches that a fourth door, written like `replace` without the rules, takes | 7 of 11 | 0 of 11 |
+
+Bare core and `createRouter` answer as before: 7,200 calls, with no mistake in the batch, one or two, got the same answer and left the same table.
+
+### Why
+
+- **It protects from a new rule, not from a new door.** Each of the three misses was a new rule, and the doors are older than the rules. So the form that the issue described was not taken: an argument that names the door, `ForwardDoor | undefined`, for `buildAddArtifacts` and `buildReplaceArtifacts`. A fourth door does not compile without it, but the rules on names stay in two lists there, and one written at `add` is asked in 4 places of 8. A door that passes `undefined` compiles, and gets the leniency of the constructor on a router that runs.
+- **`defineBatch` takes the table to join as an optional argument, and only `add` passes it.** Two functions in its place are two lists. The order of the list is fixed: the first rule makes sure that a name is a string, and the parent is asked before the full names that begin with it.
+- **Rejected: a type of its own for a judged table,** the only one `adoptRouteArtifacts` takes. The rules on names stay at the doors, and the type needs a cast.
+- **Rejected: the limit of handlers and the compile of guards in the build as well.** It helps only a new door, and none is planned. The build would run the guard factories of the application, and the constructor compiles its guards later, once the router is wired.
+
+### What an app sees change
+
+With the plugin only:
+
+- `add` under a parent that is not there throws an `Error`, not a `ReferenceError`. When the plugin refuses a route of the batch as well, that refusal comes first.
+- `children` that is `null`, `false` or `0` is refused as `Route "a" children must be an array, got null` (`got boolean`, `got number`). It was the engine's own `TypeError`, `… is not iterable`, out of the plugin's walk over the callbacks.
+
+### What it leaves
+
+- `setRootPath`, `update`, `remove` and `start()` take no batch, and each asks the rules that its own change can break. A new rule on the built table is put there by hand.
+- `children` that is truthy and cannot be iterated, as `{}`, `true` or `5`, throws the engine's own `TypeError` at all three doors, out of core's walk of the batch, with the plugin and without it. TypeScript refuses such a value.
+- No test fails when a rule is written at one door again: the behaviour is the same until a door is forgotten. What holds it is the shape: no function that asks the names of a batch is exported.

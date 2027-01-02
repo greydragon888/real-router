@@ -461,7 +461,7 @@ describe("core/without validation plugin", () => {
         ]);
       }).toThrow();
 
-      // Neither route from the rejected batch was committed (assertAddable runs
+      // Neither route from the rejected batch was committed (the build refuses it
       // before any tree/config swap, so a dup-name batch is fully atomic).
       expect(api.has("atomicA")).toBe(false);
       expect(getPluginApi(router).matchPath("/atomic-a")?.name).toBeUndefined();
@@ -705,8 +705,8 @@ describe("core/without validation plugin", () => {
         ]);
       }).toThrow();
 
-      // The hardening guards run BEFORE buildReplaceArtifacts / the swap, so the
-      // old tree survives a rejected replace (#698 atomicity).
+      // The build refuses the batch BEFORE the swap, so the old tree survives a
+      // rejected replace (#698 atomicity).
       expect(api.has("keep")).toBe(true);
       expect(api.has("a")).toBe(false);
 

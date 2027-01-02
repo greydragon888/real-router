@@ -370,8 +370,8 @@ describe("add(batch, { parent }) judges the batch in the table's name space (#25
   );
 });
 
-describe("the callback walk names a route only by names a table can hold (#2566)", () => {
-  // The walk runs before the parent option and the names are judged, so its
+describe("the plugin names a route only by names a table can hold (#2566)", () => {
+  // The callback walk runs before the parent option and the names are judged, so its
   // refusal comes first and names the route from what it has at that point.
   const asyncChild = (name: string): Route => ({
     name,
@@ -393,6 +393,41 @@ describe("the callback walk names a route only by names a table can hold (#2566)
       }),
     ).toBe(`[router.addRoute] decodeParams cannot be async for route "c"`);
   });
+
+  // ⚑ Core refuses a parent the table does not hold, and it is asked after the
+  // plugin, so each check below the walk meets a batch of such a parent too.
+  it.each([
+    {
+      what: "a forward that is no string",
+      route: { forwardTo: 5 },
+      refusal:
+        'forwardTo must be a string or function for route "c", got number',
+    },
+    {
+      what: "a codec that is no function",
+      route: { decodeParams: 5 },
+      refusal: 'Route "c" decodeParams must be a function',
+    },
+    {
+      what: "defaults that are no bag",
+      route: { defaultParams: [] },
+      refusal: 'defaultParams must be an object for route "c", got array[0]',
+    },
+  ])(
+    "$what: a parent the table does not hold is not joined to the name",
+    ({ route, refusal }) => {
+      const router = routerOver([P], true, undefined);
+
+      expect(
+        verdict(() => {
+          getRoutesApi(router).add(
+            [{ name: "c", path: "/c", ...(route as object) }],
+            { parent: "ghost" },
+          );
+        }),
+      ).toBe(`[router.addRoute] ${refusal}`);
+    },
+  );
 
   it("a batch route with an empty name adds nothing to its child's name", () => {
     const router = routerOver([], true, undefined);

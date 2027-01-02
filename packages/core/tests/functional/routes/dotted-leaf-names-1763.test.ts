@@ -45,7 +45,9 @@ describe("a dotted route name is refused at registration (#1763)", () => {
 
     expect(() => {
       getRoutesApi(r).add({ name: "users.view", path: "/view" });
-    }).toThrow(MESSAGE);
+    }).toThrow(
+      '[router.addRoute] Route name "users.view" cannot contain dots.',
+    );
 
     r.dispose();
   });
@@ -68,7 +70,9 @@ describe("a dotted route name is refused at registration (#1763)", () => {
         { name: "users", path: "/users" },
         { name: "users.view", path: "/view" },
       ]);
-    }).toThrow(MESSAGE);
+    }).toThrow(
+      '[router.addRoute] Route name "users.view" cannot contain dots.',
+    );
 
     r.dispose();
   });
