@@ -22640,7 +22640,7 @@ The check below counts 55 such refusals in the packages before this change: 38 o
 | a second `node_modules` above the packages, as pnpm lays them out | finds 48 of 55: TypeScript names a package that the library does not list |
 | the helper for a function | finds 43 of 55: `typeof useRouteUtils` shows no type |
 | the import of core's root | invents 2: `cloneRouter` and `freezeThrownError` show classes that only the root exports, and TypeScript looks for a name in the modules it has loaded |
-| the `dependencies` of the library, or the peers among them | invents 48 |
+| the `dependencies` of the library, or the peers among them | invents 50 |
 | the `@types` of the peers | invents 1, for React's |
 | an exception for TS1362 | invents 7: `RouteUtils`, which the entries export as a type |
 
