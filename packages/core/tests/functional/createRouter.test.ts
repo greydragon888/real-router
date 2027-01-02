@@ -52,7 +52,9 @@ describe("createRouter", () => {
 
   describe("with options", () => {
     it("should override default options with user options", () => {
-      const router = createRouter([], { defaultRoute: "home" });
+      const router = createRouter([{ name: "home", path: "/home" }], {
+        defaultRoute: "home",
+      });
 
       expect(getPluginApi(router).getOptions().defaultRoute).toBe("home");
     });
@@ -135,7 +137,7 @@ describe("createRouter", () => {
     });
 
     it("should not have logger in options after configuration", () => {
-      const router = createRouter([], {
+      const router = createRouter([{ name: "home", path: "/home" }], {
         logger: { level: "all" },
         defaultRoute: "home",
       });

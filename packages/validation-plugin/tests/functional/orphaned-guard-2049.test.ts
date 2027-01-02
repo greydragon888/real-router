@@ -21,9 +21,10 @@ import type { Route, Router } from "@real-router/core";
  * distinguishable at all.
  *
  * ⚠ **A WARNING, not a throw, and the asymmetry with `defaultRoute` is
- * deliberate.** `validateResolvedDefaultRoute` throws one door over, because a
- * `defaultRoute` naming nothing is unusable. A guard for a route the application
- * adds after `start()` is unusual but legitimate — the capability above is not
+ * deliberate.** Core refuses a string one that names no route where the router
+ * is created (#3516), and `validateResolvedDefaultRoute` a callback's answer
+ * that the router is about to open. A guard for a route the application adds
+ * after `start()` is unusual but legitimate — the capability above is not
  * scoped to before-start — so this reports and steps aside.
  *
  * ⚠ **Only EXTERNAL guards.** Definition guards arrive attached to a route in

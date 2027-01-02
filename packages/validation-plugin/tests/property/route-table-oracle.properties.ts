@@ -15,8 +15,9 @@ import type { Params, Route, Router, State } from "@real-router/core";
  * The plugin's verdict on a route table, held to bare core's (#2577).
  *
  * A case builds a table under a root path, runs one operation at one of seven
- * doors and starts the router, once with the plugin and once without. Three
- * things are owed:
+ * doors and starts the router, once with the plugin and once without. The
+ * plugin comes before the operation or after it, and the router may be created
+ * with a `defaultRoute` of its table. Three things are owed:
  *
  * - the two routers give one verdict, at the same call and in the same words, and
  *   a refusal is core's own on both: core alone judges a table, and every route
@@ -107,6 +108,14 @@ const CHANGE_DOORS = [
 
 type Door = (typeof TABLE_DOORS | typeof CHANGE_DOORS)[number];
 
+/**
+ * Whether the plugin comes before the operation or after it. After it, the
+ * installation meets a table that has changed since the router was created.
+ */
+const INSTALLED = ["before", "after"] as const;
+
+type Installed = (typeof INSTALLED)[number];
+
 /** What a further route takes, a batch route's or one's it would join. */
 interface Twin {
   readonly of: "batch" | "table";
@@ -124,6 +133,8 @@ interface CaseInput {
   /** The parent of `addUnderParent`, and the route of `remove`. */
   readonly routePick: number;
   readonly patch: PatchShape;
+  /** The route of the table that `defaultRoute` names, or none. */
+  readonly defaultPick: number | null;
 }
 
 const namePickArbitrary = fc.constantFrom<NamePick[]>(0, 1);
@@ -275,6 +286,7 @@ const caseArbitrary: fc.Arbitrary<CaseInput> = fc.record({
     defaults: fc.option(namePickArbitrary, { nil: null }),
     codec: codecArbitrary,
   }),
+  defaultPick: fc.option(pickArbitrary, { nil: null }),
 });
 
 // =============================================================================
@@ -316,6 +328,9 @@ interface Case {
   readonly rootPath: string;
   readonly table: RouteDef[];
   readonly operation: Operation;
+  /** A name of `table`; empty for none. */
+  readonly defaultRoute: string;
+  readonly installed: Installed;
 }
 
 /** The page a table starts with, and the plainest target of a forward. */
@@ -589,7 +604,7 @@ function operationOf(
   }
 }
 
-function caseOf(input: CaseInput): Case {
+function caseOf(input: CaseInput, installed: Installed): Case {
   const { door, root, names, forwards: picks } = input;
   const drawn = routesOf(input.table, TABLE_NAMES, input);
   // `replace` discards the table it starts from, its forwards with it.
@@ -605,10 +620,17 @@ function caseOf(input: CaseInput): Case {
     table.push(...twinsOf(input.twin, drawn));
   }
 
+  const tableNames = fullNamesOf(table);
+
   return {
     rootPath: root.replace("*", () => names[0]),
     table,
     operation: operationOf(input, drawn, firstPick),
+    defaultRoute:
+      input.defaultPick === null
+        ? ""
+        : tableNames[input.defaultPick % tableNames.length],
+    installed,
   };
 }
 
@@ -778,49 +800,60 @@ const POSITIONS = [
  * `setRootPath` are the doors that judge it.
  */
 async function outcomeOf(
-  { rootPath, table, operation: { door }, operation }: Case,
+  { rootPath, table, operation, defaultRoute, installed }: Case,
   withPlugin: boolean,
 ): Promise<Router | Refusal | null> {
+  const { door } = operation;
   let call: Refusal["call"] = "createRouter";
   let isJudged = TABLE_DOORS.some((tableDoor) => tableDoor === door);
   const isRootSetLast = door === "setRootPath";
   // The calls that come before the plugin, and those it lets through: a check
   // registered after its own is asked once they all have.
-  const passed = new Set<Refusal["call"]>(
-    isRootSetLast ? ["createRouter"] : ["createRouter", "setRootPath"],
-  );
+  const passed = new Set<Refusal["call"]>([
+    "createRouter",
+    ...(isRootSetLast ? [] : (["setRootPath"] as const)),
+    ...(installed === "after" ? [door] : []),
+  ]);
 
   try {
-    const router = createRouter(routesFrom(table), OPTIONS);
+    const router = createRouter(routesFrom(table), {
+      ...OPTIONS,
+      defaultRoute,
+    });
     const api = getPluginApi(router);
-    const setUp = [
-      ["setRootPath", () => api.setRootPath(rootPath)],
-      [
-        "usePlugin",
-        () => {
-          if (!withPlugin) {
-            return;
-          }
+    const setRoot = (): void => {
+      call = "setRootPath";
+      api.setRootPath(rootPath);
+    };
+    const install = (): void => {
+      if (!withPlugin) {
+        return;
+      }
 
-          router.usePlugin(validationPlugin());
+      call = "usePlugin";
+      router.usePlugin(validationPlugin());
 
-          for (const position of POSITIONS) {
-            api.addCheck(position, () => {
-              passed.add(call);
-            });
-          }
-        },
-      ],
-    ] as const;
+      for (const position of POSITIONS) {
+        api.addCheck(position, () => {
+          passed.add(call);
+        });
+      }
+    };
+    const change = (): void => {
+      isJudged = true;
+      call = door;
+      operate(router, operation);
+    };
+    const before = isRootSetLast
+      ? [install, setRoot, change]
+      : [setRoot, install, change];
 
-    for (const [next, run] of isRootSetLast ? setUp.toReversed() : setUp) {
-      call = next;
-      run();
+    for (const step of installed === "before"
+      ? before
+      : [setRoot, change, install]) {
+      step();
     }
 
-    isJudged = true;
-    call = door;
-    operate(router, operation);
     call = "start";
     await router.start(NOWHERE);
 
@@ -1247,6 +1280,14 @@ const isYielding = (testCase: Case): boolean =>
     ([name, { path }]) => name.includes(".") && isIndexPath(path),
   );
 
+const GONE_DEFAULT =
+  "a default route gone from the table before the plugin comes (#3516)";
+
+/** Whether the operation leaves a table that lacks the router's default. */
+const hasGoneDefault = (testCase: Case): boolean =>
+  testCase.defaultRoute !== "" &&
+  !byName(tableAfter(testCase)).has(testCase.defaultRoute);
+
 const BY_DEFAULT = "a forward whose param a default fills (#2572)";
 const BY_ROOT = "a forward whose param the root path fills (#2572)";
 const PAST_ROUTE = "a forward past a route it could not stop at (#2572)";
@@ -1383,12 +1424,26 @@ function refusedForward({ call, message }: Refusal): string[] {
 /**
  * What a case is counted towards. A table refused for another reason says
  * nothing of its forwards.
+ *
+ * A plugin that comes after the operation asked nothing at its door, and is on
+ * neither router when that door refuses. Such a case counts for the table the
+ * plugin met, and for nothing else.
  */
 function countedFor(testCase: Case, verdict: Verdict): string[] {
+  const { door } = testCase.operation;
+
+  if (testCase.installed === "after") {
+    return verdict.kind !== "refused" && hasGoneDefault(testCase)
+      ? [GONE_DEFAULT]
+      : [];
+  }
+
+  const reached = [verdict.kind, door];
   const shapes = witnessesOf(testCase);
 
   if (verdict.kind !== "refused") {
     return [
+      ...reached,
       ...shapes,
       ...followedThrough(testCase),
       ...(isYielding(testCase) ? [YIELDED] : []),
@@ -1403,8 +1458,9 @@ function countedFor(testCase: Case, verdict: Verdict): string[] {
   ];
 
   return refused.length > 0
-    ? [...shapes, ...refused]
+    ? [...reached, ...shapes, ...refused]
     : [
+        ...reached,
         ...shapes.filter((shape) => shape === DROPPED_PARAM),
         ...refusedChain(verdict),
       ];
@@ -1418,10 +1474,12 @@ describe("the plugin's verdict on a route table, held to bare core's (#2577)", (
   test.prop([caseArbitrary], { numRuns: NUM_RUNS.thorough * 5 })(
     "the two agree, take what works and refuse what does not",
     async (input) => {
-      const testCase = caseOf(input);
-      const verdict = await judge(testCase);
+      for (const installed of INSTALLED) {
+        const testCase = caseOf(input, installed);
+        const verdict = await judge(testCase);
 
-      expect(faultsOf(testCase, verdict)).toStrictEqual([]);
+        expect(faultsOf(testCase, verdict)).toStrictEqual([]);
+      }
     },
   );
 
@@ -1439,15 +1497,17 @@ describe("the plugin's verdict on a route table, held to bare core's (#2577)", (
       numRuns: SAMPLES,
       seed: 2577,
     })) {
-      const testCase = caseOf(input);
-      const verdict = await judge(testCase);
+      for (const installed of INSTALLED) {
+        const testCase = caseOf(input, installed);
+        const verdict = await judge(testCase);
 
-      if (verdict.kind === "skipped") {
-        continue;
+        if (verdict.kind === "skipped") {
+          continue;
+        }
+
+        faults.push(...faultsOf(testCase, verdict));
+        count(countedFor(testCase, verdict));
       }
-
-      faults.push(...faultsOf(testCase, verdict));
-      count([verdict.kind, input.door, ...countedFor(testCase, verdict)]);
     }
 
     const floors: readonly (readonly [string, number])[] = [
@@ -1471,6 +1531,7 @@ describe("the plugin's verdict on a route table, held to bare core's (#2577)", (
       [ONE_PLACE, SAMPLES / 300],
       [YIELDED, SAMPLES / 30],
       [EMPTY_FORWARD, SAMPLES / 200],
+      [GONE_DEFAULT, SAMPLES / 100],
       [CIRCULAR, SAMPLES / 150],
       [NO_ROUTE, SAMPLES / 150],
       ...["createRouter", "add", "addUnderParent", "replace"].flatMap((door) =>
@@ -1506,8 +1567,14 @@ describe("the plugin's verdict on a route table, held to bare core's (#2577)", (
 describe("the oracle (#2577)", () => {
   const bareRouterOf = (routes: readonly RouteDef[]): Router =>
     createRouter(routesFrom([HOME, ...routes]));
-  const registered = (...table: RouteDef[]): Case => ({
+  /** What a case written by hand leaves plain. */
+  const PLAIN = {
     rootPath: "",
+    defaultRoute: "",
+    installed: "before",
+  } as const;
+  const registered = (...table: RouteDef[]): Case => ({
+    ...PLAIN,
     table,
     operation: { door: "createRouter" },
   });
@@ -1617,6 +1684,70 @@ describe("the oracle (#2577)", () => {
 
     expect(isYielding(page(HOME))).toBe(true);
     expect(isYielding(page({ name: "x", path: "/x" }))).toBe(false);
+  });
+
+  it("installs the plugin after the operation when the case says so", async () => {
+    await expect(
+      judge({
+        ...PLAIN,
+        installed: "after",
+        table: [HOME],
+        operation: {
+          door: "add",
+          batch: [{ name: "c", path: "/c", defaultParams: [] as never }],
+        },
+      }),
+    ).resolves.toStrictEqual({
+      kind: "divergent",
+      what: 'bare: taken; with the plugin: refused by the plugin at usePlugin: [validation-plugin] validateRoutePropertiesStore: route "c" defaultParams must be a plain object, got array',
+    });
+  });
+
+  it("hands both routers the default of the case", async () => {
+    await expect(
+      judge({ ...registered(HOME), defaultRoute: "ghost" }),
+    ).resolves.toStrictEqual({
+      kind: "divergent",
+      what: 'both refuse a table that works: [router] defaultRoute "ghost" does not exist — declare the route, or pass a callback if it is added later',
+    });
+  });
+
+  it("counts a plugin that comes after the operation for a gone default alone", async () => {
+    const page: RouteDef = { name: "c", path: "/c" };
+    const removed: Case = {
+      ...PLAIN,
+      table: [HOME, page],
+      defaultRoute: page.name,
+      operation: { door: "remove", name: page.name },
+    };
+    const refused: Case = {
+      ...PLAIN,
+      table: [HOME],
+      defaultRoute: HOME.name,
+      operation: { door: "replace", batch: [page, page] },
+    };
+    const countedAs = async (testCase: Case): Promise<string[]> =>
+      countedFor(testCase, await judge(testCase));
+    const afterIt = (testCase: Case): Promise<string[]> =>
+      countedAs({ ...testCase, installed: "after" });
+
+    await expect(
+      Promise.all([
+        countedAs(removed),
+        afterIt(removed),
+        afterIt({ ...removed, defaultRoute: HOME.name }),
+        afterIt({ ...removed, defaultRoute: "" }),
+        countedAs(refused),
+        afterIt(refused),
+      ]),
+    ).resolves.toStrictEqual([
+      ["taken", "remove"],
+      [GONE_DEFAULT],
+      [],
+      [],
+      ["refused", "replace", `${NAME_REPEATED}: replace`],
+      [],
+    ]);
   });
 
   it("counts a refusal of two routes at one URL by where they stand", async () => {
@@ -1730,7 +1861,7 @@ describe("the oracle (#2577)", () => {
   it("runs the plugin on one of the two routers: what it alone refuses is a divergence", async () => {
     await expect(
       judge({
-        rootPath: "",
+        ...PLAIN,
         table: [HOME],
         operation: {
           door: "add",
@@ -1743,6 +1874,22 @@ describe("the oracle (#2577)", () => {
     });
   });
 
+  it("asks the plugin about the root path when that is set last", async () => {
+    await expect(
+      judge({
+        ...PLAIN,
+        rootPath: null as never,
+        table: [HOME],
+        operation: { door: "setRootPath" },
+      }),
+    ).resolves.toHaveProperty(
+      "what",
+      expect.stringContaining(
+        "with the plugin: refused by the plugin at setRootPath: [router.setRootPath] rootPath must be a string, got null",
+      ),
+    );
+  });
+
   it("tells whose refusal it is: the plugin's in core's own words is a divergence too", async () => {
     // Both refuse a reserved name, and the plugin's check is asked first.
     const words =
@@ -1750,7 +1897,7 @@ describe("the oracle (#2577)", () => {
 
     await expect(
       judge({
-        rootPath: "",
+        ...PLAIN,
         table: [HOME],
         operation: { door: "remove", name: "@@home" },
       }),

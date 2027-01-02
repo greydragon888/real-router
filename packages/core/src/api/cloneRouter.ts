@@ -255,10 +255,13 @@ export function cloneRouter<
   // base still reports the caller's value. That is a deliberate consequence, not
   // an oversight: only the clone honours the documented four-literal type.
   //
-  // ⚑ No routes: the constructor registers them under an empty root path, and the
-  // table below goes in under the base's.
+  // ⚑ No table: the constructor would register it under an empty root path, and
+  // the one below goes in under the base's.
+  //
+  // ⚠ `undefined`, not `[]`: beside an empty table the constructor refuses
+  // whatever route a string `defaultRoute` names.
   const newRouter = new RouterClass<Dependencies>(
-    [],
+    undefined,
     {
       ...options,
       // Conditional spread for `exactOptionalPropertyTypes`: the slot may be

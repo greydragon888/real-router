@@ -60,6 +60,7 @@ import {
   snapshotLimitKeys,
 } from "./namespaces/OptionsNamespace/limits";
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
+import { assertDefaultRouteExists } from "./namespaces/OptionsNamespace/validators";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
 import { isEncoderThrow } from "./namespaces/RoutesNamespace/encoderThrows";
 import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
@@ -220,12 +221,13 @@ export class Router<
   // ============================================================================
 
   /**
-   * @param routes - Route definitions
+   * @param routes - Route definitions; `undefined` from `cloneRouter`, whose
+   * table goes in once this constructor has returned
    * @param options - Overrides the defaults field by field
    * @param dependencies - DI dependencies
    */
   constructor(
-    routes: Route<Dependencies>[] = [],
+    routes?: Route<Dependencies>[],
     options: Partial<Options<Dependencies>> = {},
     dependencies: Dependencies = {} as Dependencies,
   ) {
@@ -268,10 +270,8 @@ export class Router<
 
     // ⚑ The walk RETURNS core's batch (#2139), so the constructor door snapshots
     // where it guards instead of handing the caller's array on to be walked a
-    // second time inside `createRoutesStore`. No `routes.length` gate any more:
-    // an empty list produces an empty batch through the same line, and the gate
-    // only existed to skip a no-op.
-    const routeBatch = guardRouteStructure(routes);
+    // second time inside `createRoutesStore`.
+    const routeBatch = routes === undefined ? [] : guardRouteStructure(routes);
 
     // =========================================================================
     // Create Namespaces
@@ -321,6 +321,16 @@ export class Router<
       logger,
       treeChanged,
     );
+
+    // ⚑ Above `flushPendingGuards()`: a refused router has run no guard factory
+    // of its table.
+    //
+    // ⚠ Not for a clone: it has given no table yet, and its default is the
+    // base's, judged where the base was created.
+    if (routes !== undefined) {
+      assertDefaultRouteExists(this.#options.get().defaultRoute, this.#routes);
+    }
+
     this.#routeLifecycle = new RouteLifecycleNamespace<Dependencies>();
     this.#plugins = new PluginsNamespace<Dependencies>();
     this.#navigation = new NavigationNamespace();

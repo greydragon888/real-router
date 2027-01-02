@@ -46,7 +46,8 @@ src/
     │                           on the NAVIGATE_TO_DEFAULT kind
     └── retrospective.ts      — Retrospective validators: run once at usePlugin() time
                                 (route properties, resolved limit values, limits
-                                 consistency, the configured defaultRoute)
+                                 consistency); the name a defaultRoute callback
+                                answers; the guards that name no route at start()
 ```
 
 ## Validator Data Flow
@@ -69,11 +70,8 @@ router.usePlugin(validationPlugin())
     │       ├── retroV.validateRoutePropertiesStore(routes)
     │       ├── retroV.validateDependenciesStructure(limits)
     │       ├── retroV.validateLimitsConsistency(dependencyCount, maxDependencies)
-    │       ├── validateOptions(options, "constructor (retrospective)")
-    │       │       └── cross-field: warnListeners ≤ maxListeners
-    │       └── retroV.validateConfiguredDefaultRoute(options.defaultRoute, lookup)  ← string defaultRoute only
-    │               (a callback defaultRoute is judged by the check at navigateToDefault:route,
-    │                which core asks in resolveDefault() on each navigateToDefault())
+    │       └── validateOptions(options, "constructor (retrospective)")
+    │               └── cross-field: warnListeners ≤ maxListeners
     │
     │   On error: INSTALLED.delete(router)  ← rollback, then re-throw
     │
@@ -92,7 +90,7 @@ getRoutesApi(router).add(routes)
 
 The plugin registers after `createRouter()` returns, so routes and dependencies are already in the store. The retrospective pass validates the existing state before the router starts.
 
-This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, two routes at one URL, an absolute path that leaves out a param bound above it, a forwardTo no navigation can follow — the pass does not judge again.
+This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, two routes at one URL, an absolute path that leaves out a param bound above it, a forwardTo no navigation can follow — the pass does not judge again. Nor does it ask about a string `defaultRoute`: core judges it where the router is created, and the table may have changed since. The name a callback answers is checked at `navigateToDefault:route`, on each `navigateToDefault()`.
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 
@@ -202,10 +200,11 @@ An argument a check cannot read — a getter, a `Proxy` trap or a revoked proxy 
 
 A params bag that is a plain object, refused for one of its values, is a `TypeError` that names the key and what the value is: `[router.navigate] param "id" is NaN — use a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`
 
-Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time.
+Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, and those of `validateOptions` use `[router.constructor (retrospective)]`, because no specific public method was called — the plugin is checking accumulated state at registration time.
 
 ```
 [validation-plugin] validateRoutePropertiesStore: route "a" defaultParams must be a plain object, got array
+[router.constructor (retrospective)] Unknown option: "unknownOption"
 ```
 
 ## See Also

@@ -114,15 +114,15 @@ Its params are named as words (`:id`) or not (`:user-id`): a route is read by co
 
 ## Route tables — the plugin against bare core
 
-The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). What a route meets in its batch or in the table is core's rule alone: a name taken twice, a static `forwardTo` that names no route or that a navigation cannot follow, an absolute path that leaves out a `:param` bound above it, a URL taken twice — core's `INVARIANTS.md` § Route Management, #6 and #22–#25. Tested in `route-table-oracle.properties.ts`.
+The plugin's verdict on a route table is held to bare core's, and both to what the table runs (#2577). What a route meets in its batch or in the table is core's rule alone: a name taken twice, a static `forwardTo` that names no route or that a navigation cannot follow, an absolute path that leaves out a `:param` bound above it, a URL taken twice — core's `INVARIANTS.md` § Route Management, #6 and #22–#25. So is a string `defaultRoute` that names no route of the table `createRouter()` takes (§ createRouter, #4). Tested in `route-table-oracle.properties.ts`.
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
-| 1   | One operation at one of seven doors (`createRouter`, `setRootPath`, `add`, `add` under `{ parent }`, `replace`, `update`, `remove`), then `start()`: a router with the plugin and one without it take the table, or refuse it at the same call, in the same words | 500  |
+| 1   | One operation at one of seven doors (`createRouter`, `setRootPath`, `add`, `add` under `{ parent }`, `replace`, `update`, `remove`), then `start()`, with a `defaultRoute` of the table or none, judged with the plugin installed before the operation and again with it installed after: a router with the plugin and one without it take the table, or refuse it at the same call, in the same words | 500  |
 | 2   | A table both take works: every route builds with its own URL params and matches back to itself. A route with an index route under it yields its URL to that one. A forward that a codec at either end answers for is left out | 500  |
 | 3   | A table both refuse does not work: with each `forwardTo` a callback answering the same name, which registration does not judge, it is refused for something else, or it holds a route that does not build or match back | 500  |
 
-The anchor counts what the cases reach — each door, both verdicts, a refused forward at each door and at `start()`, the tables that work only by a default, by the root path or past a route the chain could not stop at, two routes refused for one URL, two catch-alls among them, a route that yields its URL, a name and a path taken twice in a batch and taken from the table at each door that can meet them, and an `update` that hands an empty `forwardTo` — so a generator that stops reaching one fails it.
+The anchor counts what the cases reach — each door, both verdicts, a refused forward at each door and at `start()`, the tables that work only by a default, by the root path or past a route the chain could not stop at, two routes refused for one URL, two catch-alls among them, a route that yields its URL, a name and a path taken twice in a batch and taken from the table at each door that can meet them, an `update` that hands an empty `forwardTo`, and a default route gone from the table before the plugin comes (#3516) — so a generator that stops reaching one fails it.
 
 ## State namespace
 

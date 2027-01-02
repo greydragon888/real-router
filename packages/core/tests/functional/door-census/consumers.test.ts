@@ -779,7 +779,7 @@ describe("consumer census (#2303)", () => {
         tests: ["name", "params", "search"],
       },
       "getPluginApi.getOptions()": {
-        src: ["defaultRoute", "limits", "queryParams"],
+        src: ["limits", "queryParams"],
         tests: ["queryParams"],
       },
       "getPluginApi.getResolvedLimits()": {

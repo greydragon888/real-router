@@ -6,11 +6,15 @@ import {
   events,
   RouterError,
 } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 
 import { captureUnhandledRejections, createTestRouter } from "../../helpers";
 
-import type { Params, Router } from "@real-router/core";
+import type { Options, Params, Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
 
 let router: Router;
@@ -21,7 +25,7 @@ let lifecycle: LifecycleApi;
  * and start it. Returns the new router (also assigns to `router` for afterEach).
  */
 async function withDefault(
-  defaultRoute: string,
+  defaultRoute: Options["defaultRoute"],
   defaultParams: Params = {},
 ): Promise<Router> {
   router.stop();
@@ -30,6 +34,12 @@ async function withDefault(
   lifecycle = getLifecycleApi(router);
 
   return router;
+}
+
+/** The same, with the default's route taken out of the table since. */
+async function withRemovedDefault(defaultParams: Params = {}): Promise<void> {
+  await withDefault("settings", defaultParams);
+  getRoutesApi(router).remove("settings");
 }
 
 describe("navigateToDefault", () => {
@@ -188,8 +198,7 @@ describe("navigateToDefault", () => {
     });
 
     it("should call callback with error when defaultRoute navigation fails", async () => {
-      // Set up non-existent route as default
-      await withDefault("non.existent.route");
+      await withRemovedDefault();
 
       try {
         await router.navigateToDefault();
@@ -505,7 +514,7 @@ describe("navigateToDefault", () => {
     });
 
     it("should handle defaultParams when navigation fails", async () => {
-      await withDefault("non.existent.route", { id: 999 });
+      await withRemovedDefault({ id: 999 });
 
       try {
         await router.navigateToDefault();
@@ -723,8 +732,7 @@ describe("navigateToDefault", () => {
     });
 
     it("should handle navigation errors correctly", async () => {
-      // Set a non-existent route as default
-      await withDefault("non.existent.route");
+      await withDefault(() => "non.existent.route");
 
       try {
         await router.navigateToDefault();
@@ -739,8 +747,8 @@ describe("navigateToDefault", () => {
       }
     });
 
-    it("should handle non-existent defaultRoute", async () => {
-      await withDefault("non.existent.route");
+    it("should handle a defaultRoute whose route has left the table", async () => {
+      await withRemovedDefault();
 
       try {
         await router.navigateToDefault();

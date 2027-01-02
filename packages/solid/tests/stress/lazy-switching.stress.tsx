@@ -19,7 +19,7 @@ import type { JSX } from "@solidjs/web";
  */
 describe("S8 — RouteView lazy switching (Solid)", () => {
   it("8.1: N switches between lazy routes — previous component disposed each time", async () => {
-    const router = createStressRouter(0);
+    const router = createStressRouter(1);
 
     await router.start("/users/list");
 
@@ -96,7 +96,7 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
     // later. Two lazy routes keep their chunk promises pending through a
     // 50-iteration switch storm, then resolve at the end: only the active
     // route shows its chunk.
-    const router = createStressRouter(0);
+    const router = createStressRouter(1);
 
     await router.start("/users/list");
 
@@ -177,7 +177,7 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
   }, 60_000);
 
   it("8.2: the content stays while a lazy chunk loads beside it, with no fallback", async () => {
-    const router = createStressRouter(0);
+    const router = createStressRouter(1);
 
     await router.start("/users/list");
 

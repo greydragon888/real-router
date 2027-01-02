@@ -1,5 +1,9 @@
 import { createRouter } from "@real-router/core";
-import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
+import {
+  cloneRouter,
+  getDependenciesApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { describe, it, expect, afterEach } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
@@ -67,14 +71,20 @@ describe("retrospective validation — triggered at usePlugin() time", () => {
   });
 
   it("rollback confirmed — after a retrospective failure no validation is active", () => {
-    // A `defaultRoute` that names no route is a RETROSPECTIVE-only failure: bare
+    // A dependency count over its limit is a RETROSPECTIVE-only failure: bare
     // core accepts it, the plugin rejects it on registration — the rollback
     // under test is about the failure, not about which rule produced it.
-    router = createRouter([{ name: "a", path: "/a" }], {
-      defaultRoute: "ghost",
-    });
+    const dependencies: object = { kept: 1, spare: 2 };
 
-    expect(() => router.usePlugin(validationPlugin())).toThrow(/ghost/);
+    router = createRouter(
+      [{ name: "a", path: "/a" }],
+      { limits: { maxDependencies: 1 } },
+      dependencies,
+    );
+
+    expect(() => router.usePlugin(validationPlugin())).toThrow(
+      /dependency count \(2\) exceeds/u,
+    );
 
     // The plugin registers its checks after the retrospective pass, so the
     // failed install registered none and `getDependency` answers as bare core.
@@ -84,7 +94,7 @@ describe("retrospective validation — triggered at usePlugin() time", () => {
 
     // Repaired, the router takes the install: a mark left held would refuse it
     // as VALIDATION_PLUGIN_ALREADY_INSTALLED.
-    getRoutesApi(router).add({ name: "ghost", path: "/ghost" });
+    getDependenciesApi(router).remove("spare" as never);
 
     expect(() => router.usePlugin(validationPlugin())).not.toThrow();
   });
@@ -151,14 +161,38 @@ describe("retrospective validation — triggered at usePlugin() time", () => {
   });
 
   describe("defaultRoute validation (#471 case 5)", () => {
-    it("static defaultRoute pointing to missing route throws at usePlugin", () => {
-      router = createRouter([{ name: "home", path: "/home" }], {
-        defaultRoute: "missing",
-      });
+    it("static defaultRoute pointing to missing route rejected at construction — core parity, pre-plugin (#3516)", () => {
+      router = createRouter([{ name: "home", path: "/home" }]);
 
-      expect(() => router.usePlugin(validationPlugin())).toThrow(
-        /defaultRoute resolved to non-existent route: "missing"/,
+      expect(() =>
+        createRouter([{ name: "home", path: "/home" }], {
+          defaultRoute: "missing",
+        }),
+      ).toThrow(/^\[router\] defaultRoute "missing" does not exist/u);
+    });
+
+    // Core judged the name where it was declared, and a table that has changed
+    // since works on bare core: the plugin refuses neither it nor its clone.
+    it("static defaultRoute whose route has left the table is not judged again (#3516)", async () => {
+      router = createRouter(
+        [
+          { name: "home", path: "/home" },
+          { name: "about", path: "/about" },
+        ],
+        { defaultRoute: "home" },
       );
+      getRoutesApi(router).remove("home");
+
+      expect(() => router.usePlugin(validationPlugin())).not.toThrow();
+
+      const clone = cloneRouter(router);
+
+      await clone.start("/about");
+
+      await expect(clone.navigateToDefault()).rejects.toMatchObject({
+        code: "ROUTE_NOT_FOUND",
+        routeName: "home",
+      });
     });
 
     it("static defaultRoute pointing to existing route passes", () => {

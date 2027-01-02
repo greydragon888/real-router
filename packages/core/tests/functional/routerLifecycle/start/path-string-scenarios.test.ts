@@ -199,32 +199,23 @@ describe("router.start() - path string scenarios", () => {
       }
     });
 
-    it("should handle error when default route navigation fails", async () => {
-      // Set invalid default route
-      router = createTestRouter({
-        defaultRoute: "invalid.default",
-        allowNotFound: false,
+    it("should not ask a defaultRoute callback when path matching fails", async () => {
+      const defaultRoute = vi.fn(() => "home");
+
+      router = createTestRouter({ defaultRoute, allowNotFound: false });
+
+      await expect(router.start("/invalid/path")).rejects.toMatchObject({
+        code: errorCodes.ROUTE_NOT_FOUND,
       });
-      const startListener = vi.fn();
-      const transitionErrorListener = vi.fn();
+      expect(defaultRoute).not.toHaveBeenCalled();
+      expect(router.getState()).toBeUndefined();
 
-      getPluginApi(router).addEventListener(events.ROUTER_START, startListener);
-      getPluginApi(router).addEventListener(
-        events.TRANSITION_ERROR,
-        transitionErrorListener,
-      );
+      await router.navigateToDefault();
 
-      try {
-        await router.start("/invalid/path");
-
-        expect.fail("Should have thrown");
-      } catch (error: any) {
-        expect(router.isActive()).toBe(true);
-        expect(startListener).toHaveBeenCalledTimes(1);
-        expect(transitionErrorListener).toHaveBeenCalledTimes(1);
-        expect(error).toBeDefined();
-        expect(error.code).toBe(errorCodes.ROUTE_NOT_FOUND);
-      }
+      expect(
+        defaultRoute,
+        "CONTROL — the router holds the callback",
+      ).toHaveBeenCalledTimes(1);
     });
   });
 
