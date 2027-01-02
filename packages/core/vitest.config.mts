@@ -16,7 +16,7 @@ export default mergeConfig(
       // not reach them — add the tiers explicitly. mergeConfig concatenates
       // include arrays, so core's own tiers still run.
       // NOTE: the engine PROPERTY tier is included HERE (in the coverage `test`
-      // run), not only in test:properties — engine's grammar/error paths (e.g.
+      // run), not in test:properties — engine's grammar/error paths (e.g.
       // path-matcher/registration, validation/routes.ts) are reachable only
       // through the property fuzzers, so src/engine hits 100% only when
       // functional + layer unit + property run together. Core's own code still

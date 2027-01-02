@@ -27,6 +27,20 @@ describe("getStaticPaths", () => {
     router.dispose();
   });
 
+  it("lists a page with an empty path at '/' (#3518)", async () => {
+    const router = makeRouter([
+      { name: "home", path: "" },
+      { name: "about", path: "/about" },
+    ]);
+
+    await expect(getStaticPaths(router)).resolves.toStrictEqual([
+      "/",
+      "/about",
+    ]);
+
+    router.dispose();
+  });
+
   it("should return paths for nested leaf routes only", async () => {
     const router = makeRouter([
       { name: "home", path: "/" },

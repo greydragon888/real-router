@@ -120,12 +120,13 @@ describe("an index under a splat parent is refused with a trailing slash too (#1
       // i.e. unmatchable in both directions, with no correct value to supply.
       const r = withIndex();
 
+      getPluginApi(r).setRootPath("/kept");
+
       expect(() => getPluginApi(r).setRootPath("/app/*rest/")).toThrow(REFUSAL);
 
       // The refusal is atomic: the root path is not half-applied, so the route
-      // still builds what it built before the rejected call. Measured — an
-      // empty-path route under no root path builds the empty string, not "/".
-      expect(r.buildPath("h", {})).toBe("");
+      // still builds what it built before the rejected call.
+      expect(r.buildPath("h", {})).toBe("/kept");
     });
   });
 

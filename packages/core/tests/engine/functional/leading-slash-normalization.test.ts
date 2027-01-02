@@ -107,17 +107,17 @@ describe("#1407 leading-slash normalization at createNode", () => {
   // ── query-only path (`?q`) has no path segment to slash; a relative segment
   //    carrying a query (`foo?q`) still gets its leading slash ────────────────
   it("leaves a query-only `?q` path unslashed but slashes a `foo?q` segment", () => {
+    const tree = createRouteTree("", "", [
+      { name: "root", path: "?globalParam" },
+      { name: "rel", path: "foo?q" },
+    ]);
     const matcher = createMatcher();
 
-    matcher.registerTree(
-      createRouteTree("", "", [
-        { name: "root", path: "?globalParam" },
-        { name: "rel", path: "foo?q" },
-      ]),
-    );
+    matcher.registerTree(tree);
 
-    // `?globalParam` root: query-only, no leading segment — stays a root match.
-    expect(matcher.buildPath("root", {})).toBe("");
+    // `?globalParam`: query-only, no segment to slash — the page at "/".
+    expect(tree.children.get("root")?.path).toBe("?globalParam");
+    expect(matcher.buildPath("root", {})).toBe("/");
     // `foo?q`: the `foo` segment is slashed, the query is preserved.
     expect(matcher.buildPath("rel", {})).toBe("/foo");
     expect(matcher.match("/foo")?.segments.at(-1)?.name).toBe("rel");

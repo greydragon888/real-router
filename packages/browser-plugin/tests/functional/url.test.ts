@@ -939,6 +939,33 @@ describe("Browser Plugin — URL", () => {
     );
   });
 
+  describe("A page at the top of the table with an empty path (#3518)", () => {
+    const table = [
+      { name: "home", path: "" },
+      { name: "users", path: "/users" },
+    ];
+
+    it("navigate() writes '/' into the address, and a reload opens the page", async () => {
+      globalThis.history.replaceState({}, "", "/users");
+      router = createRouter(table);
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+      await router.navigate("home");
+      router.stop();
+
+      const address = globalThis.location.pathname;
+
+      router = createRouter(table);
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+
+      expect({ address, opens: router.getState()?.name }).toStrictEqual({
+        address: "/",
+        opens: "home",
+      });
+    });
+  });
+
   describe("replaceHistoryState: the fragment it is given", () => {
     beforeEach(async () => {
       router.usePlugin(browserPluginFactory({}, mockedBrowser));
