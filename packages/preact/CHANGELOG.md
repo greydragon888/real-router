@@ -1,5 +1,24 @@
 # @real-router/preact
 
+## 0.35.0
+
+### Minor Changes
+
+- [#3522](https://github.com/greydragon888/real-router/pull/3522) [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Open the parent of an index route from a `<Link hash>` ([#3320](https://github.com/greydragon888/real-router/issues/3320))
+
+  An index route and its parent have one URL under the default `trailingSlash`, and `@real-router/core` takes them for two pages now. On the page of `users.index`, `<Link routeName="users" hash="team">` opens `users` at `#team`. Without `force: true` or `reload: true` in its `routeOptions`, it moved the fragment of `users.index`.
+
+  On a 404, a `<Link>` to the route of its URL opens that page. Without these options core refused it with `SAME_STATES`.
+
+  **Breaking Change:** to move the fragment of an index route, name that route: `<Link routeName="users.index" hash="team">`.
+
+  `createDirectionTracker` takes the address of a 404 page from the URL plugin. Under `browser-plugin` it could label a Back from the 404 `"forward"`. Under `hash-plugin`, or with a `base`, it could label `"back"` the first `navigate()` after a Back had closed a dialog over the 404.
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/core@0.198.0
+
 ## 0.34.0
 
 ### Minor Changes

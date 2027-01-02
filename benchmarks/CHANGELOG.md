@@ -1,5 +1,19 @@
 # router-benchmarks
 
+## 0.3.250
+
+### Patch Changes
+
+- Updated dependencies [[`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f), [`bf2c528`](https://github.com/greydragon888/real-router/commit/bf2c5282d18af2b2fe5b3122c15f5401563c2a9f)]:
+  - @real-router/angular@0.33.0
+  - @real-router/memory-plugin@0.8.0
+  - @real-router/core@0.198.0
+  - @real-router/preact@0.35.0
+  - @real-router/react@0.49.0
+  - @real-router/solid@0.36.0
+  - @real-router/svelte@0.35.0
+  - @real-router/vue@0.36.0
+
 ## 0.3.249
 
 ### Patch Changes
