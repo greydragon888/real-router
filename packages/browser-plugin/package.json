@@ -60,6 +60,6 @@
     "jsdom": "31.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.199.0"
+    "@real-router/core": "workspace:>=0.199.1"
   }
 }

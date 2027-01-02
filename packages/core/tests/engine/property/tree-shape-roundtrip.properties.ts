@@ -71,6 +71,26 @@ const arbTree = fc.array(arbSegment, { minLength: 1, maxLength: 4 });
 // lived here: a trailing slash on the mount point made EVERY route unmatchable.
 const arbRoot = fc.constantFrom("", "/app", "/app/", "/", "/a/b/");
 
+// Under "strict" a path with a trailing slash and the one without are two URLs,
+// so a page and its index route at "/" print one each (#3520). Under the other
+// modes the two print one URL.
+const arbTrailingSlash = fc.constantFrom(
+  "preserve",
+  "strict",
+  "never",
+  "always",
+);
+
+const PLAIN: Seg = {
+  kind: "static",
+  slash: false,
+  query: false,
+  absolute: false,
+};
+
+/** The page and its index route of the comment above: few drawn trees hold them. */
+const PAGE_AND_INDEX: Seg[] = [PLAIN, { ...PLAIN, kind: "index", slash: true }];
+
 function segPath(segments: readonly Seg[], depth: number): string {
   const segment = segments[depth];
   const tail = segment.slash ? "/" : "";
@@ -125,9 +145,9 @@ function segPath(segments: readonly Seg[], depth: number): string {
  * Which route OWNS a URL that several routes build.
  *
  * ⚑ The INDEX child wins, and that is the CONTRACT rather than an observation:
- * `SegmentMatcher` resolves a trie node as `node.slashChildRoute ?? node.route`,
- * so where a parent and its index child claim one URL the match must be the
- * index.
+ * `SegmentMatcher` asks the index child of a trie node before the node's own
+ * route (`endpointOf`), so where a parent and its index child claim one URL the
+ * match must be the index.
  *
  * ⚠ Written first as "the DEEPEST claimant wins", which is STRONGER than the
  * contract and was green only because this generator rarely produces the
@@ -180,9 +200,12 @@ function resolveOwners(
 }
 
 describe("Tree-shape roundtrip properties (#2002)", () => {
-  test.prop([arbTree, arbRoot, fc.boolean()], { numRuns: NUM_RUNS.thorough })(
+  test.prop([arbTree, arbRoot, fc.boolean(), arbTrailingSlash], {
+    numRuns: NUM_RUNS.thorough,
+    examples: [[PAGE_AND_INDEX, "", false, "strict"]],
+  })(
     "a URL the router builds starts with a slash and matches back to the route that built it",
-    (segments: Seg[], rootPath: string, withQuery: boolean) => {
+    (segments, rootPath, withQuery, trailingSlash) => {
       const paths = segments.map((_segment, index) => segPath(segments, index));
 
       let definition: Record<string, unknown> = {
@@ -201,7 +224,7 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
       let router;
 
       try {
-        router = createRouter([definition as never]);
+        router = createRouter([definition as never], { trailingSlash });
 
         if (rootPath !== "") {
           getPluginApi(router).setRootPath(rootPath);

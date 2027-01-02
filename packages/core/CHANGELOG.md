@@ -1,5 +1,13 @@
 # @real-router/core
 
+## 0.199.1
+
+### Patch Changes
+
+- [#3533](https://github.com/greydragon888/real-router/pull/3533) [`0d57ec2`](https://github.com/greydragon888/real-router/commit/0d57ec215ebf475a28fa2c6b8df4d701c3877e59) Thanks [@greydragon888](https://github.com/greydragon888)! - Ask the rules on a batch of routes in the build of the route table ([#3517](https://github.com/greydragon888/real-router/issues/3517))
+
+  Internal refactor, no behaviour change. `createRouter`, and `add` and `replace` of `getRoutesApi`, each asked the rules on the routes they were given, such as "no name twice", around the build of the table. The build asks them now, so a rule written there holds at all three.
+
 ## 0.199.0
 
 ### Minor Changes

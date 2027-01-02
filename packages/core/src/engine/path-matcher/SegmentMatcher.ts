@@ -186,16 +186,43 @@ function resolveBuildTrailingSlash(
 }
 
 /**
- * The route of a path that ends on `node`: its index child before its own. Once
- * a codec declined the path, neither — see {@link SegmentMatcher.match}.
+ * Whether `route` has the form of the path asked for: with a trailing slash
+ * (`slash`) or without one. `undefined` where the two forms are one URL.
+ */
+function isOfForm(route: CompiledRoute, slash: boolean | undefined): boolean {
+  return slash === undefined || route.hasTrailingSlash === slash;
+}
+
+/**
+ * The route of a path that ends on `node`: its index child before its own, each
+ * if it has the form of the path. Once a codec declined the path, neither — see
+ * {@link SegmentMatcher.match}.
+ *
+ * The climb stays on the node, whose index children are one under another
+ * (`assertFree`). The parent of one declared with `~` is on another node, but that
+ * one stands at `/`, which has one form.
  */
 function endpointOf(
   node: SegmentNode,
   declined: ReadonlySet<string> | undefined,
+  slash: boolean | undefined,
 ): CompiledRoute | undefined {
-  return declined === undefined
-    ? (node.slashChildRoute ?? node.route)
-    : undefined;
+  if (declined !== undefined) {
+    return undefined;
+  }
+
+  const own = node.route;
+  let index: CompiledRoute | null | undefined = node.slashChildRoute;
+
+  while (index && index !== own) {
+    if (isOfForm(index, slash)) {
+      return index;
+    }
+
+    index = index.parent;
+  }
+
+  return own && isOfForm(own, slash) ? own : undefined;
 }
 
 /** A param value no static segment spells: registration refuses a non-ASCII one. */
@@ -336,7 +363,7 @@ export class SegmentMatcher {
 
     for (const [end, isCatchAll] of belowSplat) {
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- every walk ends in a write to its node
-      this.#assertOpens(endpointOf(end, undefined)!, isCatchAll);
+      this.#assertOpens(endpointOf(end, undefined, undefined)!, isCatchAll);
     }
   }
 
@@ -351,6 +378,10 @@ export class SegmentMatcher {
     }
 
     const { cleanPath, normalized, queryString } = this.#prepared;
+    // Under `strict` the form is a part of the URL, and the walk asks for it.
+    const slash = this.#options.strictTrailingSlash
+      ? cleanPath !== normalized
+      : undefined;
 
     const cacheKey = this.#caseSensitive
       ? normalized
@@ -360,14 +391,8 @@ export class SegmentMatcher {
     const cached =
       declined === undefined ? this.#staticCache.get(cacheKey) : undefined;
 
-    if (cached) {
-      if (
-        this.#options.strictTrailingSlash &&
-        !this.#checkTrailingSlash(cleanPath, cached)
-      ) {
-        return undefined;
-      }
-
+    // The cache has one route per path: the walk looks for one of the other form.
+    if (cached && isOfForm(cached, slash)) {
       // Stryker disable next-line BlockStatement: equivalent — #buildResult recomputes cached.cachedResult identically (cache short-circuit)
       if (queryString === undefined && cached.cachedResult) {
         return cached.cachedResult;
@@ -377,16 +402,9 @@ export class SegmentMatcher {
     }
 
     const params: Record<string, string> = {};
-    const route = this.#traverse(normalized, params, declined);
+    const route = this.#traverse(normalized, params, declined, slash);
 
     if (!route) {
-      return undefined;
-    }
-
-    if (
-      this.#options.strictTrailingSlash &&
-      !this.#checkTrailingSlash(cleanPath, route)
-    ) {
       return undefined;
     }
 
@@ -494,6 +512,7 @@ export class SegmentMatcher {
       route.buildStaticParts.join(ANY_VALUE),
       {},
       isCatchAll ? EMPTY_STRING_SET : undefined,
+      undefined,
     );
 
     if (opened !== route) {
@@ -874,16 +893,11 @@ export class SegmentMatcher {
     return search;
   }
 
-  #checkTrailingSlash(cleanPath: string, route: CompiledRoute): boolean {
-    const inputHasSlash = cleanPath.length > 1 && cleanPath.endsWith("/");
-
-    return inputHasSlash === route.hasTrailingSlash;
-  }
-
   #traverse(
     path: string,
     params: Record<string, string>,
     declined: ReadonlySet<string> | undefined,
+    slash: boolean | undefined,
   ): CompiledRoute | undefined {
     if (path.length === 1) {
       /*
@@ -891,10 +905,10 @@ export class SegmentMatcher {
        * route NORMALISES to it, so every table without one arrives here
        * (#2206, `root-slash-traverse-2206.test.ts`).
        */
-      return endpointOf(this.#root, declined);
+      return endpointOf(this.#root, declined, slash);
     }
 
-    return this.#traverseFrom(this.#root, path, 1, params, declined);
+    return this.#traverseFrom(this.#root, path, 1, params, declined, slash);
   }
 
   // The core match hot loop. The #1288 param+splat junction is inlined here
@@ -907,6 +921,7 @@ export class SegmentMatcher {
     start: number,
     params: Record<string, string>,
     declined: ReadonlySet<string> | undefined,
+    slash: boolean | undefined,
   ): CompiledRoute | undefined {
     let node = startNode;
     const length = path.length;
@@ -944,6 +959,7 @@ export class SegmentMatcher {
             segmentEnd + 1,
             childParams,
             declined,
+            slash,
           );
 
           if (taken !== undefined) {
@@ -959,6 +975,7 @@ export class SegmentMatcher {
             start,
             params,
             declined,
+            slash,
           );
         }
 
@@ -981,6 +998,7 @@ export class SegmentMatcher {
             segmentEnd + 1,
             childParams,
             declined,
+            slash,
           );
 
           if (taken !== undefined) {
@@ -999,6 +1017,7 @@ export class SegmentMatcher {
             start,
             params,
             declined,
+            slash,
           );
         }
 
@@ -1009,7 +1028,14 @@ export class SegmentMatcher {
         // beside a non-empty `path`.
         putField(params, pc.name, segment);
       } else if (node.splatChild) {
-        return this.#matchSplat(node.splatChild, path, start, params, declined);
+        return this.#matchSplat(
+          node.splatChild,
+          path,
+          start,
+          params,
+          declined,
+          slash,
+        );
       } else {
         return undefined;
       }
@@ -1018,7 +1044,7 @@ export class SegmentMatcher {
       start = segmentEnd + 1;
     }
 
-    return endpointOf(node, declined);
+    return endpointOf(node, declined, slash);
   }
 
   #matchSplat(
@@ -1027,12 +1053,13 @@ export class SegmentMatcher {
     start: number,
     params: Record<string, string>,
     declined: ReadonlySet<string> | undefined,
+    slash: boolean | undefined,
   ): CompiledRoute | undefined {
     const sn = splatChild.node;
     const catchAll =
-      sn.route !== undefined && declined?.has(sn.route.name)
-        ? undefined
-        : sn.route;
+      sn.route && !declined?.has(sn.route.name) && isOfForm(sn.route, slash)
+        ? sn.route
+        : undefined;
 
     // Stryker disable next-line BlockStatement: equivalent — leaf-splat fast path; the #traverseFrom fallback returns the same route+params (proven via hasChildren injection)
     if (!sn.hasChildren) {
@@ -1042,7 +1069,14 @@ export class SegmentMatcher {
     }
 
     const childParams: Record<string, string> = {};
-    const specific = this.#traverseFrom(sn, path, start, childParams, declined);
+    const specific = this.#traverseFrom(
+      sn,
+      path,
+      start,
+      childParams,
+      declined,
+      slash,
+    );
 
     // #1288: a structurally-complete specific child wins over the wildcard
     // capture; otherwise the splat captures the rest of the path.
