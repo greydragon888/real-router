@@ -7,6 +7,213 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2027-01-02]
 
+### @real-router/angular@0.34.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export `RouteUtils` and the option types of `provideRealRouter` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library can put `injectRouteUtils` into a function of its own, `export const injectUtils = () => injectRouteUtils()`, and emit declarations. Under pnpm TypeScript refused that with TS2883: `RouteUtils`, which the function returns, had no name to import from the adapter.
+
+  New types:
+
+  - `RouteUtils`
+  - `ScrollRestorationOptions` and `ScrollSpyOptions`, which the fields `scrollRestoration` and `scrollSpy` of `RealRouterOptions` take
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+### @real-router/browser-plugin@0.33.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `RestorableEntry` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is what `isState()` narrows a `history.state` to: `{ name, params, path, search? }`. A library can build a guard of its own on it, `export const isEntry = (value: unknown) => isState(value)`, and emit declarations. TypeScript refused that with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
+### @real-router/core@0.201.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the types of `cloneRouter`, `raiser`, `internalDefect` and `validateRoute` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library or a plugin can name these types, and so put the functions under names of its own and emit declarations (`declaration: true`). TypeScript refused `export const at = raiser("router", "navigate")` with TS2883, because the type of `at` had no name to import.
+
+  - `@real-router/core/api`: `CloneOptions`, the third argument of `cloneRouter`
+  - `@real-router/core/utils`: `Raiser`, which `raiser()` returns, `Receiver`, its first argument, and `InternalDefect`, the type of `internalDefect`
+  - `@real-router/core/validation`: `RouteDefinition`, which `validateRoute` asserts that a route is
+
+  The options of `printsNoQueryKey` in `@real-router/core/validation` are typed by the public `QueryParamsOptions`. They are the same four fields as before.
+
+### @real-router/hash-plugin@0.23.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `RestorableEntry` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is what `isState()` narrows a `history.state` to: `{ name, params, path, search? }`. A library can build a guard of its own on it, `export const isEntry = (value: unknown) => isState(value)`, and emit declarations. TypeScript refused that with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
+### @real-router/preact@0.36.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the hooks show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = RouterProvider`. TypeScript refused `RouterProvider`, `RouteView`, `useRoute`, `useRouteNode` and, under pnpm, `useRouteUtils` there, with TS4023 or TS2883, because a type inside them had no name to import.
+
+  New types:
+
+  - `RouterProviderProps`, and the options it takes: `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions`
+  - `RouteContext`, which `useRoute()` and `useRouteNode()` return
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+### @real-router/react@0.50.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the hooks show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = RouterProvider`. TypeScript refused `RouterProvider`, `RouteView`, `useRoute`, `useRouteNode` and, under pnpm, `useRouteUtils` there, with TS4023 or TS2883, because a type inside them had no name to import.
+
+  New types of `@real-router/react`:
+
+  - `RouterProviderProps`, and the options it takes: `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions`
+  - `RouteContext`, which `useRoute()` and `useRouteNode()` return
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  `@real-router/react/ink` exports `RouteContext` and `RouteUtils` too.
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+### @real-router/route-utils@0.5.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `RouteTreeNode` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is the tree that `getRouteUtils()` and the constructor of `RouteUtils` take: `{ fullName, children, nonAbsoluteChildren }`. A function of an application can take it by name, `(root: RouteTreeNode) => getRouteUtils(root)`, and a library can wrap `getRouteUtils` and emit declarations. TypeScript refused such a wrapper with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
+### @real-router/solid@0.37.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the hooks show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = withTheme(RouterProvider)`. TypeScript refused that wrapper and `export const AppView = RouteView` with TS4023, and, under pnpm, `export const useUtils = () => useRouteUtils()` with TS2883, because a type inside them had no name to import.
+
+  New types:
+
+  - `RouterProviderProps`, and the options it takes: `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions`
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+### @real-router/sources@0.23.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `NormalizedActiveOptions` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is the type of `DEFAULT_ACTIVE_OPTIONS` and of what `normalizeActiveOptions()` returns: `{ strict, ignoreQueryParams, hash }`. An adapter that emits declarations can put either under a name of its own. TypeScript refused `export const defaults = DEFAULT_ACTIVE_OPTIONS` with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
+### @real-router/svelte@0.36.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the composables show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = RouterProvider`. TypeScript refused `RouterProvider`, `RouterErrorBoundary`, the six components of `/ssr` and, under pnpm, `useRouteUtils` there, with TS4023 or TS2883, because a type inside them had no name to import.
+
+  New types of `@real-router/svelte`:
+
+  - `RouteAnnouncerOptions`, `ScrollRestorationOptions` and `ScrollSpyOptions`, which the props `announceNavigation`, `scrollRestoration` and `scrollSpy` of `RouterProvider` take
+  - `RouterErrorBoundaryProps`
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  New types of `@real-router/svelte/ssr`:
+
+  - the props of each component: `ClientOnlyProps`, `ServerOnlyProps`, `AwaitProps<T>`, `StreamedProps<T>`, `HttpStatusCodeProps`, `HttpStatusProviderProps`
+  - `AwaitComponent` and `StreamedComponent`, the types of `Await` and `Streamed` themselves
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+### @real-router/vue@0.37.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the option types of `RouterProvider`, and `RouteUtils` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it. TypeScript refused `export const AppRouter = RouterProvider` with TS4023 and, under pnpm, `export const useUtils = () => useRouteUtils()` with TS2883, because a type inside them had no name to import.
+
+  New types:
+
+  - `RouteAnnouncerOptions`, `ScrollRestorationOptions` and `ScrollSpyOptions`, which the props `announceNavigation`, `scrollRestoration` and `scrollSpy` of `RouterProvider` take
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
+
 ### @real-router/core@0.200.0
 
 ### Minor Changes

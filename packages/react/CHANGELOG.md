@@ -1,5 +1,30 @@
 # @real-router/react
 
+## 0.50.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the hooks show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = RouterProvider`. TypeScript refused `RouterProvider`, `RouteView`, `useRoute`, `useRouteNode` and, under pnpm, `useRouteUtils` there, with TS4023 or TS2883, because a type inside them had no name to import.
+
+  New types of `@real-router/react`:
+
+  - `RouterProviderProps`, and the options it takes: `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions`
+  - `RouteContext`, which `useRoute()` and `useRouteNode()` return
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  `@real-router/react/ink` exports `RouteContext` and `RouteUtils` too.
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
 ## 0.49.0
 
 ### Minor Changes

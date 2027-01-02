@@ -1,5 +1,18 @@
 # @real-router/sources
 
+## 0.23.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export the type `NormalizedActiveOptions` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  It is the type of `DEFAULT_ACTIVE_OPTIONS` and of what `normalizeActiveOptions()` returns: `{ strict, ignoreQueryParams, hash }`. An adapter that emits declarations can put either under a name of its own. TypeScript refused `export const defaults = DEFAULT_ACTIVE_OPTIONS` with TS4023, because the type had no name to import.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+
 ## 0.22.0
 
 ### Minor Changes

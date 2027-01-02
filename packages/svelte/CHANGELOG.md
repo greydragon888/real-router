@@ -1,5 +1,33 @@
 # @real-router/svelte
 
+## 0.36.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export every type that the components and the composables show ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library that emits declarations (`declaration: true`) can put any export of the package under a name of its own, or wrap it: `export const AppRouter = RouterProvider`. TypeScript refused `RouterProvider`, `RouterErrorBoundary`, the six components of `/ssr` and, under pnpm, `useRouteUtils` there, with TS4023 or TS2883, because a type inside them had no name to import.
+
+  New types of `@real-router/svelte`:
+
+  - `RouteAnnouncerOptions`, `ScrollRestorationOptions` and `ScrollSpyOptions`, which the props `announceNavigation`, `scrollRestoration` and `scrollSpy` of `RouterProvider` take
+  - `RouterErrorBoundaryProps`
+  - `RouteUtils`, which `useRouteUtils()` returns
+
+  New types of `@real-router/svelte/ssr`:
+
+  - the props of each component: `ClientOnlyProps`, `ServerOnlyProps`, `AwaitProps<T>`, `StreamedProps<T>`, `HttpStatusCodeProps`, `HttpStatusProviderProps`
+  - `AwaitComponent` and `StreamedComponent`, the types of `Await` and `Streamed` themselves
+
+  Such a library lists `@real-router/core` in its `dependencies` or `peerDependencies`, beside the adapter: types of core stand in its declarations.
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
 ## 0.35.0
 
 ### Minor Changes

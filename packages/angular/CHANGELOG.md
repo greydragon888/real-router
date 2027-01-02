@@ -1,5 +1,25 @@
 # @real-router/angular
 
+## 0.34.0
+
+### Minor Changes
+
+- [#3540](https://github.com/greydragon888/real-router/pull/3540) [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce) Thanks [@greydragon888](https://github.com/greydragon888)! - Export `RouteUtils` and the option types of `provideRealRouter` ([#3454](https://github.com/greydragon888/real-router/issues/3454))
+
+  A library can put `injectRouteUtils` into a function of its own, `export const injectUtils = () => injectRouteUtils()`, and emit declarations. Under pnpm TypeScript refused that with TS2883: `RouteUtils`, which the function returns, had no name to import from the adapter.
+
+  New types:
+
+  - `RouteUtils`
+  - `ScrollRestorationOptions` and `ScrollSpyOptions`, which the fields `scrollRestoration` and `scrollSpy` of `RealRouterOptions` take
+
+### Patch Changes
+
+- Updated dependencies [[`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce), [`43ddeeb`](https://github.com/greydragon888/real-router/commit/43ddeebc762e4fd9143e319f65e90f1077e6b0ce)]:
+  - @real-router/core@0.201.0
+  - @real-router/route-utils@0.5.0
+  - @real-router/sources@0.23.0
+
 ## 0.33.0
 
 ### Minor Changes

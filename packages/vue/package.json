@@ -1,6 +1,6 @@
 {
   "name": "@real-router/vue",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "type": "commonjs",
   "description": "Vue 3 integration for Real-Router",
   "main": "./dist/cjs/index.js",
@@ -86,7 +86,7 @@
     "vue": "~3.5.39"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.200.0",
+    "@real-router/core": "workspace:>=0.201.0",
     "vue": ">=3.5.48"
   }
 }
