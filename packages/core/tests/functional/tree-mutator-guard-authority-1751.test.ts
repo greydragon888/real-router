@@ -43,12 +43,11 @@ const EXEMPT: Record<string, string> = {
   "Router.ts:dispose":
     "runs after `clearAll()` released every subscribeChanges listener",
   "Router.ts:setRootPath":
-    // ⚠ The bag member runs neither guard the public door runs: the reentrancy
-    // ban (#1751) and the navigation-in-flight gate (#1755).
+    // ⚠ The bag member runs no reentrancy ban (#1751); the public door does.
     //
-    // It stays exempt because it is the DI closure the public door calls after
-    // its own guards, and a guard here would run twice. The bag is internal
-    // (#2386): in `src/` that door is its one caller.
+    // It stays exempt because it is the DI closure that door calls after the
+    // ban, and a guard here would run twice. The bag is internal (#2386): in
+    // `src/` that door is its one caller.
     "the internals-bag DI closure; the public door is `getPluginApi.setRootPath`, which guards before calling it. The bag is internal (#2386)",
 };
 

@@ -107,6 +107,7 @@ describe("getPluginApi()", () => {
     api.setRootPath("/app");
 
     expect(api.getRootPath()).toBe("/app");
+    expect(router.buildPath("home")).toBe("/app/home");
 
     api.setRootPath("");
   });
@@ -306,20 +307,21 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     expect(applied).toBe(false);
     expect(appliedAfter).toBe(true);
     expect(getPluginApi(r).getRootPath()).toBe("/app");
+    expect(r.buildPath("users")).toBe("/app/users");
 
     r.dispose();
   });
 
   it("allows a QUERY-only change in the same window — it moves no paths", async () => {
     // The gate is scoped to the PATH half of the root, and that scoping is not
-    // a nicety. `@real-router/persistent-params-plugin` declares its keys with
-    // a query-only root and restores the original in `teardown()`; the
-    // whole-string form silently refused that restore when `unsubscribe()` was
-    // reached from a guard or a leave listener, leaving the keys declared on a
-    // router the caller believed was clean — with no throw for the plugin's own
-    // `catch` to see. Measured with the gate off: `"" → "/app"` commits a
-    // `state.path` the tree cannot match, while `"" → "?lang"` and its inverse
-    // both commit a state that still round-trips.
+    // a nicety. `@real-router/persistent-params-plugin` declares its keys on
+    // the root path and takes them off in `teardown()`; the whole-string form
+    // silently refused that when `unsubscribe()` was reached from a guard or a
+    // leave listener, leaving the keys declared on a router the caller believed
+    // was clean — with no throw for the plugin's own `catch` to see. Measured
+    // with the gate off: `"" → "/app"` commits a `state.path` the tree cannot
+    // match, while `"" → "?lang"` and its inverse both commit a state that still
+    // round-trips.
     const r = createRouter(routes, { allowNotFound: true });
 
     await r.start("/home");
@@ -333,6 +335,9 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     await r.navigate("users");
 
     expect(getPluginApi(r).getRootPath()).toBe("?lang");
+    expect(getPluginApi(r).getDeclaredQueryNames("users")).toStrictEqual([
+      "lang",
+    ]);
     // and the in-flight navigation still committed something coherent
     expect(r.getState()?.path).toBe("/users");
     expect(r.buildPath("users")).toBe("/users");
@@ -357,6 +362,7 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     await r.navigate("users");
 
     expect(getPluginApi(r).getRootPath()).toBe("/app?lang");
+    expect(r.buildPath("users")).toBe("/app/users");
 
     r.dispose();
   });
@@ -370,6 +376,7 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     getPluginApi(r).setRootPath("/app");
 
     expect(getPluginApi(r).getRootPath()).toBe("/app");
+    expect(r.buildPath("users")).toBe("/app/users");
 
     r.dispose();
   });
@@ -382,6 +389,7 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     getPluginApi(r).setRootPath("/app");
 
     expect(getPluginApi(r).getRootPath()).toBe("/app");
+    expect(r.buildPath("users")).toBe("/app/users");
 
     r.dispose();
   });

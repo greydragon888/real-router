@@ -9,8 +9,8 @@ import type { Router } from "@real-router/core";
  * Persistent params land in `state.search` when declared ONLY by the plugin
  * (#1556).
  *
- * The plugin declares its keys on the ROOT path — `setRootPath("?lang&theme")`
- * (`plugin.ts`) — which is the whole point: an app should not have to repeat
+ * The plugin declares its keys on the ROOT path — `?lang&theme`, in
+ * `plugin.ts` — which is the whole point: an app should not have to repeat
  * `?lang` on every route. The rest of this suite's fixtures DO repeat them
  * (`/route1/:id?mode&lang&theme`), which masked the defect: a route-level
  * declaration was visible to channel separation, a root-level one was not.

@@ -43,7 +43,7 @@ import type { TreeChangedEvent } from "./tree-changed";
  * To add one:
  * 1. Add its signature here — `SEAM` in `internals.ts` fails to compile until
  *    it carries the same key, in both directions
- * 2. Wrap it with `createInterceptable()` / `createTernaryInterceptable()` in
+ * 2. Wrap it with one of the `create*Interceptable()` factories in
  *    the `registerInternals` block of the Router constructor
  *    (`packages/core/src/Router.ts`)
  */
@@ -54,6 +54,16 @@ export interface InterceptableMethodMap {
     routeParams: Params,
     routeSearch?: SearchParams,
   ) => SimpleState;
+  /**
+   * An interceptor receives the root path asked for and gives `next` the one the
+   * routes are to stand under. Core judges, writes and announces that one, and
+   * `next` answers whether it was applied (#3165).
+   *
+   * ⚠ It acts on a call alone: registered or removed, it moves nothing. A plugin
+   * that adds to the root path asks for the current one once more after each,
+   * `api.setRootPath(api.getRootPath())`.
+   */
+  setRootPath: (rootPath: string) => boolean;
 }
 
 /**
@@ -246,10 +256,10 @@ export type DiagnosticEventMap = {
  * ⚑ **A position is not a seam, and the difference is the right it hands out.**
  * An interceptor receives `next` and may call it with other arguments, or not at
  * all — it REPLACES behaviour. A check receives values and may only throw: it
- * cannot alter what core does next, only stop it. Measured across the six
- * shipped `addInterceptor` sites outside core, not one of them refuses, and not
- * one of the validator's refusals replaces; the two rights are disjoint in
- * practice, so they are disjoint in the API.
+ * cannot alter what core does next, only stop it. Measured across the shipped
+ * `addInterceptor` sites outside core, not one of them refuses, and not one of
+ * the validator's refusals replaces; the two rights are disjoint in practice,
+ * so they are disjoint in the API.
  *
  * ⚠ **A throw is not a refusal when it stands AFTER `next(…)`** and judges what
  * that call returned — the operation it rejects has already happened, while
@@ -495,7 +505,7 @@ export interface CheckPositionMap {
     options: NavigationOptions | undefined,
   ];
 
-  /** `setRootPath`'s argument. */
+  /** `setRootPath`'s argument, before an interceptor changes it. */
   "setRootPath:entry": [rootPath: string];
 
   /**
@@ -801,10 +811,14 @@ export interface PluginApi {
   ) => Promise<State>;
 
   /**
-   * Sets the root path prefix. Returns whether it APPLIED — `false` when it was
-   * refused because a navigation is in flight and the root's PATH half would
-   * move (#1755). A `teardown()` cannot wait for the navigation to settle, so it
-   * needs the answer; every other caller may ignore it.
+   * Sets the root path the routes stand under: a prefix, `?name` declarations,
+   * or both. The `setRootPath` interceptors may add to it (#3165), and what
+   * follows holds for the root path they make of it.
+   *
+   * Returns whether it APPLIED — `false` when it was refused because a
+   * navigation is in flight and the root's PATH half would move (#1755). A
+   * plugin's factory and its `teardown()` cannot wait for the navigation to
+   * settle, so they need the answer; every other caller may ignore it.
    *
    * Throws, and changes nothing, when the routes cannot stand under the new
    * root. No two of them may share a URL there, a `~` path has to repeat every
@@ -813,6 +827,11 @@ export interface PluginApi {
    * `defaultParams` or through a static `forwardTo`.
    */
   setRootPath: (rootPath: string) => boolean;
+
+  /**
+   * The root path last set, `""` when none was. What a `setRootPath` interceptor
+   * added to it is left out, so the answer can be set again (#3165).
+   */
   getRootPath: () => string;
 
   /**
@@ -943,8 +962,8 @@ export interface PluginApi {
    *
    * The check runs where core chose, receives what that position judges, and may
    * throw. It cannot replace an argument, skip the call, or change an answer —
-   * for those there is {@link addInterceptor}, and the two seams it carries are
-   * the ones with shipped consumers that genuinely replace.
+   * for those there is {@link addInterceptor}, and the seams it carries are the
+   * ones with shipped consumers that genuinely replace.
    *
    * ⚠ Checks at one position run in registration order, and the FIRST throw
    * wins: core does not collect refusals, because the caller gets one error and

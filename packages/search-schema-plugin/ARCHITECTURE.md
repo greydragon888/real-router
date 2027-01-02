@@ -401,7 +401,7 @@ unsubscribe() or router.dispose()
               └── TREE_CHANGED unsubscribe, a no-op in production — cannot throw
 ```
 
-Both unsubscribe calls are unconditional and infallible. Unlike `persistent-params-plugin`, there is no `setRootPath` call to restore — the plugin makes no global router state changes beyond interceptor registration.
+Both unsubscribe calls are unconditional and infallible. Unlike `persistent-params-plugin`, it has nothing to take off the root path — the plugin makes no global router state changes beyond interceptor registration.
 
 ## Validation
 

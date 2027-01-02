@@ -67,9 +67,18 @@ describe("a key the table carries in its path channel fails the installation (#2
     expect(message).toBe(
       `[@real-router/persistent-params-plugin] Failed to initialize: ${refusal}`,
     );
-    expect(getPluginApi(router).getRootPath()).toBe("");
+
+    const api = getPluginApi(router);
+    const reached = routes.at(-1)?.name ?? "";
+
+    // The route the key reaches in the path channel does not declare it.
+    expect(api.getDeclaredQueryNames(reached)).toStrictEqual([]);
 
     await expect(router.start(url)).resolves.toMatchObject({ path: opens });
+
+    // Nothing of the plugin is left to declare the key on the next root path,
+    // which core would refuse as well.
+    expect(api.setRootPath("/app")).toBe(true);
 
     router.dispose();
   });

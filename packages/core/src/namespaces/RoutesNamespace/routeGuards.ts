@@ -171,7 +171,7 @@ function pathPartOf(rootPath: string): string {
  * out from inside it.
  *
  * @param currentRootPath - The root path in effect
- * @param nextRootPath - The root path being set
+ * @param nextRootPath - The root path the interceptors made of the one asked for
  * @param isNavigating - Whether navigation is in progress
  * @param logger - Per-router logger instance (from `getInternals(router).logger`)
  * @returns true if setRootPath can proceed, false if blocked
@@ -189,12 +189,12 @@ export function validateSetRootPath(
   // round-trips. So the refusal is scoped to the half that does the damage.
   //
   // ⚑ Scoping it is not a nicety — the whole-string form was a REGRESSION.
-  // `@real-router/persistent-params-plugin` declares its keys with a query-only
-  // root (`setRootPath("?lang")`) and restores the original in `teardown()`. An
-  // `unsubscribe()` reached from a guard or a `subscribeLeave` listener would
-  // have found that restore silently refused — no throw, so the plugin's own
-  // `catch` could not see it — leaving `?lang` declared on a router the caller
-  // believes is clean, where a later `navigate("x", { lang })` throws
+  // `@real-router/persistent-params-plugin` declares its keys on the root path,
+  // `?lang` after whatever the application has there, and takes them off in
+  // `teardown()`. An `unsubscribe()` reached from a guard or a `subscribeLeave`
+  // listener would have found that silently refused — no throw, so the plugin's
+  // own `catch` could not see it — leaving `?lang` declared on a router the
+  // caller believes is clean, where a later `navigate("x", { lang })` throws
   // `WRONG_CHANNEL` for a plugin that is no longer installed.
   if (
     isNavigating &&

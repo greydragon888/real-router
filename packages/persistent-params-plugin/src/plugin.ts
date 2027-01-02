@@ -5,6 +5,7 @@ import { putField } from "@real-router/core/utils";
 
 import { ERROR_PREFIX } from "./constants";
 import { extractOwnParams, mergeParams } from "./param-utils";
+import { declareNames } from "./root-path";
 import { isSameStoredValue, storedValueOf } from "./stored-value";
 
 import type { Params, SearchParams, State, Plugin } from "@real-router/core";
@@ -31,7 +32,7 @@ const hasOwn = Object.hasOwn;
 export class PersistentParamsPlugin {
   readonly #api: PluginApi;
   readonly #paramNamesSet: ReadonlySet<string>;
-  readonly #originalRootPath: string;
+  readonly #removeRootPathInterceptor: () => void;
   readonly #removeForwardStateInterceptor: () => void;
   readonly #claim: {
     write: (state: State, value: Readonly<Params>) => void;
@@ -44,19 +45,28 @@ export class PersistentParamsPlugin {
     api: PluginApi,
     persistentParams: Readonly<Params>,
     paramNamesSet: ReadonlySet<string>,
-    originalRootPath: string,
   ) {
     this.#api = api;
     this.#persistentParams = persistentParams;
     this.#paramNamesSet = paramNamesSet;
-    this.#originalRootPath = originalRootPath;
     this.#claim = api.claimContextNamespace("persistentParams");
 
+    // The names are declared on the application's root path, and a
+    // `setRootPath` replaces that one whole, so each takes them in (#3165).
+    this.#removeRootPathInterceptor = api.addInterceptor(
+      "setRootPath",
+      (next, rootPath) => next(declareNames(rootPath, paramNamesSet)),
+    );
+
     try {
-      api.setRootPath(`${originalRootPath}?${[...paramNamesSet].join("&")}`);
+      // An interceptor acts on a call, so the root path the application has is
+      // asked for once more.
+      api.setRootPath(api.getRootPath());
     } catch (error) {
       // A table that carries a tracked key in its path channel (#2572). Core
-      // refuses the root path before it changes it, so there is none to restore.
+      // refuses it before the root path changes, so the interceptor alone goes.
+      this.#removeRootPathInterceptor();
+
       throw new Error(
         `${ERROR_PREFIX} Failed to initialize: ${(error as Error).message}`,
         { cause: error },
@@ -70,7 +80,7 @@ export class PersistentParamsPlugin {
         // downstream search-schema interceptor still sees the matched query on
         // the URL→State path, then inject the persistent params into the QUERY
         // channel of the result — the channel this plugin itself declared them
-        // in (`setRootPath("?a&b")` above), never the path bag (#1563).
+        // in (`declareNames` above), never the path bag (#1563).
         const result = next(routeName, routeParams, routeSearch);
 
         return {
@@ -119,8 +129,7 @@ export class PersistentParamsPlugin {
     // route's (#2939): it is consulted only for a removal marker, under a name
     // the query bag does not carry and the route gives no default as a path
     // param. A state made of nothing holds those defaults: it is given a path,
-    // so no URL is printed and no callback of the route runs. What the root path
-    // declares has no say in it (#3165).
+    // so no URL is printed and no callback of the route runs.
     for (const key of this.#paramNamesSet) {
       if (
         !hasOwn(safeSearch, key) &&
@@ -226,30 +235,24 @@ export class PersistentParamsPlugin {
 
   #teardown(): void {
     this.#removeForwardStateInterceptor();
+    this.#removeRootPathInterceptor();
     this.#claim.release();
 
-    /* v8 ignore start -- @preserve: setRootPath throws RouterError(ROUTER_DISPOSED) during router.dispose() */
     try {
-      // ⚠ The return value is IGNORED, and that is a known residual rather than
-      // an oversight. Core gives `setRootPath` a `boolean` precisely because a
-      // refusal here is a `logger.error` and a `false`, not a throw — so the
-      // `catch` below cannot see it, and a `teardown()` cannot wait for the
-      // navigation the way the message asks: the plugin will never be called
-      // again. It does not bite TODAY because core scopes the refusal to the
-      // root's PATH half and these keys are a query-only declaration, so this
-      // restore always lands. It would bite a plugin stacked on top of a path
-      // prefix, where `originalRootPath` carries one — and acting on the `false`
-      // means re-applying on the next settle, i.e. keeping a listener alive past
-      // teardown. That is a behaviour decision, not a cleanup (#1755).
-      this.#api.setRootPath(this.#originalRootPath);
+      // Asked for without our interceptor, the application's root path comes
+      // back without our names. They move no path, so core's in-flight gate lets
+      // them go (#1755). ⚠ Not when a plugin removed before us had a path to
+      // take off and the gate refused it: our names stay with that path until
+      // a `setRootPath` is applied.
+      this.#api.setRootPath(this.#api.getRootPath());
     } catch {
       // Expected during router.dispose(): FSM enters DISPOSED before plugin teardown,
       // so setRootPath's throwIfDisposed() check throws. Restoring rootPath on a
       // destroyed router is unnecessary — swallow silently.
       //
-      // Core also refuses the restore on a running router whose table holds a
-      // forward that `start()` has refused (#2572): the keys then stay declared.
+      // Core also refuses it from a tree-change handler (#1751), and on a
+      // running router whose table holds a forward that `start()` has refused
+      // (#2572): the keys then stay declared until a `setRootPath` is applied.
     }
-    /* v8 ignore stop */
   }
 }

@@ -1,6 +1,6 @@
 # @real-router/persistent-params-plugin
 
-> Persists query parameters across all navigation transitions via a `forwardState` interceptor
+> Persists query parameters across all navigation transitions via a `forwardState` interceptor, and declares them on every root path via a `setRootPath` one
 
 ## Configuration
 
@@ -53,7 +53,7 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
 - A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE. Where the route has a default for a path slot of that name, the path-bag `undefined` asks for the default, and the stored value stands (#2939). The plugin reads the default off `makeState`, so the answer does not hang on what the root path declares (#2578).
 - The snapshot is **not** mutated here: that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it (#803). The stored value is cleared in `onTransitionSuccess`.
 
-**The interceptor writes the query channel only (#1563).** Persistent params are QUERY params by the plugin's own declaration (`setRootPath("?a&b")`), so their values belong in `search`; the path bag is handed on untouched and core has nothing to re-route. Two consequences:
+**The interceptor writes the query channel only (#1563).** Persistent params are QUERY params by the plugin's own declaration on the root path (`?a&b`), so their values belong in `search`; the path bag is handed on untouched and core has nothing to re-route. Two consequences:
 
 - A `router.buildPath(name, params)` with no `search` — what an adapter `<Link>` with no `routeSearch` makes — prints the injected values because the seam RETURNS them in the query channel; core prints the query string from that channel alone and never reads the params bag as a query source.
 - That is also what keeps `buildPath` and `navigate` on one answer: both print the query channel, `defaultSearch` included, on every route.
@@ -68,7 +68,7 @@ The plugin publishes a read-only snapshot of current persistent params to `state
 
 - **Claim:** `api.claimContextNamespace("persistentParams")` in the constructor. Returns `{ write, release }`.
 - **Write:** `claim.write(toState, #persistentParams)` called at the end of `onTransitionSuccess`, after the internal snapshot is updated. Runs before subscriber callbacks, so `router.subscribe()` listeners always see the latest values.
-- **Release:** `claim.release()` called in `teardown`, before the `setRootPath` restore.
+- **Release:** `claim.release()` called in `teardown`, before the last `setRootPath`.
 - **Type:** Module augmentation on `@real-router/core/types` adds `persistentParams?: Params` to `StateContext`.
 
 Components can use `state.context.persistentParams` to read the persistent params apart from the rest of the state. Post-RFC-4-M2 (#1548) persistent params live in `state.search` and route path params in `state.params`; the snapshot is read from `state.search` alone, so a path slot named like a tracked key (`/orgs/:org`) stays the route's value and never reaches it (#2939).
@@ -99,15 +99,27 @@ A `search-schema-plugin` schema that coerces the key into a `Date` or an object,
 
 Keep a tracked key as the URL text in the codec and in the schema, and convert it where it is read, or decode it under a key the plugin does not track.
 
+### Every root path declares the tracked keys (#3165)
+
+The keys are declared on the root path, and the application owns that one: a `setRootPath` replaces it whole. So the plugin intercepts `setRootPath`, and each root path takes the keys in on its way to core — `/app?debug` stands as `/app?debug&lang`. `getRootPath()` answers `/app?debug`, the one the application set.
+
+- **An interceptor acts on a call.** The constructor registers it and asks for the current root path again, `api.setRootPath(api.getRootPath())`; `teardown` removes it and asks once more, which leaves the application's last root path without the keys.
+- **A clone needs nothing added.** It starts under the root path of its base, keys included, and the plugin's factory asks there for the root path the clone is already under, so core rebuilds nothing. Where another plugin adds to the root path as well, each factory's call has the parts of those that have run, and each rebuilds the clone.
+- `declareNames` (`src/root-path.ts`) adds no key that the path of the root binds as a slot: under `/:lang` the name `lang` is the path's, and declared as a query name too it would refuse every URL. A key that the root path declares as well stands there twice, and core counts it once. It finds the names by core's rule for the `?`, so a root path core refuses is refused with the keys on it as well. `tests/property/rootPath.properties.ts` holds the two readings together.
+
 ### `setRootPath` throws during `router.dispose()`
 
-Teardown calls `setRootPath(originalRootPath)` to restore the root path. When called from `router.dispose()`, the FSM is already in `DISPOSED` state, so `setRootPath`'s internal `throwIfDisposed()` throws. The teardown wraps only this call in try/catch and swallows the error silently — restoring root path on a destroyed router is a no-op anyway.
+Teardown calls `setRootPath` to take the keys off the root path. When called from `router.dispose()`, the FSM is already in `DISPOSED` state, so `setRootPath`'s internal `throwIfDisposed()` throws. The teardown wraps only this call in try/catch and swallows the error silently — the root path of a destroyed router is read by nobody.
 
-Interceptor removal (`#removeForwardStateInterceptor`) and `claim.release()` are called unconditionally before the try/catch.
+Both interceptors and `claim.release()` go unconditionally before the try/catch. So where core refuses the call on a live router, the keys stay declared until a `setRootPath` is applied:
+
+- from a `subscribeChanges` handler (#1751);
+- on a running router whose table holds a forward `start()` has refused (#2572);
+- where a plugin removed before this one left a path of its own on the root path, because core refused to take it off. This call would take that path off as well, so it meets the same refusal.
 
 ### A table that carries a tracked key in its path channel fails the installation
 
-The constructor declares the keys on the root path, which makes each of them a query param of every route. Core refuses that root path when such a key arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. `usePlugin` then throws `Failed to initialize: …` with core's refusal as the `cause`. Core refuses before it changes anything, so the root path and the table stay as they were, and the constructor undoes nothing. `tests/functional/refused-key-2572.test.ts` holds both forms.
+The constructor asks core for the root path with the keys on it, which makes each of them a query param of every route. Core refuses that root path when such a key arrives in the path channel of a route whose path does not bind it: from the `defaultParams` of that route, or from the path of one whose static `forwardTo` leads to it. `usePlugin` then throws `Failed to initialize: …` with core's refusal as the `cause`. Core refuses before it changes anything, so the root path and the table stay as they were, and the constructor removes its interceptor. `tests/functional/refused-key-2572.test.ts` holds both forms.
 
 ⚠ The `"persistentParams"` namespace stays claimed, so the router takes no second installation of this plugin. Installing a plugin again where its installation threw is not supported (#2581).
 
@@ -166,9 +178,10 @@ Register this plugin **before** `search-schema-plugin` if you want persistent pa
 src/
 ├── factory.ts      — persistentParamsPluginFactory: validates config, builds initialParams,
 │                     builds the shared paramNamesSet, returns PluginFactory closure
-├── plugin.ts       — PersistentParamsPlugin class: registers the forwardState interceptor,
-│                     claims "persistentParams" context namespace,
+├── plugin.ts       — PersistentParamsPlugin class: registers the setRootPath and forwardState
+│                     interceptors, claims "persistentParams" context namespace,
 │                     exposes getPlugin() returning { onTransitionSuccess, teardown }
+├── root-path.ts    — declareNames (a root path with the tracked keys declared after its own names)
 ├── param-utils.ts  — extractOwnParams (own-keys-only copy), mergeParams (merge logic;
 │                     a stored array is handed out as an unfrozen copy)
 ├── is-primitive-value.ts — isPrimitiveValue (string / finite number / boolean; NaN and ±Infinity refused)

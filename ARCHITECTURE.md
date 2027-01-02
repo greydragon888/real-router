@@ -221,7 +221,7 @@ wiring/ (construction-time)
 
 types/         — public types: the @real-router/core/types subpath and the module-augmentation site
 routerFSM.ts   — the router's transition table, configured over utils/fsm
-internals.ts   — the WeakMap<Router, RouterInternals> registry + createInterceptable()
+internals.ts   — the WeakMap<Router, RouterInternals> registry + the create*Interceptable() factories
 perBuild.ts    — what the copies of one build of core hold in common, that registry among it
 validation.ts  — the @real-router/core/validation subpath: core's rules the plugins reuse; no door to the router
 ```
@@ -361,7 +361,7 @@ Where the tests belong, given that:
 
 The ten events above are all about **transitions** (FSM state changes). A separate, **non-FSM** channel signals **structural route-tree mutations** (`add` / `remove` / `update` / `replace` / `clear` via `getRoutesApi`, and a root-path move via `getPluginApi`'s `setRootPath`). It reuses the same `EventEmitter` through an **internal-only** key — `TREE_CHANGED` lives in `RouterEventMap` but **not** in the public `EventName` union / `events.*` registry / `Plugin` interface — and is observed only via `getRoutesApi(router).subscribeChanges(handler)`:
 
-- **Post-commit, fire-and-forget** — emitted after the atomic commit from the door wrappers, the five `getRoutesApi` mutations and `getPluginApi`'s `setRootPath`, never from the shared internals that `dispose()`/`cloneRouter()` reuse, the in-place table rebuild among them, so teardown and cloning stay silent.
+- **Post-commit, fire-and-forget** — emitted after the atomic commit by the five `getRoutesApi` mutations and at the end of the `setRootPath` chain, never from the shared internals that `dispose()`/`cloneRouter()` reuse, the in-place table rebuild among them, so teardown and cloning stay silent.
 - **Discriminated payload** (`TreeChangedEvent`, keyed by `op`); `update` emits only on structural fields (guard-only patches are silent).
 - Per-listener error isolation comes for free from the shared emitter. A handler cannot re-enter the channel: a tree mutator called from inside it throws `REENTRANT_TREE_MUTATION` before mutating.
 
@@ -512,14 +512,17 @@ Only the ACTIVATION half of "bypasses the guards" follows from being a 404: ther
 
 Plugins intercept router methods via `addInterceptor()` on `PluginApi`. `InterceptableMethodMap` is fixed at compile time (`core/src/types/api.ts`):
 
-| Method         | Signature                                                                             | Used by                                                                                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start`        | `(path?: string) => Promise<State>`                                                   | browser-plugin, hash-plugin, navigation-plugin (via `createStartInterceptor` from `shared/browser-env`); ssr-data-plugin, rsc-server-plugin (via `createSsrLoaderPlugin` from `shared/ssr`) |
-| `forwardState` | `(routeName: string, routeParams: Params, routeSearch?: SearchParams) => SimpleState` | persistent-params-plugin, search-schema-plugin                                                                                                                                              |
+| Method         | Signature                                                                             | Used by                                                                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start`        | `(path?: string) => Promise<State>`                                                   | browser-plugin, hash-plugin, navigation-plugin (via `createStartInterceptor` from `shared/browser-env`); ssr-data-plugin, rsc-server-plugin (via `createSsrLoaderPlugin` from `shared/ssr`); ssr-utils; validation-plugin |
+| `forwardState` | `(routeName: string, routeParams: Params, routeSearch?: SearchParams) => SimpleState` | persistent-params-plugin, search-schema-plugin, ssr-utils                                                                                                                                                                 |
+| `setRootPath`  | `(rootPath: string) => boolean`                                                       | persistent-params-plugin                                                                                                                                                                                                  |
 
 The set has one INJECTION seam, and its position is the design constraint rather than its membership: `forwardState` runs above the route-default merge, so what an interceptor writes there reaches `state.search` and the URL build together. `router.buildPath` runs it too, on the caller's intent, so the href a `<Link>` renders and the URL a click commits are one string.
 
-Multiple interceptors per method execute in **LIFO** order (last-registered wraps first). Each receives `next` (original or previously-wrapped function) plus the method's arguments. Applied via `createInterceptable()` in `RouterInternals`.
+Multiple interceptors per method execute in **LIFO** order (last-registered wraps first). Each receives `next` (original or previously-wrapped function) plus the method's arguments. Applied via the `create*Interceptable()` factories in `RouterInternals`.
+
+`setRootPath` has an interceptor because one string holds the application's root path and what plugins add to it. An interceptor turns the root path that was asked for into the one the routes stand under, so each `setRootPath` of the application takes the plugins' parts again. `getRootPath()` answers the one that was asked for.
 
 ### Router Extension
 
@@ -572,7 +575,7 @@ These are deliberately designed constraints. Violating them will break the syste
 
 - **A transition's events are consequences of FSM transitions** — never manual calls. Its emits are FSM **actions** fired by `send()`, and `forceState()` is not used in core — so such an event can only fire when the table actually took the transition. No boolean flags. Two emits are deliberately made past the table: a `TRANSITION_ERROR` for a failure that has no transition to fail ([Failure and cancellation](#failure-and-cancellation)), and the `TREE_CHANGED` channel, which is orthogonal to the FSM — emitted by `getRoutesApi` mutations and `setRootPath`, not by state changes.
 - **`dispose()` is terminal — structurally, not by convention** — DISPOSED has no outbound table transitions, and core reaches every transition through `send()` (never `forceState()`), so a post-dispose `send(COMPLETE)`/`send(LEAVE_APPROVE)` is a table no-op: the FSM cannot be resurrected. All mutating methods throw `RouterError(ROUTER_DISPOSED)` after disposal.
-- **`TREE_CHANGED` is internal-only and wrapper-emitted** — never in the public `EventName` union, and emitted strictly from the door wrappers — the five `getRoutesApi` CRUD wrappers and `getPluginApi`'s `setRootPath` — never from the internals (`adoptRouteArtifacts`/`resetStore`/`rebuildTreeInPlace`, the internal root-path setter). This keeps `dispose()` and `cloneRouter()` from emitting it.
+- **`TREE_CHANGED` is internal-only and wrapper-emitted** — never in the public `EventName` union, and emitted strictly by the five `getRoutesApi` CRUD wrappers and at the end of the `setRootPath` chain — never from the internals (`adoptRouteArtifacts`/`resetStore`/`rebuildTreeInPlace`, the internal root-path setter). This keeps `dispose()` and `cloneRouter()` from emitting it.
 
 ### Guards & Plugins
 

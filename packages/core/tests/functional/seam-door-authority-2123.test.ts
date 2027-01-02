@@ -25,8 +25,8 @@ import type { Router } from "@real-router/core/types";
  * `<Link>`".
  *
  * ⚠ **`SEAM` is not the door set, and a guard written against it reds at once.**
- * `SEAM` is `{ start, forwardState }` — seam NAMES. `buildPath` is not among them;
- * it RUNS `forwardState`. The two sets answer different questions.
+ * `SEAM` holds the NAMES of the seams. `buildPath` is not among them; it RUNS
+ * `forwardState`. The two sets answer different questions.
  *
  * ⚑ **Why the bench prices what it prices, measured rather than assumed.** The
  * chain costs about the SAME number of nanoseconds wherever it runs — with both

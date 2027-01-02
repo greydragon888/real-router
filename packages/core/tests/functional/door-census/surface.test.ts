@@ -295,7 +295,7 @@ describe("surface census (#2303)", () => {
       getCloneState: row(() => i.getCloneState()),
     }).toStrictEqual({
       port: { n: 11, frozen: false, cached: true },
-      routeGetStore: { n: 17, frozen: false, cached: true },
+      routeGetStore: { n: 18, frozen: false, cached: true },
       dependenciesGetStore: { n: 3, frozen: false, cached: true },
       getTree: { n: 9, frozen: true, cached: true },
       getOptions: { n: 10, frozen: true, cached: true },

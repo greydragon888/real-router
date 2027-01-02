@@ -1570,7 +1570,7 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     }
 
     expect({ slots: slots.length, sealed, destructive }).toStrictEqual({
-      slots: 17,
+      slots: 18,
       // `definitions` is an accessor with no setter — sealed by shape, not by a
       // decision. `matcherOptions` is sealed ON PURPOSE, and so are the three
       // references the doors reach (#2952); the destructive six are route state.

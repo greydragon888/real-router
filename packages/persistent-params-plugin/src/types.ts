@@ -6,11 +6,11 @@
  *
  * @example
  * // Array of parameter names (initial values undefined)
- * persistentParamsPlugin(['lang', 'theme'])
+ * persistentParamsPluginFactory(['lang', 'theme'])
  *
  * @example
  * // Object with default values
- * persistentParamsPlugin({ lang: 'en', theme: 'light' })
+ * persistentParamsPluginFactory({ lang: 'en', theme: 'light' })
  */
 export type PersistentParamsConfig =
   string[] | Record<string, string | number | boolean>;

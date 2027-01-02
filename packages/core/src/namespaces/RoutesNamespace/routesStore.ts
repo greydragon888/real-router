@@ -188,7 +188,10 @@ export interface RoutesStore<
    */
   hasAnyForward: boolean;
   routeCustomFields: Record<string, Record<string, unknown>>;
+  /** The root path the tree stands under. */
   rootPath: string;
+  /** The one asked for, before the interceptors made `rootPath` of it: what `getRootPath()` answers (#3165). */
+  requestedRootPath: string;
   readonly matcherOptions: CreateMatcherOptions | undefined;
   // ⚑ The references the doors reach. Each slot is sealed where it arrives —
   // `treeChanged` in `createRoutesStore`, the other two at wiring through
@@ -1762,6 +1765,7 @@ export function createRoutesStore<
     hasAnyForward: anyForwardConfigured(artifacts.config),
     routeCustomFields: artifacts.routeCustomFields,
     rootPath: "",
+    requestedRootPath: "",
     matcherOptions,
     depsStore: undefined,
     lifecycleNamespace: undefined,

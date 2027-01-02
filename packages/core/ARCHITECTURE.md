@@ -683,20 +683,28 @@ promise.
 
 Plugins intercept router methods via `addInterceptor()` on `PluginApi`:
 
-| Interceptable method | Used by                                                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `start`              | browser-plugin, hash-plugin, navigation-plugin (path-optional); ssr-data-plugin, rsc-server-plugin (SSR loaders) |
-| `forwardState`       | persistent-params-plugin                                                                                         |
+| Interceptable method | Used by                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start`              | browser-plugin, hash-plugin, navigation-plugin (path-optional); ssr-data-plugin, rsc-server-plugin (SSR loaders); ssr-utils; validation-plugin |
+| `forwardState`       | persistent-params-plugin, search-schema-plugin, ssr-utils                                                                                      |
+| `setRootPath`        | persistent-params-plugin                                                                                                                       |
 
 Multiple interceptors per method execute in **LIFO** order (last-registered wraps first). Each receives `next` plus the method's arguments. Chains stored in `RouterInternals.interceptors` (`Map<string, InterceptorFn[]>`).
 
 `addInterceptor` refuses a method outside that table and a non-function
 interceptor, both with a `TypeError` at registration. Membership is asked of
-`SEAM` in `internals.ts` — the object the three `create*Interceptable` call sites
-take their own names from — and `satisfies { [K in keyof InterceptableMethodMap]: K }`
+`SEAM` in `internals.ts` — the object the `create*Interceptable` call sites take
+their own names from — and `satisfies { [K in keyof InterceptableMethodMap]: K }`
 makes the runtime object and the type fail to compile apart. Neither half coerces
 the name: `Object.hasOwn` performs `ToPropertyKey`, so a `typeof` test precedes
 it, and the message renders a non-string by its type.
+
+**On `setRootPath`, an interceptor receives the root path asked for and passes on
+the one the routes are to stand under.** The store keeps both. The gate, the tree
+and the `rootPath` event take the second; `getRootPath()` answers the first, so a
+root path that is read and set again carries no interceptor's part. An
+interceptor acts on a call alone: a plugin that adds to the root path asks for
+the current one again when it registers its interceptor and when it removes it.
 
 **On `forwardState`, `next()` hands back a core-owned SNAPSHOT.** Both channel
 bags are stripped of `"__proto__"` and copied into a fresh literal at every hop,
@@ -858,7 +866,7 @@ isolation — one base per process, one clone per request. Always constructed fr
 | Subsystem                      | Clone behavior                                                                                                                                                                                                                    |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Route tree                     | **Rebuilt** from serialized definitions — not shared                                                                                                                                                                              |
-| Root path                      | **Carried over**, so the clone builds and matches under the same sub-path                                                                                                                                                         |
+| Root path                      | **Carried over**, the one asked for and the one in force, so the clone builds and matches under the same sub-path and `getRootPath()` answers as on the base                                                                      |
 | Options                        | Shallow spread with four substitutions: the clone's own logger config, the base's snapshotted `urlParamsEncoding` key, the base's snapshot of `queryParams`, and the base's resolved `limits` restricted to the KEY SET it passed |
 | Dependencies                   | **Shallow merge** through `ingestDependencies`, the same door the constructor uses. ⚠ An explicit `undefined` from the caller is ABSENCE, not a removal marker                                                                    |
 | Dependency overrides           | `opts.dependencyOverrides` merges over the caller's bag through the same door, before guards and plugins are re-run, so their factories read it                                                                                   |
