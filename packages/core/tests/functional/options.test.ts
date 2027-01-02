@@ -371,7 +371,7 @@ describe("core/options", () => {
       const customRouter = createTestRouter({
         trailingSlash: "always",
         allowNotFound: false,
-        defaultRoute: "dashboard",
+        defaultRoute: "settings",
         defaultParams: { id: "123" },
       });
 
@@ -379,7 +379,7 @@ describe("core/options", () => {
 
       expect(opts.trailingSlash).toBe("always");
       expect(opts.allowNotFound).toBe(false);
-      expect(opts.defaultRoute).toBe("dashboard");
+      expect(opts.defaultRoute).toBe("settings");
       expect(opts.defaultParams).toStrictEqual({ id: "123" });
 
       customRouter.stop();

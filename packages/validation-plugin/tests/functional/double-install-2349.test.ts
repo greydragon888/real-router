@@ -1,5 +1,9 @@
 import { createRouter } from "@real-router/core";
-import { cloneRouter, getRoutesApi } from "@real-router/core/api";
+import {
+  cloneRouter,
+  getDependenciesApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
@@ -152,13 +156,17 @@ describe("one router, one validator (#2349)", () => {
     // it throws. Without that clear the guard above would lock the router out of
     // the plugin for good, and the failure that did it is a config error the
     // caller is expected to correct and retry.
-    const router = createRouter([{ name: "a", path: "/a" }], {
-      defaultRoute: "missing",
-    });
+    const router = createRouter<{ kept: number; spare?: number }>(
+      [{ name: "a", path: "/a" }],
+      { limits: { maxDependencies: 1 } },
+      { kept: 1, spare: 2 },
+    );
 
-    expect(() => router.usePlugin(validationPlugin())).toThrow(/missing/);
+    expect(() => router.usePlugin(validationPlugin())).toThrow(
+      /dependency count \(2\) exceeds/u,
+    );
 
-    getRoutesApi(router).add([{ name: "missing", path: "/missing" }]);
+    getDependenciesApi(router).remove("spare");
 
     expect(() => router.usePlugin(validationPlugin())).not.toThrow();
     expect(validationIsOn(router)).toBe(true);

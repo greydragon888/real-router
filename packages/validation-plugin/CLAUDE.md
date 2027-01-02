@@ -83,7 +83,7 @@ Value inspection is **own-property only** (mirrors `isParams`) and runs before t
 
 ### Retrospective rollback on failure
 
-If the retrospective pass throws (e.g., on a `defaultRoute` that names no route), the router leaves the installation mark before the error propagates, and nothing is registered: the checks and kinds are registered after the pass. ⚠ A **dotted route name** is not among the throws this pass can produce (#1763). `createRouter`, `add` and `replace` each refuse a definition whose own `name` carries a dot — with core's one message, `assertNoDottedRouteName`'s in `engine/validation/route-name.ts` — so the failure lands before any plugin exists and a second check here would be unreachable. The router is left in a clean state — no partial validation active. The error surfaces at the `usePlugin()` call site.
+If the retrospective pass throws (e.g., on a dependency count over `limits.maxDependencies`), the router leaves the installation mark before the error propagates, and nothing is registered: the checks and kinds are registered after the pass. ⚠ A **dotted route name** is not among the throws this pass can produce (#1763). `createRouter`, `add` and `replace` each refuse a definition whose own `name` carries a dot — with core's one message, `assertNoDottedRouteName`'s in `engine/validation/route-name.ts` — so the failure lands before any plugin exists and a second check here would be unreachable. The router is left in a clean state — no partial validation active. The error surfaces at the `usePlugin()` call site.
 
 ### The two diagnostics answer the predicates differently — on purpose (#1581)
 
@@ -372,8 +372,9 @@ it, `replace()` throws it and keeps the state on its old path, and
 | Combination                                                                   | Behavior                                                                                      | Location                                                                                                    |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `limits.warnListeners > limits.maxListeners` (and `maxListeners > 0`)         | `throw RangeError`                                                                            | `validators/options.ts::validateLimits`                                                                     |
-| Static `defaultRoute: "<name>"` that does not exist in the route tree         | `throw Error` with `[validation-plugin]` prefix                                               | Retrospective pass (`validationPlugin.ts`)                                                                  |
 | `DefaultRouteCallback` returning a name that does not exist in the route tree | `throw Error` with `[router.navigateToDefault]` prefix; `navigateToDefault()` rejects with it | Check at `navigateToDefault:route`, which core asks in `resolveDefault()` when `defaultRoute` is a callback |
+
+⚠ **A string `defaultRoute` is core's question (#3516).** `createRouter()` refuses one that names no route of its table, with this plugin and without it. A second ask at `usePlugin()` would refuse a router whose table has changed since and works.
 
 Callbacks are intentionally **not** probed at registration time — their return value depends on dependencies that may not be set yet. The check in `resolveDefault()` catches bad return values on the first actual use.
 

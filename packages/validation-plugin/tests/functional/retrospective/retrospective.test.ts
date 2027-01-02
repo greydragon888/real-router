@@ -15,7 +15,8 @@ import type { Options, Route, Router } from "@real-router/core";
  * cell here: a route without a name or with a non-string path, a forwardTo to a
  * route the table lacks, a forwardTo cycle or a chain past core's depth, a
  * forwardTo whose target the URL of its route cannot open, a parameter name a
- * route declares twice, and a falsy default bag, which core drops.
+ * route declares twice, a string defaultRoute to a route the table lacks, and a
+ * falsy default bag, which core drops.
  */
 function install(
   routes: Route[],
@@ -179,14 +180,6 @@ describe("a configured default route", () => {
     expect(() => install(routes, { defaultRoute: "" })).not.toThrow();
   });
 
-  it("refuses a name the tree does not hold, under the package name", () => {
-    expect(() => install(routes, { defaultRoute: "missing" })).toThrow(
-      new Error(
-        '[validation-plugin] defaultRoute resolved to non-existent route: "missing"',
-      ),
-    );
-  });
-
   it("a callback's answer is judged at navigateToDefault, naming that door", async () => {
     const router = install(routes, { defaultRoute: () => "missing" });
 
@@ -197,6 +190,20 @@ describe("a configured default route", () => {
         '[router.navigateToDefault] defaultRoute callback resolved to non-existent route: "missing"',
       ),
     );
+
+    router.stop();
+  });
+
+  it("leaves a callback's empty answer to core, and to core's words", async () => {
+    const router = install(routes, { defaultRoute: () => "" });
+
+    await router.start("/home");
+
+    await expect(router.navigateToDefault()).rejects.toMatchObject({
+      code: "ROUTE_NOT_FOUND",
+      message:
+        "[router.navigateToDefault] defaultRoute resolved to an empty name",
+    });
 
     router.stop();
   });

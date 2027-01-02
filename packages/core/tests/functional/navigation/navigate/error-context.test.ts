@@ -306,8 +306,8 @@ describe("router.navigate() - error context", () => {
           { defaultRoute: () => 42 as unknown as string },
           (r) => r.navigateToDefault(),
         ),
-        "navigateToDefault · names a missing route": await observe(
-          { defaultRoute: "ghost" },
+        "navigateToDefault · callback names a missing route": await observe(
+          { defaultRoute: () => "ghost" },
           (r) => r.navigateToDefault(),
         ),
         "navigate · names a missing route": await observe({}, (r) =>
@@ -332,7 +332,8 @@ describe("router.navigate() - error context", () => {
         "navigateToDefault · callback resolves a non-name":
           "(absent) · message explains",
         // A route WAS named. The field carries it, at all three doors.
-        "navigateToDefault · names a missing route": "ghost · message = code",
+        "navigateToDefault · callback names a missing route":
+          "ghost · message = code",
         "navigate · names a missing route": "ghost · message = code",
         "navigateToState · names a missing route": "ghost · message = code",
       });

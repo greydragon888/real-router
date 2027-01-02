@@ -736,10 +736,9 @@ describe("core/routes/clearRoutes", () => {
       // Routes cleared
       expect(getPluginApi(router).matchPath("/home")).toBeUndefined();
 
-      // Can add new routes and restart with new defaultRoute
-      // Issue #50: With two-phase start, we need a new router with new defaultRoute
-      // since the old defaultRoute ("home") no longer exists and setOption is removed
-      router = createTestRouter({ defaultRoute: "dashboard" });
+      // A router keeps the options it was created with, so another default is
+      // another router's; a callback names the route the next line adds.
+      router = createTestRouter({ defaultRoute: () => "dashboard" });
       routesApi = getRoutesApi(router);
       routesApi.add({ name: "dashboard", path: "/dashboard" });
       await router.start("/dashboard");

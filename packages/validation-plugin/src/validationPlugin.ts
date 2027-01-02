@@ -53,7 +53,6 @@ import {
   validateRoutePropertiesStore,
   validateDependenciesStructure,
   validateLimitsConsistency,
-  validateConfiguredDefaultRoute,
   validateResolvedDefaultRoute,
   warnOrphanedGuards,
 } from "./validators/retrospective";
@@ -224,10 +223,6 @@ export function validationPlugin<
         limits.maxDependencies,
       );
       validateOptions(options, "constructor (retrospective)");
-
-      if (typeof options.defaultRoute === "string") {
-        validateConfiguredDefaultRoute(options.defaultRoute, lookup);
-      }
     } catch (error) {
       INSTALLED.delete(router);
 

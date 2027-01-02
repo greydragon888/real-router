@@ -223,45 +223,24 @@ export function validateLimitsConsistency(
 // =============================================================================
 
 /**
- * Shared predicate; each door owns its own head, so no prefix travels as data.
- * An empty string means no default is configured, and names nothing to check.
- */
-function namesNoRoute(
-  routeName: unknown,
-  lookup: RouteLookup,
-): routeName is string {
-  return (
-    typeof routeName === "string" &&
-    routeName !== "" &&
-    !lookup.hasRoute(routeName)
-  );
-}
-
-/**
- * The retrospective pass, for a `defaultRoute` configured as a STRING. No call
- * reaches it — the sweep runs over a table that is already registered — so the
- * refusal names the package rather than a door.
- */
-export function validateConfiguredDefaultRoute(
-  routeName: unknown,
-  lookup: RouteLookup,
-): void {
-  if (namesNoRoute(routeName, lookup)) {
-    throw atValidationPlugin.plain`defaultRoute resolved to non-existent route: "${routeName}"`;
-  }
-}
-
-/**
  * The runtime pass, for a `defaultRoute` configured as a CALLBACK. Reached from
  * `navigateToDefault()` alone, so the caller made a call they can look up and the
  * refusal names it. It arrives as a rejected promise, as whatever
  * `navigateToDefault()` fails with does.
+ *
+ * ⚠ A STRING one is core's question, asked where the router is created (#3516).
+ * A second ask here would refuse a table that has changed since and works.
  */
 export function validateResolvedDefaultRoute(
   routeName: unknown,
   lookup: RouteLookup,
 ): void {
-  if (namesNoRoute(routeName, lookup)) {
+  // An empty answer is core's to refuse, in words of its own.
+  if (
+    typeof routeName === "string" &&
+    routeName !== "" &&
+    !lookup.hasRoute(routeName)
+  ) {
     throw atNavigateToDefault.plain`defaultRoute callback resolved to non-existent route: "${routeName}"`;
   }
 }
@@ -279,10 +258,10 @@ export function validateResolvedDefaultRoute(
  * application will add later, and the second is rare after boot.
  *
  * ⚠ **A warning, not a throw, unlike `validateResolvedDefaultRoute` one door
- * over.** A `defaultRoute` naming nothing is unusable, so that one throws. A
- * guard for a route added after `start()` is unusual but legitimate — the
- * capability above is not scoped to before-start — so this reports and steps
- * aside.
+ * over.** That one judges a name the router is about to open, which has to be
+ * there by then. A guard for a route added after `start()` is unusual but
+ * legitimate — the capability above is not scoped to before-start — so this
+ * reports and steps aside.
  *
  * ⚠ **EXTERNAL origins only.** A definition guard arrives attached to a route in
  * the config, so its name cannot be a typo by construction; reporting it would

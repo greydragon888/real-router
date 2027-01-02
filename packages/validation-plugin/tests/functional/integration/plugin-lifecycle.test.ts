@@ -107,14 +107,20 @@ describe("validationPlugin — lifecycle integration", () => {
   });
 
   it("retrospective rollback — a retrospective failure leaves no validation active (#1351 repoint)", () => {
-    // A `defaultRoute` that names no route is a RETROSPECTIVE-only failure: bare
+    // A dependency count over its limit is a RETROSPECTIVE-only failure: bare
     // core accepts it, the plugin rejects it on registration — the rollback
     // under test is about the failure, not about which rule produced it.
-    router = createRouter([{ name: "a", path: "/a" }], {
-      defaultRoute: "ghost",
-    });
+    const dependencies: object = { kept: 1, spare: 2 };
 
-    expect(() => router.usePlugin(validationPlugin())).toThrow(/ghost/);
+    router = createRouter(
+      [{ name: "a", path: "/a" }],
+      { limits: { maxDependencies: 1 } },
+      dependencies,
+    );
+
+    expect(() => router.usePlugin(validationPlugin())).toThrow(
+      /dependency count \(2\) exceeds/u,
+    );
 
     // The plugin registers its checks after the retrospective pass, so the
     // failed install registered none and `getDependency` answers as bare core.
@@ -124,7 +130,7 @@ describe("validationPlugin — lifecycle integration", () => {
 
     // Repaired, the router takes the install: a mark left held would refuse it
     // as VALIDATION_PLUGIN_ALREADY_INSTALLED.
-    getRoutesApi(router).add({ name: "ghost", path: "/ghost" });
+    getDependenciesApi(router).remove("spare" as never);
 
     expect(() => router.usePlugin(validationPlugin())).not.toThrow();
   });

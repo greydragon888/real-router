@@ -408,7 +408,8 @@ const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 ```typescript
 // api/cloneRouter.ts
 const routes = routeTreeToDefinitions(sourceStore.tree);
-const newRouter = new Router(routes, options, mergedDeps);
+const newRouter = new RouterClass(undefined, options, mergedDeps);
+// …then `routes` goes into the clone's store, under the base's root path
 ```
 
 Tree is read synchronously — no concurrency concerns in single-threaded JS.

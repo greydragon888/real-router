@@ -34,7 +34,7 @@ has been wrong at least once; the derivation is green or it is red.
 
 ## Invariant Guards (always active, no plugin required)
 
-Eleven, and the criterion for another is **(a)** silent corruption or **(b)** a
+Twelve, and the criterion for another is **(a)** silent corruption or **(b)** a
 deferred crash in a user-facing API. (The count is written as a cardinal, not an
 ordinal naming "the next one": an ordinal adds a second edit to every addition.)
 
@@ -116,6 +116,12 @@ InterceptableMethodMap]: K }` ties it to the type in both directions: a seam
   and a string's are `"0"`, `"1"`, … — names a router does not hold, so the
   loop assigns them. The predicate is `isPlainBag`, shared with the dependency
   door, so `Object.create(null)` is admitted at both and an array at neither.
+- **`createRouter(routes, { defaultRoute })`** — a string names a route of
+  `routes`, or the call throws (#3516), by criterion **(b)**: otherwise the
+  failure waits for `navigateToDefault()`, and core logs nothing for a call
+  nobody awaits. It is judged there and nowhere else. `navigateToDefault()`
+  meets a route that has left the table since, and asks a callback on every
+  call; a clone takes the base's default as it is.
 - **channel guard** — `params ∩ queryNames(name) ≠ ∅`: a key the route declares as
   a **query** param supplied in the **path** bag. A **detector, never a
   normaliser**, with two positions and deliberately different reactions:
@@ -181,6 +187,12 @@ else can (#789). `queryParams` IS in what that pass reads, so core stays
 neutral and the plugin names a mis-spelled option — the `⚠` in
 `src/namespaces/OptionsNamespace/adoption.ts` states that slot's side of this
 and names the test that pins the reach.
+
+⚑ **A string `defaultRoute` is the exception the owner made (#3516,
+2027-01-02).** The analyser reads it, and core could go on without refusing. A
+default that names no route where it is declared is a mistake at that line, as a
+static `forwardTo` is (#3063), and a route the table gets later has a spelling
+of its own, the callback.
 
 ⚠ **Neutral is not the same as silently broken.** What bare core prints on a
 value it cannot round-trip is still readable by core itself — its own

@@ -119,8 +119,13 @@ export interface Options<
   Dependencies extends DefaultDependencies = DefaultDependencies,
 > {
   /**
-   * Default route to navigate to on start.
-   * Empty string means no default route.
+   * The route `navigateToDefault()` opens; `start()` does not read it. An empty
+   * string configures none.
+   *
+   * A string names a route of the table passed to `createRouter()` beside it,
+   * and `createRouter()` throws when that table lacks the route. To name one the
+   * table gets later, pass a callback: `navigateToDefault()` asks it on every
+   * call.
    *
    * @default ""
    */

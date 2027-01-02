@@ -766,7 +766,7 @@ const BODY_DOORS: readonly (readonly [
   ],
   [
     "navigateToDefault() to a defaultRoute that does not exist",
-    { defaultRoute: "nope" },
+    { defaultRoute: () => "nope" },
     (router) => router.navigateToDefault(),
   ],
 ];
