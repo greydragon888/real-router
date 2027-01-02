@@ -135,6 +135,7 @@ describe("door total (#2303)", () => {
     "LoggerConfig",
     "RouteConfigUpdate",
     "Plugin",
+    "CloneOptions",
     // plugin option bags
     "BrowserPluginOptions",
     "HashPluginOptions",
@@ -169,43 +170,19 @@ describe("door total (#2303)", () => {
     "RequestLike",
   ]);
 
-  /** Shape name → every file of the tree that declares it at top level, sorted. */
-  function treeIndex(): Map<string, string[]> {
-    const index = new Map<string, string[]>();
-
-    for (const relative of [
-      ...new Set([
-        ...globSync("packages/*/src/**/*.ts", { cwd: ROOT }),
-        ...globSync("shared/*/**/*.ts", { cwd: ROOT }),
-      ]),
-    ].toSorted((a, b) => a.localeCompare(b))) {
-      for (const st of parse(path.join(ROOT, relative)).statements) {
-        if (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) {
-          const files = index.get(st.name.text) ?? [];
-
-          files.push(path.join(ROOT, relative));
-          index.set(st.name.text, files);
-        }
-      }
-    }
-
-    return index;
-  }
-
   /**
    * The fields of a shape, found rather than named.
    *
    * ⚑ A name declared more than once is read from every declaration a manifest
-   * publishes — six adapters' `UseRouteEnterOptions` are one door — and from
-   * the whole tree only when none is published. A first match would follow the
-   * order the glob walks the tree: core declares an `Options` of the query
-   * engine beside the router's, and only the router's is published.
+   * publishes — six adapters' `UseRouteEnterOptions` are one door — and from no
+   * other: core declares an `Options` of the query engine beside the router's,
+   * and only the router's is published.
    *
    * ⚠ A bag that extends another type fails here: its lexical members would
    * leave out what it inherits, and the count would be short in silence.
    */
   function shapeFields(name: string): string[] {
-    const files = compiled.published.get(name) ?? TREE.get(name) ?? [];
+    const files = compiled.published.get(name) ?? [];
 
     return [
       ...new Set(
@@ -266,7 +243,7 @@ describe("door total (#2303)", () => {
    */
   const AUGMENTED = augmentations(
     ROOT,
-    globSync("packages/*/src/**/*.ts", { cwd: ROOT }),
+    globSync(["packages/*/src/**/*.ts", "shared/*/**/*.ts"], { cwd: ROOT }),
   );
 
   /**
@@ -477,6 +454,7 @@ describe("door total (#2303)", () => {
     HydrationMark: "output",
     MemoryContext: "output",
     NavigationMeta: "output",
+    RestorableEntry: "output — `isState()` narrows a `history.state` to it",
     RscPayload: "output",
     // The platform adapters an application MAY implement and hand to a factory.
     // The parameter slot is the door and is counted; the interface is the
@@ -504,6 +482,7 @@ describe("door total (#2303)", () => {
     DismissableErrorSnapshot: "output",
     ErrorContext: "output",
     HttpStatusSink: "output — `createHttpStatusSink()` mints it",
+    NormalizedActiveOptions: "output — `normalizeActiveOptions()` mints it",
     RequestScope: "output",
     RouteContext: "output",
     RouteEnterContext: "output — handed TO the handler an application writes",
@@ -521,6 +500,7 @@ describe("door total (#2303)", () => {
     // Handed out by core or by `@real-router/sources`, counted as live members.
     RouterSource: "surface",
     RouteTree: "surface",
+    RouteTreeNode: "output — the part of core's `RouteTree` `RouteUtils` reads",
     // A component's props: counted by trace, as the `props: <component>` bucket.
     InkLinkProps: "component props",
     InkRouterProviderProps: "component props",
@@ -540,11 +520,14 @@ describe("door total (#2303)", () => {
     // Render plumbing: a component's own props, which the folder README puts
     // outside the census — none of them carries data into routing state.
     AwaitProps: "render plumbing",
+    ClientOnlyProps: "render plumbing",
     HttpStatusCodeProps: "render plumbing",
     HttpStatusProviderProps: "render plumbing",
     RouteViewMatchProps: "render plumbing",
     RouteViewSelfProps: "render plumbing",
     RouterErrorBoundaryProps: "render plumbing",
+    ServerOnlyProps: "render plumbing",
+    StreamedProps: "render plumbing",
     // The loader map an application supplies — counted as the factory
     // parameter it is passed through, not twice as its own type.
     DataLoaderTarget: "callback contract",
@@ -553,6 +536,7 @@ describe("door total (#2303)", () => {
     AnyOptions:
       "output — the erased view of `Options` that `getOptions` hands out",
     ReadonlyRoute: "output — the frozen view of `Route`",
+    RouteDefinition: "output — `validateRoute()` asserts that a route is one",
     RouterEvent: "output",
     SerializedRouterState: "output",
     TreeChangedEvent: "output",
@@ -568,6 +552,8 @@ describe("door total (#2303)", () => {
     createRouterPlugin: "takes core's own router, not an application value",
     internalDefect:
       "its members are CONSTRUCTORS, not doors — the unbracketed form names no door by design (#1845)",
+    InternalDefect: "the type of `internalDefect`",
+    Raiser: "output — `raiser()` mints it, and its members are CONSTRUCTORS",
   };
 
   function barrelNames(file: string, seen: Set<string>): string[] {
@@ -1046,10 +1032,11 @@ describe("door total (#2303)", () => {
         WHY_NOT[n].startsWith("handed-in contract"),
       ),
     ];
-    const program = ts.createProgram(
-      [...entries, ...shapeNames.flatMap((name) => TREE.get(name) ?? [])],
-      { ...parsed.options, noEmit: true, skipLibCheck: true },
-    );
+    const program = ts.createProgram(entries, {
+      ...parsed.options,
+      noEmit: true,
+      skipLibCheck: true,
+    });
     const checker = program.getTypeChecker();
     const out = new Set<string>();
     const publishedDeclarations = new Map<string, Set<ShapeDeclaration>>();
@@ -1122,30 +1109,16 @@ describe("door total (#2303)", () => {
     names: readonly string[],
     published: Map<string, Set<ShapeDeclaration>>,
   ): Record<string, Members> {
-    // An unpublished shape — `shared/dom-utils`' options — is read from the
-    // files of the tree that declare it, which are roots of the program.
-    const treeDeclarations = (name: string): ShapeDeclaration[] =>
-      (TREE.get(name) ?? []).flatMap(
-        (file) =>
-          program
-            .getSourceFile(file)
-            ?.statements.filter(
-              (st): st is ShapeDeclaration =>
-                (ts.isInterfaceDeclaration(st) ||
-                  ts.isTypeAliasDeclaration(st)) &&
-                st.name.text === name,
-            ) ?? [],
-      );
-
     const kinds: Record<string, Members> = {};
 
     for (const name of names) {
-      const declarations = [...(published.get(name) ?? treeDeclarations(name))];
+      const declarations = [...(published.get(name) ?? [])];
 
-      // ⚠ Anti-vacuum: a shape the checker cannot find would read as one with
-      // no required method — a bag by default.
+      // ⚑ What an application fills or hands in has a name it can import
+      // (#3454). ⚠ It is the anti-vacuum too: a shape the checker cannot find
+      // would read as one with no required method — a bag by default.
       if (declarations.length === 0) {
-        throw new Error(`no declaration found for ${name}`);
+        throw new Error(`no entry publishes ${name}`);
       }
 
       kinds[name] = membersOfShape(program.getTypeChecker(), declarations);
@@ -1240,6 +1213,7 @@ describe("door total (#2303)", () => {
     TreeChangedEvent: "callback — the handler `subscribeChanges` takes",
     State: "round-trip — handed back to `serializeRouterState`",
     HttpStatusSink: "round-trip — `createHttpStatusSink()` mints it",
+    RouteTreeNode: "round-trip — `PluginApi.getTree()` hands it out",
     Router: "round-trip — the instance core built, handed back",
     RouterLogger:
       "round-trip — `PluginApi.logger`, handed to `reportUnawaited`",
@@ -1265,9 +1239,7 @@ describe("door total (#2303)", () => {
       "excluded by decision — Angular builds a router rather than being handed one",
   };
 
-  // One parse of the tree, and the file's one program build —
-  // `checkerShapes` states what it costs.
-  const TREE = treeIndex();
+  // The file's one program build — `checkerShapes` states what it costs.
   const compiled = checkerShapes();
   const { buckets, union, overloads, traced } = census(compiled.inline);
   const sum = Object.values(buckets).reduce((a, b) => a + b.length, 0);
@@ -1315,7 +1287,7 @@ describe("door total (#2303)", () => {
     const react = new Set(
       fieldsOf(
         [path.join(ROOT, "packages/react/src/RouterProvider.tsx")],
-        "RouteProviderProps",
+        "RouterProviderProps",
       ),
     );
 
@@ -1326,7 +1298,7 @@ describe("door total (#2303)", () => {
     for (const adapter of ["preact", "solid"]) {
       const declared = fieldsOf(
         [path.join(ROOT, `packages/${adapter}/src/RouterProvider.tsx`)],
-        "RouteProviderProps",
+        "RouterProviderProps",
       );
 
       expect(declared.length, `${adapter} declares a provider`).toBeGreaterThan(
@@ -1536,7 +1508,7 @@ describe("door total (#2303)", () => {
         .map(([label]) => label),
     ).toStrictEqual([]);
 
-    expect(Object.keys(buckets)).toHaveLength(48);
+    expect(Object.keys(buckets)).toHaveLength(49);
   });
 
   it("no door is counted twice — the sum is a union", () => {
@@ -1554,6 +1526,7 @@ describe("door total (#2303)", () => {
       "Router facade": 18,
       "bag: ActiveRouteSourceOptions": 3,
       "bag: BrowserPluginOptions": 2,
+      "bag: CloneOptions": 2,
       "bag: HashPluginOptions": 3,
       "bag: HydrateRouterOptions": 1,
       "bag: InjectDeferredScriptsOptions": 3,
@@ -1605,6 +1578,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(266);
+    expect(union.size).toBe(268);
   });
 });

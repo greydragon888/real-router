@@ -79,12 +79,28 @@ const sourceJsx = {
   plugins: [nodeResolve({ extensions }), stripTypes()],
 };
 
+/**
+ * Puts back the `type` that rollup-plugin-dts drops from `export type { … } from`
+ * another package. Without it a class reads as a value, and an application
+ * imports a name the JS does not export.
+ *
+ * ⚠ It marks every re-export from another package: the entries re-export no
+ * value from one.
+ *
+ * workaround: revisit:2027-06-14
+ */
+const typeReExports = {
+  name: "type-re-exports",
+  renderChunk: (code) =>
+    code.replaceAll(/^export (\{[^}]*\} from )/gmu, "export type $1"),
+};
+
 /** Declaration bundles, from tsc's output, beside the JS they describe. */
 const dtsBundles = ["index", "ssr"].map((entry) => ({
   input: `dist/types/${entry}.d.ts`,
   output: { file: `dist/esm/${entry}.d.mts`, format: "es" },
   external,
-  plugins: [dts()],
+  plugins: [dts(), typeReExports],
 }));
 
 export default [compiledJs, sourceJsx, ...dtsBundles];

@@ -42,6 +42,8 @@ export {
   normalizeActiveOptions,
 } from "./normalizeActiveOptions";
 
+export type { NormalizedActiveOptions } from "./normalizeActiveOptions";
+
 export { canonicalJson } from "./canonicalJson";
 
 export { createRouteEnterGate } from "./createRouteEnterGate";

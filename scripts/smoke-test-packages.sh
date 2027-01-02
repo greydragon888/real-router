@@ -4,8 +4,9 @@ set -euo pipefail
 # Smoke test: pack all public packages, install from tarballs into
 # an isolated temp project, verify that every export resolves, check the
 # loader errors of @real-router/ssr-utils in its builds and copies, check that
-# the ES modules and the CommonJS files of core are one core, and check that
-# every CommonJS file runs as strict code.
+# the ES modules and the CommonJS files of core are one core, check that every
+# CommonJS file runs as strict code, and check that a library can give every
+# export a name of its own.
 #
 # Catches:
 # - Private packages leaking into dependencies (#413)
@@ -16,6 +17,8 @@ set -euo pipefail
 # - Copies of @real-router/core that do not know each other's routers and
 #   errors, or an output without the name of its sources (Phase 5)
 # - A CommonJS file that `require()` runs as sloppy code (Phase 6)
+# - An export whose type no entry exports, which a library that emits
+#   declarations cannot put under a name of its own (Phase 7)
 #
 # Usage: bash scripts/smoke-test-packages.sh
 
@@ -414,5 +417,38 @@ if ! (cd "$PROJECT_DIR" && CHECK="$REPO_ROOT/tsdown.base.cjs-strict.mjs" node --
 "); then
   echo ""
   echo "Smoke test FAILED — a CommonJS file is not strict code (Phase 6)"
+  exit 1
+fi
+
+echo ""
+echo "=== Phase 7: A library can name every export ==="
+
+# `export const AppRouter = RouterProvider;` in a library that emits
+# declarations makes TypeScript write the type of `AppRouter` into them, and it
+# refuses a type the library cannot import. The check is `unnameableExports` in
+# `scripts/nameable-exports.mjs`, run by the repository's TypeScript. It reads
+# the declarations alone, so it asks the packages Phase 3 cannot load too.
+#
+# ⚠ The installed packages move under a second `node_modules`, where the check
+# wants them, so a phase that reads them from `$PROJECT_DIR` goes above this one.
+STORE="$TEMP_DIR/node_modules/.store"
+LIBRARIES="$TEMP_DIR/libraries"
+mkdir -p "$STORE" "$LIBRARIES"
+mv "$PROJECT_DIR/node_modules" "$STORE/node_modules"
+if ! CHECK="$REPO_ROOT/scripts/nameable-exports.mjs" STORE="$STORE/node_modules" LIBRARIES="$LIBRARIES" node --input-type=module -e "
+  import { pathToFileURL } from 'node:url';
+
+  const { unnameableExports } = await import(pathToFileURL(process.env.CHECK).href);
+  const { checked, failures } = unnameableExports(process.env.STORE, process.env.LIBRARIES);
+  for (const failure of failures) {
+    console.log('  FAIL: ' + failure);
+  }
+  if (failures.length > 0) {
+    process.exit(1);
+  }
+  console.log('  ' + checked + ' exports, every one nameable');
+"; then
+  echo ""
+  echo "Smoke test FAILED — a library cannot name an export (Phase 7)"
   exit 1
 fi

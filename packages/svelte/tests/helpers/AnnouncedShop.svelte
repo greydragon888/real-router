@@ -3,8 +3,8 @@
 
   import AnnouncedShopPage from "./AnnouncedShopPage.svelte";
 
-  import type { RouteAnnouncerOptions } from "../../src/dom-utils";
   import type { Router } from "@real-router/core";
+  import type { RouteAnnouncerOptions } from "@real-router/svelte";
 
   const {
     router,

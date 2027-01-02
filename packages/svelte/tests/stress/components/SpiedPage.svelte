@@ -1,8 +1,8 @@
 <script lang="ts">
   import { RouterProvider } from "@real-router/svelte";
 
-  import type { ScrollSpyOptions } from "../../../src/dom-utils";
   import type { Router } from "@real-router/core";
+  import type { ScrollSpyOptions } from "@real-router/svelte";
 
   interface Props {
     router: Router;

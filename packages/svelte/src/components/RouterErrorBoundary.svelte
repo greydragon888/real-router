@@ -5,20 +5,9 @@
   import { useRouter } from "../composables/useRouter.svelte.js";
   import { createReactiveSource } from "../createReactiveSource.svelte.js";
 
-  import type { RouterError, State } from "@real-router/core";
-  import type { Snippet } from "svelte";
+  import type { RouterErrorBoundaryProps } from "../types.js";
 
-  interface Props {
-    children: Snippet;
-    fallback: Snippet<[RouterError | Error, () => void]>;
-    onError?: (
-      error: RouterError | Error,
-      toRoute: State | null,
-      fromRoute: State | null,
-    ) => void;
-  }
-
-  let { children, fallback, onError }: Props = $props();
+  let { children, fallback, onError }: RouterErrorBoundaryProps = $props();
 
   const router = useRouter();
   const snapshot = createReactiveSource(createDismissableError(router));

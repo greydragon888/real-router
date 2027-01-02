@@ -5,7 +5,12 @@ import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements } from "./helpers";
 import { Slot, useViewAnswers } from "./Slot";
 
-import type { RouteViewProps } from "./types";
+import type {
+  MatchProps,
+  NotFoundProps,
+  RouteViewProps,
+  SelfProps,
+} from "./types";
 import type { ReactElement } from "react";
 
 function RouteViewRoot({
@@ -91,11 +96,16 @@ function RouteViewRoot({
 
 RouteViewRoot.displayName = "RouteView";
 
-export const RouteView = Object.assign(RouteViewRoot, {
-  Match,
-  Self,
-  NotFound,
-});
+// Not `FC`: its `displayName` is optional, and its result is wider.
+type Named<Component> = Component & { displayName: string };
+
+export const RouteView: Named<
+  (props: RouteViewProps) => ReactElement | null
+> & {
+  Match: Named<(props: MatchProps) => null>;
+  Self: Named<(props: SelfProps) => null>;
+  NotFound: Named<(props: NotFoundProps) => null>;
+} = Object.assign(RouteViewRoot, { Match, Self, NotFound });
 
 export type {
   RouteViewProps,

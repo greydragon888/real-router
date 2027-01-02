@@ -15,6 +15,8 @@ export type { Browser } from "./browser-env";
 // Type guards
 export { isStateStrict as isState } from "./browser-env/state-guard";
 
+export type { RestorableEntry } from "./browser-env/state-guard";
+
 /**
  * Module augmentation for real-router.
  * Extends Router interface with hash plugin methods.

@@ -57,10 +57,10 @@ Bundle cost is ≈ 0 thanks to `"sideEffects": false` + tree-shaking — the spl
 
 Server Components can import **types only** from `@real-router/react`. Hooks, components, and `RouterProvider` are client-only and intentionally excluded from the `react-server` resolution. Re-exported types:
 
-- DOM types: `LinkProps`, `DirectionTracker`
-- Hook option/handler types: `UseRouteExitOptions` / `RouteExitContext` / `RouteExitHandler`, `UseRouteEnterOptions` / `RouteEnterContext` / `RouteEnterHandler`
+- DOM types: `LinkProps`, `DirectionTracker`, `RouterProviderProps` with the option types it names: `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions`
+- Hook types: `RouteContext` (what `useRoute` and `useRouteNode` return), `UseRouteExitOptions` / `RouteExitContext` / `RouteExitHandler`, `UseRouteEnterOptions` / `RouteEnterContext` / `RouteEnterHandler`
 - Component prop types: `RouteViewProps` / `RouteViewMatchProps` / `RouteViewSelfProps` / `RouteViewNotFoundProps`, `RouterErrorBoundaryProps`
-- Re-exported from peers: `Navigator` (from `@real-router/core`), `RouterTransitionSnapshot` (from `@real-router/sources`)
+- Re-exported from other packages: `Navigator` (from `@real-router/core`), `RouteUtils` (from `@real-router/route-utils`), `RouterTransitionSnapshot` (from `@real-router/sources`)
 
 Implemented in `src/index.react-server.ts`. Mirrors the thin re-export pattern from [TanStack Router PR #7183](https://github.com/TanStack/router/pull/7183) and `react-router@7.x`. Future server-safe utilities (pure functions without React state) can be added here without breaking the contract. Runtime behavior on Server Component import: empty module — bundler can tree-shake the import statement entirely. **Per-request data fetching uses `@real-router/rsc-server-plugin`** (Variant B `state.context.rsc: ReactNode`), not this entry. See [RSC Integration wiki guide](https://github.com/greydragon888/real-router/wiki/RSC-Integration).
 

@@ -82,6 +82,7 @@ export const TOOLING = new Set([
   "fixture-isolation",
   "loader-error-identity",
   "lockfile-downgrades",
+  "nameable-exports",
   "node-pin",
   "overrides-plan",
   "pre-push-guard",

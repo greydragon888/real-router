@@ -25,7 +25,7 @@ const NOOP_INSTANCE: { destroy: () => void } = Object.freeze({
   },
 });
 
-export type ScrollRestorationMode = "restore" | "top" | "native";
+type ScrollRestorationMode = "restore" | "top" | "native";
 
 export interface ScrollRestorationOptions {
   mode?: ScrollRestorationMode | undefined;

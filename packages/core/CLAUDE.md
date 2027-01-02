@@ -682,7 +682,7 @@ Validation changes go in `@real-router/validation-plugin`'s
 | Kind                     | Location                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------- |
 | Shared public types      | `src/types/` — the `types/index.ts` barrel IS the `/types` subpath and the augmentation declaration-site |
-| Public types of a module | beside the module, published by the root, `/api` or `/validation` (below)                                |
+| Public types of a module | beside the module, published by the root, `/api`, `/utils` or `/validation` (below)                      |
 | Core-internal types      | `src/types/internal.ts` (`RouterEventMap`, `Limits`) — deliberately NOT re-exported                      |
 | Namespace-internal types | `namespaces/XxxNamespace/types.ts`                                                                       |
 
@@ -691,9 +691,11 @@ The barrel publishes every name a `.ts` file under `src/types/` declares,
 it. Besides the root's `Router` / `RouterError` classes (the Gotcha below), the
 public types declared beside their module are `RouteTree`
 (`engine/builder/types.ts`) and `Constants` / `ErrorCodes` (`constants.ts`),
-which the root publishes; `/api`'s own `PluginApi` (`api/types.ts`); and
-`Matcher` (`engine/createMatcher.ts`), which `/validation` publishes with
-`RouteTree`. The same census pins each entry's exports by name.
+which the root publishes; `/api`'s own `PluginApi` (`api/types.ts`) and
+`CloneOptions` (`api/cloneRouter.ts`); `/utils`'s `Raiser`, `Receiver` and
+`InternalDefect` (`RouterError.ts`); and `Matcher` (`engine/createMatcher.ts`),
+which `/validation` publishes with `RouteTree` and `RouteDefinition`
+(`engine/builder/types.ts`). The same census pins each entry's exports by name.
 
 ⚠ **Augmentation invariant.** The augment-target interfaces (`StateContext`,
 `NavigationOptions`) are declared **lexically in `types/index.ts`**, and nowhere

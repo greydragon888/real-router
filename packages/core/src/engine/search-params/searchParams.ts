@@ -11,6 +11,7 @@ import { putField } from "../../utils/ingest";
 import { decode, decodeValue } from "./decode";
 import { encode, makeOptions } from "./encode";
 
+import type { QueryParamsOptions } from "../../types";
 import type { OptionsWithStrategies } from "./encode";
 import type { ResolvedStrategies } from "./strategies";
 import type { Options } from "./types";
@@ -442,7 +443,7 @@ export const build = (
 export const printsNoQueryKey = (
   key: string,
   value: unknown,
-  opts?: Options,
+  opts?: QueryParamsOptions,
 ): boolean => {
   const options = makeOptions(opts);
 

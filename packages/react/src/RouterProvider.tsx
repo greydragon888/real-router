@@ -19,7 +19,7 @@ import type {
 import type { Router } from "@real-router/core";
 import type { FC, ReactNode } from "react";
 
-export interface RouteProviderProps {
+export interface RouterProviderProps {
   router: Router;
   children: ReactNode;
   announceNavigation?: boolean | RouteAnnouncerOptions;
@@ -35,7 +35,7 @@ export interface RouteProviderProps {
  * imports live here (not in the core) so terminal targets that compose only the
  * core never pull the dom-utils implementation into their chunk (#800).
  */
-export const RouterProvider: FC<RouteProviderProps> = ({
+export const RouterProvider: FC<RouterProviderProps> = ({
   router,
   children,
   announceNavigation,

@@ -14,9 +14,14 @@ import {
 import type { Page } from "../../page";
 import type { RouteViewMarker } from "./components";
 import type { RouteViewWinner } from "./helpers";
-import type { RouteViewProps } from "./types";
+import type {
+  MatchProps,
+  NotFoundProps,
+  RouteViewProps,
+  SelfProps,
+} from "./types";
 import type { JSX } from "@solidjs/web";
-import type { Accessor } from "solid-js";
+import type { Accessor, Component } from "solid-js";
 
 function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
   const nodeName = untrack(() => props.nodeName);
@@ -114,11 +119,13 @@ function RouteViewRoot(props: Readonly<RouteViewProps>): JSX.Element {
 
 RouteViewRoot.displayName = "RouteView";
 
-export const RouteView = Object.assign(RouteViewRoot, {
-  Match,
-  Self,
-  NotFound,
-});
+type Named<Props extends object> = Component<Props> & { displayName: string };
+
+export const RouteView: Named<RouteViewProps> & {
+  Match: Named<MatchProps>;
+  Self: Named<SelfProps>;
+  NotFound: Named<NotFoundProps>;
+} = Object.assign(RouteViewRoot, { Match, Self, NotFound });
 
 export type {
   RouteViewProps,

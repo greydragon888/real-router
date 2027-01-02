@@ -40,7 +40,7 @@ import type { FunctionComponent, ComponentChildren } from "preact";
 // The page has one `Suspense`, for the parts outside the provider as well.
 mendSuspense(Suspense);
 
-export interface RouteProviderProps {
+export interface RouterProviderProps {
   router: Router;
   children: ComponentChildren;
   announceNavigation?: boolean | RouteAnnouncerOptions;
@@ -49,7 +49,7 @@ export interface RouteProviderProps {
   viewTransitions?: boolean;
 }
 
-export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
+export const RouterProvider: FunctionComponent<RouterProviderProps> = ({
   router,
   children,
   announceNavigation,

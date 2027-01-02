@@ -246,12 +246,18 @@ describe("reachability census (#2303)", () => {
         "getPluginApi",
         "getRoutesApi",
       ],
-      types: ["DependenciesApi", "LifecycleApi", "PluginApi", "RoutesApi"],
+      types: [
+        "CloneOptions",
+        "DependenciesApi",
+        "LifecycleApi",
+        "PluginApi",
+        "RoutesApi",
+      ],
       stars: [],
     });
   });
 
-  it("/utils — eight discipline primitives, the no-op published plugins import, no types", () => {
+  it("/utils — eight discipline primitives, the no-op published plugins import, the types of the raisers", () => {
     expect(exportsOf(SUBPATHS[3].file)).toStrictEqual({
       values: [
         "adoptChannel",
@@ -264,7 +270,7 @@ describe("reachability census (#2303)", () => {
         "raiser",
         "reportUnawaited",
       ],
-      types: [],
+      types: ["InternalDefect", "Raiser", "Receiver"],
       stars: [],
     });
   });
@@ -278,7 +284,7 @@ describe("reachability census (#2303)", () => {
         "printsNoQueryKey",
         "validateRoute",
       ],
-      types: ["Matcher", "RouteTree"],
+      types: ["Matcher", "RouteDefinition", "RouteTree"],
       stars: [],
     });
   });
@@ -713,6 +719,33 @@ describe("reachability census (#2303)", () => {
       Browser: ["@real-router/browser-plugin", "@real-router/hash-plugin"],
       DeferredPayload: ["@real-router/ssr-data-plugin"],
       DirectionTracker: [
+        "@real-router/angular",
+        "@real-router/preact",
+        "@real-router/react",
+        "@real-router/solid",
+        "@real-router/svelte",
+        "@real-router/vue",
+      ],
+      RestorableEntry: [
+        "@real-router/browser-plugin",
+        "@real-router/hash-plugin",
+      ],
+      RouteAnnouncerOptions: [
+        "@real-router/preact",
+        "@real-router/react",
+        "@real-router/solid",
+        "@real-router/svelte",
+        "@real-router/vue",
+      ],
+      ScrollRestorationOptions: [
+        "@real-router/angular",
+        "@real-router/preact",
+        "@real-router/react",
+        "@real-router/solid",
+        "@real-router/svelte",
+        "@real-router/vue",
+      ],
+      ScrollSpyOptions: [
         "@real-router/angular",
         "@real-router/preact",
         "@real-router/react",

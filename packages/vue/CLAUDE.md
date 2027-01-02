@@ -166,6 +166,8 @@ A fifth, `PageKey`, is `@internal` as well: the page that a component is on, for
 | `RouteViewProps` / `RouteViewMatchProps` / `RouteViewSelfProps` / `RouteViewNotFoundProps` | Type         | RouteView component props                                                |
 | `RouteContext<P>`                                                                          | Type         | Shape of `RouteKey` inject value — `{ navigator, route, previousRoute }` |
 | `RouterErrorBoundaryProps`                                                                 | Type         | Props for `<RouterErrorBoundary>`                                        |
+| `RouteAnnouncerOptions` / `ScrollRestorationOptions` / `ScrollSpyOptions`                  | Type         | What the option props of `<RouterProvider>` take                         |
+| `RouteUtils` re-export                                                                     | Type         | From `@real-router/route-utils`: what `useRouteUtils()` returns          |
 
 ## Differences from React, Preact, and Solid Adapters
 
