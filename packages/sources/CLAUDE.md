@@ -26,7 +26,7 @@
 
 | Export | Purpose |
 |--------|---------|
-| `DEFAULT_ACTIVE_OPTIONS` | Frozen `{ strict: false, ignoreQueryParams: true }` |
+| `DEFAULT_ACTIVE_OPTIONS` | Frozen `{ strict: false, ignoreQueryParams: true, hash: undefined }` |
 | `normalizeActiveOptions(opts?)` | Fills missing fields with defaults |
 | `canonicalJson(value)` | Cache-key builder: the bag's keys sorted, each value spelled as core compares it (#2905) |
 
@@ -50,6 +50,7 @@ Framework-agnostic route-window guards shared by every adapter's `useRouteEnter`
 | `RouterErrorSnapshot` | Error state (`error`, `toRoute`, `fromRoute`, `version`) |
 | `DismissableErrorSnapshot` | Same as above + `resetError: () => void` |
 | `ActiveRouteSourceOptions` | `{ strict?, ignoreQueryParams?, hash? }` |
+| `NormalizedActiveOptions`  | `{ strict, ignoreQueryParams, hash }`, all three present: what `normalizeActiveOptions()` returns |
 | `ActiveNameSelector` | Interface of `createActiveNameSelector` return (`subscribe`, `isActive`, `destroy`) |
 | `RouteEnterContext` / `RouteEnterGate` | `createRouteEnterGate` context (`{ route, previousRoute }`, both non-nullable `State`) + the returned gate closure type |
 | `RouteExitContext` / `UseRouteExitOptions` | `guardLeaveListener` context (`{ route, nextRoute, signal }`) + options (`{ skipSameRoute? }`). Deliberately re-state core `LeaveState`'s shape under the adapter-canonical names so adapters can re-export them verbatim |

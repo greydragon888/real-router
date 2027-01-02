@@ -24,7 +24,7 @@ import type { SubscribeState } from "@real-router/core/types";
 import type { JSX } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 
-export interface RouteProviderProps {
+export interface RouterProviderProps {
   router: Router;
   announceNavigation?: boolean | RouteAnnouncerOptions;
   scrollRestoration?: ScrollRestorationOptions;
@@ -90,7 +90,7 @@ function copyAnnouncerOptions({
 }
 
 export function RouterProvider(
-  props: ParentProps<RouteProviderProps>,
+  props: ParentProps<RouterProviderProps>,
 ): JSX.Element {
   const router = untrack(() => props.router);
   const navigator = getNavigator(router);
@@ -113,7 +113,7 @@ export function RouterProvider(
   // What the app gives now: the announcer asks for it in a later frame
   // (#3335). The effect is made here, for nothing reactive can be created in
   // `onSettled`.
-  const readAnnouncer = (): RouteProviderProps["announceNavigation"] => {
+  const readAnnouncer = (): RouterProviderProps["announceNavigation"] => {
     const given = props.announceNavigation;
 
     return !given || given === true ? given : copyAnnouncerOptions(given);

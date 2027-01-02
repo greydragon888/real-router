@@ -10,9 +10,7 @@ export { default as ClientOnly } from "./components/ClientOnly.svelte";
 
 export { default as ServerOnly } from "./components/ServerOnly.svelte";
 
-export { default as Await } from "./components/Await.svelte";
-
-export { default as Streamed } from "./components/Streamed.svelte";
+export { Await, Streamed } from "./components/generic.js";
 
 export { default as HttpStatusCode } from "./components/HttpStatusCode.svelte";
 
@@ -25,4 +23,18 @@ export { useDeferred } from "./composables/useDeferred.svelte.js";
 export { createHttpStatusSink } from "./utils/createHttpStatusSink.js";
 
 // Types
+export type {
+  AwaitComponent,
+  StreamedComponent,
+} from "./components/generic.js";
+
+export type {
+  ClientOnlyProps,
+  ServerOnlyProps,
+  AwaitProps,
+  StreamedProps,
+  HttpStatusCodeProps,
+  HttpStatusProviderProps,
+} from "./types.js";
+
 export type { HttpStatusSink } from "./utils/createHttpStatusSink.js";

@@ -42,7 +42,11 @@ export { RealLinkActive } from "./directives/RealLinkActive";
 
 export { createDirectionTracker } from "./dom-utils";
 
-export type { DirectionTracker } from "./dom-utils";
+export type {
+  DirectionTracker,
+  ScrollRestorationOptions,
+  ScrollSpyOptions,
+} from "./dom-utils";
 
 export type { RouteSignals, ErrorContext } from "./types";
 
@@ -53,3 +57,5 @@ export type {
 } from "@real-router/sources";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";

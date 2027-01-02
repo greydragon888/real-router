@@ -83,6 +83,9 @@ export { freezeThrownError } from "./RouterError";
  */
 export { internalDefect, raiser } from "./RouterError";
 
+/** What the two are typed by, so a plugin can export a raiser of its own. */
+export type { InternalDefect, Raiser, Receiver } from "./RouterError";
+
 /**
  * **THENABLE (#3109)** — a callback may return a thenable whatever its type
  * declares, and its rejection is the callback failing. The rule: read `then`

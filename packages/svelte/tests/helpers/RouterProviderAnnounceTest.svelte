@@ -1,8 +1,8 @@
 <script lang="ts">
   import { RouterProvider } from "@real-router/svelte";
 
-  import type { RouteAnnouncerOptions } from "../../src/dom-utils";
   import type { Router } from "@real-router/core";
+  import type { RouteAnnouncerOptions } from "@real-router/svelte";
 
   let {
     router,

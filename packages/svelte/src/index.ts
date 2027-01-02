@@ -38,9 +38,18 @@ export { ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY } from "./context.js";
 export { createDirectionTracker } from "./dom-utils/index.js";
 
 // Types
-export type { LinkProps, RouteContext } from "./types.js";
+export type {
+  LinkProps,
+  RouteContext,
+  RouterErrorBoundaryProps,
+} from "./types.js";
 
-export type { DirectionTracker } from "./dom-utils/index.js";
+export type {
+  DirectionTracker,
+  RouteAnnouncerOptions,
+  ScrollRestorationOptions,
+  ScrollSpyOptions,
+} from "./dom-utils/index.js";
 
 export type {
   RouteExitContext,
@@ -55,6 +64,8 @@ export type {
 } from "./composables/useRouteEnter.svelte.js";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";
 
 export type {
   RouterTransitionSnapshot,

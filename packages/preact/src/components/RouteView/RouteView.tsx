@@ -7,7 +7,12 @@ import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements, getSlotKey } from "./helpers";
 
 import type { Page } from "../../context";
-import type { RouteViewProps } from "./types";
+import type {
+  MatchProps,
+  NotFoundProps,
+  RouteViewProps,
+  SelfProps,
+} from "./types";
 import type { VNode } from "preact";
 
 function RouteViewRoot({
@@ -77,11 +82,14 @@ function RouteViewRoot({
 
 RouteViewRoot.displayName = "RouteView";
 
-export const RouteView = Object.assign(RouteViewRoot, {
-  Match,
-  Self,
-  NotFound,
-});
+// Not `FunctionComponent`: its `displayName` is optional, and its result is wider.
+type Named<Component> = Component & { displayName: string };
+
+export const RouteView: Named<(props: RouteViewProps) => VNode | null> & {
+  Match: Named<(props: MatchProps) => null>;
+  Self: Named<(props: SelfProps) => null>;
+  NotFound: Named<(props: NotFoundProps) => null>;
+} = Object.assign(RouteViewRoot, { Match, Self, NotFound });
 
 export type {
   RouteViewProps,

@@ -1,12 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { ClientOnlyProps } from "../types.js";
 
-  interface Props {
-    children: Snippet;
-    fallback?: Snippet;
-  }
-
-  let { children, fallback }: Props = $props();
+  let { children, fallback }: ClientOnlyProps = $props();
 
   // eslint-disable-next-line svelte/prefer-writable-derived -- `$effect` runs only in the browser after mount; a `$derived` would be true on the server too
   let mounted = $state(false);

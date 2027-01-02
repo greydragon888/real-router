@@ -29,6 +29,8 @@ export { useRouteEnter } from "./hooks/useRouteEnter";
 // Types
 export type { InkLinkProps, InkRouterProviderProps } from "./ink-types";
 
+export type { RouteContext } from "./types";
+
 export type {
   RouteExitContext,
   RouteExitHandler,
@@ -51,5 +53,7 @@ export type {
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";
 
 export type { RouterTransitionSnapshot } from "@real-router/sources";

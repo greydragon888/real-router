@@ -10,4 +10,4 @@ export {
 
 export { areRoutesRelated } from "./routeRelation.js";
 
-export type { SegmentTestFunction } from "./types.js";
+export type { RouteTreeNode, SegmentTestFunction } from "./types.js";

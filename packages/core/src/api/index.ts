@@ -8,6 +8,8 @@ export { getLifecycleApi } from "./getLifecycleApi";
 
 export { cloneRouter } from "./cloneRouter";
 
+export type { CloneOptions } from "./cloneRouter";
+
 export type {
   PluginApi,
   RoutesApi,

@@ -17,7 +17,7 @@ Two entry points via `package.json` `exports` — main + `/ssr` subpath (mirrors
 
 ```
 @real-router/svelte        →  src/index.ts  →  Client API (Svelte 5.63.0+)
-@real-router/svelte/ssr    →  src/ssr.ts    →  SSR-feature surface (8 exports)
+@real-router/svelte/ssr    →  src/ssr.ts    →  SSR-feature surface (8 exports and their types)
 ```
 
 The minimum peer dependency is Svelte 5.63.0. `RouteView` depends on when Svelte runs a block again, which has changed several times within Svelte 5, and its page switch is written for that release and later.
@@ -39,7 +39,8 @@ dist/
 │   │   ├── Streamed.svelte            # /ssr
 │   │   ├── Await.svelte               # /ssr
 │   │   ├── HttpStatusCode.svelte      # /ssr
-│   │   └── HttpStatusProvider.svelte  # /ssr
+│   │   ├── HttpStatusProvider.svelte  # /ssr
+│   │   └── generic.js                 # /ssr
 │   ├── composables/
 │   │   ├── useRouter.svelte.js
 │   │   ├── useNavigator.svelte.js
@@ -68,7 +69,7 @@ Unlike tsdown (which bundles into a single file), `svelte-package` outputs indiv
 ```
 src/
 ├── index.ts                              # Main entry — client API
-├── ssr.ts                                # /ssr subpath — 8 SSR-feature exports
+├── ssr.ts                                # /ssr subpath — 8 SSR-feature exports and their types
 ├── RouterProvider.svelte                 # Context provider — wires router to Svelte tree
 ├── context.ts                            # Four string context keys (ROUTER_KEY, NAVIGATOR_KEY, ROUTE_KEY, HTTP_STATUS_KEY — last is internal)
 ├── page.svelte.ts                        # Internal — the page that a component is on, for useRouteExit
@@ -108,7 +109,8 @@ src/
     ├── Streamed.svelte                   # /ssr — alias for {#await} block
     ├── Await.svelte                      # /ssr — reads useDeferred(name) via {#await}
     ├── HttpStatusCode.svelte             # /ssr — writes sink.code at component init
-    └── HttpStatusProvider.svelte         # /ssr — provides HttpStatusSink via setContext
+    ├── HttpStatusProvider.svelte         # /ssr — provides HttpStatusSink via setContext
+    └── generic.ts                        # /ssr — <Await> and <Streamed> under types with a name, for a library's declarations
 ```
 
 **File extension conventions:**

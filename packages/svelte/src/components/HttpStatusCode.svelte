@@ -42,14 +42,10 @@
 
   import { HTTP_STATUS_KEY } from "../context.js";
 
+  import type { HttpStatusCodeProps } from "../types.js";
   import type { HttpStatusSink } from "../utils/createHttpStatusSink.js";
 
-  interface Props {
-    /** HTTP status to apply to the response. Common values: 404, 410, 451, 503. */
-    code: number;
-  }
-
-  let { code }: Props = $props();
+  let { code }: HttpStatusCodeProps = $props();
 
   const sink = getContext<HttpStatusSink | undefined>(HTTP_STATUS_KEY);
 

@@ -6826,6 +6826,8 @@ The utility is **opt-in** (`undefined` = off), so users who don't want restorati
 
 ### Why Not Expose `ScrollRestorationOptions` from Adapter Roots
 
+> **Superseded (2027-01-02, #3454).** Every adapter exports the option types of its provider: see "A library can give every export a name of its own".
+
 `RouteAnnouncerOptions` is already not re-exported from any adapter's public entry (`RouterProvider` prop-type inference covers consumer needs). `ScrollRestorationOptions` follows the same convention. If users ask, we promote in a later minor.
 
 ## safeParseUrl — scheme-agnostic parser (#496)
@@ -21323,7 +21325,7 @@ The defect was worked around three times before. #2155 ignored the rule of `attw
 
 - `dist` before and after: the same 78 files, and only relative specifiers differ. The types under `bundler` are the same, and so are the bytes of the bundle that CodSpeed measures.
 - The extensions on the layout of `@sveltejs/package` 3 leave all 11 components at Svelte's `LegacyComponentType`, so the fix stands on version 4.
-- What `any` let through is an error now, as it is under `bundler`. One case is correct code: a library with `declaration: true` that exports a component as a value of its own, or a wrapper of a composable, and writes no type for it; a re-export does not fail. Of the 26 value exports `RouterProvider` (TS2883) and seven components (TS4023) fail in any layout, since no entry exports their prop types. Five more fail under pnpm (TS2883) where the library does not name the package that holds the type, in an import or among its `dependencies` or `peerDependencies`: `useRouteUtils` for `@real-router/route-utils`, and `Link`, `useRouter`, `useRoute` and `useRouteNode` for `@real-router/core`. 0.29.0 fails on the same 13 under `bundler`, and an annotation cures each. The other adapters have the gap too (#3454).
+- What `any` let through is an error now, as it is under `bundler`. One case is correct code: a library with `declaration: true` that exports a component as a value of its own, or a wrapper of a composable, and writes no type for it; a re-export does not fail. Of the 26 value exports `RouterProvider` (TS2883) and seven components (TS4023) fail in any layout, since no entry exports their prop types. Five more fail under pnpm (TS2883) where the library does not name the package that holds the type, in an import or among its `dependencies` or `peerDependencies`: `useRouteUtils` for `@real-router/route-utils`, and `Link`, `useRouter`, `useRoute` and `useRouteNode` for `@real-router/core`. 0.29.0 fails on the same 13 under `bundler`, and an annotation cures each. The other adapters have the gap too (#3454). **Updated (2027-01-02):** the entries export these types, and Phase 7 of the smoke test holds it: see "A library can give every export a name of its own".
 - The other 22 published packages have no such import in their JavaScript and lose no type under `nodenext`. `solid` has them in the declarations of `dist/types`, which its `exports` do not reach.
 - Vite 8.4.4, Rollup 5.2.1, esbuild 0.28.2 and Rsbuild 2.3.10 build the application with each of the three.
 
@@ -22602,3 +22604,55 @@ A visitor on `/list` clicks the link to `/report`, whose guard asks the server. 
 - **`canNavigateTo()` runs the guards, redirects included.** So a button on `/cart` that asks `canNavigateTo("checkout")` on every render, beside a guard of `/checkout` that sends to `/cart`, cancels the navigation in flight. A guard that sends to another page takes the visitor there from the same question, with this change and without it.
 - **The second move of `completeHydration()` is its last.** A call for the page shown made during that one rejects the promise with `CANCELLED`. The router then stays on the server's page under the address the browser opened, and the step writes its `warn`.
 - **The step takes any refused call for a newer one,** since no event says which refusal cancelled. A guard that cancels the step's move quietly is asked once more when a call was refused while it decided, one for an unknown route, say. The step ends the same way.
+
+## A library can give every export a name of its own (#3454, 2027-01-02)
+
+### Problem
+
+A library that wraps the router for its applications puts our exports under names of its own, and it emits declarations:
+
+```ts
+export const AppRouter = RouterProvider; // TS4023, 'RouteProviderProps'
+export const useUtils = () => useRouteUtils(); // TS2883, 'RouteUtils'
+```
+
+TypeScript writes the types of the two into the library's `.d.ts`. A type alias it can write out in full. An interface or a class it writes by name, and the library has to be able to import that name from a package it lists. No entry of `@real-router/react` exported `RouteProviderProps`, and `RouteUtils` was exported by `@real-router/route-utils` alone, which such a library does not list. So the library did not build, and its code was correct.
+
+The check below counts 55 such refusals in the packages before this change: 38 of their 268 value exports, in 11 of the 23 packages.
+
+### Solution
+
+- **An entry exports every type that its values show.** The adapters gain `RouteUtils`, the option types of `RouterProvider` and the props and results of their own; `/ink` gains `RouteUtils` and `RouteContext`. Beside them: `CloneOptions` in core's `/api`, `Raiser`, `Receiver` and `InternalDefect` in `/utils`, `RouteDefinition` in `/validation`, `RestorableEntry` in browser-plugin and hash-plugin, `RouteTreeNode` in route-utils, `NormalizedActiveOptions` in sources. No name went, and no type narrowed: each export was compared with the released one both ways. Outside svelte no JavaScript changed but the hash of the sources that core carries.
+- `RouteProviderProps` of react, preact and solid is `RouterProviderProps`, after the component. No entry had published the old name.
+- `RouteView` of react, preact and solid has a written type. What TypeScript infers of the `Object.assign` shows the four functions inside the module. The written one is as exact: `FC` would make `displayName` optional and widen the result.
+- `printsNoQueryKey` of `/validation` takes the public `QueryParamsOptions`, and not the `Options` of the query engine.
+- svelte declares an interface for the props of a component in `src/types.ts`: one of a `<script>` is exported by no file. `<Await>` and `<Streamed>` go out through `src/components/generic.ts`.
+- solid puts the `type` back in its declarations, in `rollup.config.mjs`. rollup-plugin-dts 6.5.1 writes `export type { RouteUtils } from "@real-router/route-utils"` without it, so the class read as a value that the JavaScript does not export.
+- **The check** is `scripts/nameable-exports.mjs`, and Phase 7 of the smoke test runs it over the packed packages. It makes a library for each package, puts every value export of each entry under a name of the library's own and asks TypeScript for the declarations. A function goes through a helper of the library, as through a HOC, and shows what it takes, returns or guards. `scripts/tests/nameable-exports.test.mjs` holds each line it reports.
+
+### Why
+
+- **The packed declarations are asked, and not the source.** A name can be exported by its module and by no entry, sit in a file that two entries share, or belong to another package, and the packed declarations alone show which. A lint rule reads one file. API Extractor, which reads a whole entry, found one missing name in react and none in svelte.
+- **Every part of that library is there for a refusal it would miss or invent.** Measured on the packages before the change, where it finds 55, and after it, where it finds none:
+
+| without | the check |
+| --- | --- |
+| a second `node_modules` above the packages, as pnpm lays them out | finds 48 of 55: TypeScript names a package that the library does not list |
+| the helper for a function | finds 43 of 55: `typeof useRouteUtils` shows no type |
+| the import of core's root | invents 2: `cloneRouter` and `freezeThrownError` show classes that only the root exports, and TypeScript looks for a name in the modules it has loaded |
+| the `dependencies` of the library, or the peers among them | invents 50 |
+| the `@types` of the peers | invents 1, for React's |
+| an exception for TS1362 | invents 7: `RouteUtils`, which the entries export as a type |
+
+- **A function is asked for what it takes and guards, too.** The report had the results alone. `withTheme(RouterProvider)` in a Solid library was refused for the props, and a wrapper of `isState` for `RestorableEntry`, which the wiki names.
+- **An export, and not a type alias in place of the interface.** TypeScript writes an alias out, so no entry would need a new name. But 15 declarations would go against `consistent-type-definitions`, a class such as `RouteUtils` stays as it is, and an author under `isolatedDeclarations`, who writes each type by hand, still has no name to write.
+- **Not a recipe in the wiki alone.** An annotation, `const AppRouter: typeof RouterProvider`, cures each export. TS4023 does not say so, and the code it refuses is correct.
+- **`<Await>` and `<Streamed>` are typed by an interface that extends the compiled type.** svelte-package declares a generic component by an interface that it does not export (sveltejs/language-tools#2536). `AwaitComponent` is a name for it and follows it at each build. The signature written out needs no new name, but it names types that Svelte has deprecated, and a library would carry them in its declarations. In a template and under `mount()` both infer the value as the released component does.
+- **`RouteUtils` goes out as a type.** The adapters hand out an instance, and the constructor is route-utils' own.
+
+### What it leaves
+
+- **A library that imports nothing from the root of core** is refused on `cloneRouter` of `/api` and `freezeThrownError` of `/utils`, which show the root's classes `Router` and `RouterError`. Any import from the root cures it, `import type {} from "@real-router/core"` included. A second home for the two names would save that line alone.
+- **The check reads the declarations an `import` resolves to.** The CommonJS ones and the `react-server` entry of react were asked once, after the change, with no refusal; `entry-parity.test.ts` holds the names of the latter.
+- **The check asks neither an `asserts` function nor the earlier signatures of an overloaded one.** The first is `validateRoute` of `/validation` alone, and `reachability.test.ts` holds the name of its type. The second is `filter` of rx alone, and its signatures show the same types.
+- **Nothing holds solid's step.** Without it the declarations offer a value that the JavaScript lacks, and the bundler of an application that imports that value refuses (esbuild: `No matching export`).

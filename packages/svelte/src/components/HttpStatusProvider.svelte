@@ -25,15 +25,9 @@
 
   import { HTTP_STATUS_KEY } from "../context.js";
 
-  import type { HttpStatusSink } from "../utils/createHttpStatusSink.js";
-  import type { Snippet } from "svelte";
+  import type { HttpStatusProviderProps } from "../types.js";
 
-  interface Props {
-    sink: HttpStatusSink;
-    children: Snippet;
-  }
-
-  let { sink, children }: Props = $props();
+  let { sink, children }: HttpStatusProviderProps = $props();
 
   // svelte-ignore state_referenced_locally
   // The sink reference is captured once at provider init — replacing the sink

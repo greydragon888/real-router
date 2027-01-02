@@ -63,7 +63,8 @@ src/
 │   ├── Streamed.svelte                   # /ssr — alias for {#await} block
 │   ├── Await.svelte                      # /ssr — reads useDeferred(name) via {#await}
 │   ├── HttpStatusCode.svelte             # /ssr — writes sink.code at component init
-│   └── HttpStatusProvider.svelte         # /ssr — provides HttpStatusSink via setContext
+│   ├── HttpStatusProvider.svelte         # /ssr — provides HttpStatusSink via setContext
+│   └── generic.ts                        # /ssr — <Await> and <Streamed> under types with a name
 ├── attachments/                          # Attachments
 │   └── link.ts                           # link — {@attach link(…)} makes an element a link
 ├── dom-utils/                            # Symlink to shared/dom-utils — shouldNavigate,
@@ -82,8 +83,8 @@ src/
 ├── createReactiveSource.svelte.ts        # Reactive bridge (createSubscriber from svelte/reactivity)
 ├── createRouteContext.svelte.ts          # Helper that builds RouteContext from a reactive source (used by RouterProvider + useRouteNode)
 ├── index.ts                              # Main entry — client API
-├── ssr.ts                                # /ssr subpath — 8 exports mirroring @real-router/react/ssr
-└── types.ts
+├── ssr.ts                                # /ssr subpath — 8 exports mirroring @real-router/react/ssr, and their types
+└── types.ts                              # The props of the components, RouteContext
 ```
 
 ### Build (svelte-package)
@@ -106,7 +107,8 @@ dist/
 │   │   ├── Streamed.svelte
 │   │   ├── Await.svelte
 │   │   ├── HttpStatusCode.svelte
-│   │   └── HttpStatusProvider.svelte
+│   │   ├── HttpStatusProvider.svelte
+│   │   └── generic.js
 │   ├── composables/
 │   │   └── *.svelte.js       # incl. useDeferred.svelte.js
 │   └── utils/
@@ -171,9 +173,12 @@ The page that a component is on is a context too, internal and for `useRouteExit
 | `createDirectionTracker` / `DirectionTracker`                    | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |
 | `ROUTER_KEY`, `NAVIGATOR_KEY`, `ROUTE_KEY`                       | Constants  | Svelte context keys (re-exported for advanced patterns)      |
 | `LinkProps`, `RouteContext`, `LinkAttachmentParams`              | Types      | Adapter-specific public types                                |
+| `RouterErrorBoundaryProps`                                       | Type       | Props of `<RouterErrorBoundary>`                             |
+| `RouteAnnouncerOptions`, `ScrollRestorationOptions`, `ScrollSpyOptions` | Types      | What the option props of `<RouterProvider>` take             |
 | `RouteExitContext`, `RouteExitHandler`, `UseRouteExitOptions`    | Types      | `useRouteExit` API surface                                   |
 | `RouteEnterContext`, `RouteEnterHandler`, `UseRouteEnterOptions` | Types      | `useRouteEnter` API surface                                  |
 | `Navigator`, `RouterTransitionSnapshot`, `RouterErrorSnapshot`   | Types      | Re-exported from core/sources for convenience                |
+| `RouteUtils`                                                     | Type       | Re-exported from route-utils: what `useRouteUtils()` returns |
 
 ## Published shape — what `attw` reports, and why (#2155)
 
@@ -198,6 +203,13 @@ and the package is `"type": "module"`, where Node's rule completes none: under
 
 Two gates hold it: `lint`, `src/dom-utils/` included (`import-x/extensions` in
 `eslint.config.mjs`), and `lint:types`, which reads the declarations.
+
+⚠ **An interface for the props of a component is declared in `src/types.ts`, and
+the entry of the component exports it.** One declared in the `<script>` is
+exported by no file, and a library cannot put the component under a name of its
+own (TS4023). A type literal in place needs no name. A generic component goes out
+through `src/components/generic.ts`, since `svelte-package` declares it by an
+interface that it does not export. Phase 7 of the smoke test holds both (#3454).
 
 ⚠ **An `--ignore-rules` entry is package-wide** — it also hides a FUTURE finding
 under the same rule. That is the price of the two rows above, not a blanket pass.
@@ -229,7 +241,7 @@ navigateWithHash(router, resolved.name, resolved.params ?? EMPTY_PARAMS, resolve
 
 ## SSR-feature surface — `@real-router/svelte/ssr`
 
-All SSR-aware components/composables live at the `/ssr` subpath. Nine exports total — 8 runtime + 1 type re-export (`HttpStatusSink`) — symmetric with `@real-router/react/ssr`:
+All SSR-aware components/composables live at the `/ssr` subpath. Eight run-time exports, symmetric with `@real-router/react/ssr`, and their types: `HttpStatusSink`, the props of each component (`ClientOnlyProps`, `ServerOnlyProps`, `AwaitProps<T>`, `StreamedProps<T>`, `HttpStatusCodeProps`, `HttpStatusProviderProps`), and `AwaitComponent` and `StreamedComponent`, the types of `<Await>` and `<Streamed>` themselves:
 
 | Export                        | Kind       | Purpose                                                                                                                                                                                |
 | ----------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -5,7 +5,9 @@
 // Components that need them import from `@real-router/react/ssr` (resolves
 // to types only under the `react-server` condition).
 
-export type { LinkProps } from "./types";
+export type { LinkProps, RouteContext } from "./types";
+
+export type { RouterProviderProps } from "./RouterProvider";
 
 export type {
   RouteExitContext,
@@ -28,8 +30,15 @@ export type {
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 
-export type { DirectionTracker } from "./dom-utils";
+export type {
+  DirectionTracker,
+  RouteAnnouncerOptions,
+  ScrollRestorationOptions,
+  ScrollSpyOptions,
+} from "./dom-utils";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";
 
 export type { RouterTransitionSnapshot } from "@real-router/sources";

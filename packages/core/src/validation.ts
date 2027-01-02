@@ -13,8 +13,9 @@
 // Route-tree surface the validation plugin needs, re-exported so the plugin
 // depends only on @real-router/core — core stays the sole consumer of the
 // routing engine (#1301). `validateRoute` judges the shape of one route and of
-// the routes nested in it; `RouteTree` is the node type of the tree the plugin
-// walks through `PluginApi.getTree()`, and `Matcher` is re-exported beside it.
+// the routes nested in it, and `RouteDefinition` is the type it asserts;
+// `RouteTree` is the node type of the tree the plugin walks through
+// `PluginApi.getTree()`, and `Matcher` is re-exported beside it.
 // Kept on this plugin-facing subpath, off the main public index.
 // The channel predicate, re-exported for the same reason as the route-tree
 // surface above: the plugin reports the retired single-bag spelling (#2238) and a
@@ -45,4 +46,4 @@ export { printsNoQueryKey } from "./engine";
 // factories, and a copy would drift from core's (#2398).
 export { isAsyncFunction } from "./engine";
 
-export type { Matcher, RouteTree } from "./engine";
+export type { Matcher, RouteDefinition, RouteTree } from "./engine";

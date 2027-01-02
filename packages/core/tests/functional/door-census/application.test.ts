@@ -568,15 +568,15 @@ describe("application-door census (#2303)", () => {
       ),
       preact: interfaceMembers(
         "packages/preact/src/RouterProvider.tsx",
-        "RouteProviderProps",
+        "RouterProviderProps",
       ),
       react: interfaceMembers(
         "packages/react/src/RouterProvider.tsx",
-        "RouteProviderProps",
+        "RouterProviderProps",
       ),
       solid: interfaceMembers(
         "packages/solid/src/RouterProvider.tsx",
-        "RouteProviderProps",
+        "RouterProviderProps",
       ),
       svelte: svelteProps("packages/svelte/src/RouterProvider.svelte"),
       vue: vueProps("packages/vue/src/RouterProvider.ts"),
@@ -659,11 +659,10 @@ describe("application-door census (#2303)", () => {
   });
 
   it("the option bags a provider prop carries are declared in `shared/`", () => {
-    // ⚑ These three are the door/site distinction made concrete. An
-    // application fills them — `scrollSpy={{ selector, rootMargin }}` — so they
-    // are configuration doors; their TYPES are declared in `shared/dom-utils`,
-    // which `door-census/reachability` classifies as unreachable, because no
-    // manifest publishes them. The door is the PROP, and the type is a site.
+    // ⚑ An application fills these three — `scrollSpy={{ selector, rootMargin }}`
+    // — so they are configuration doors, and the door is the PROP. Their types
+    // are declared in `shared/dom-utils`, and the entry of each adapter that
+    // takes the prop publishes the type: `door-census/reachability` pins which.
     expect({
       RouteAnnouncerOptions: interfaceMembers(
         "shared/dom-utils/route-announcer.ts",

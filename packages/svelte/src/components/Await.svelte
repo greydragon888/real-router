@@ -20,18 +20,9 @@
 <script lang="ts" generics="T">
   import { useDeferred } from "../composables/useDeferred.svelte.js";
 
-  import type { Snippet } from "svelte";
+  import type { AwaitProps } from "../types.js";
 
-  interface Props {
-    /** Deferred key declared in the loader's `defer({ deferred: { <name>: ... } })`. */
-    name: string;
-    /** Render snippet for the resolved value. */
-    children: Snippet<[T]>;
-    /** Snippet shown while the promise is pending. */
-    fallback?: Snippet;
-  }
-
-  let { name, children, fallback }: Props = $props();
+  let { name, children, fallback }: AwaitProps<T> = $props();
 
   // `useDeferred(name)` reads `state.context.ssrDataDeferred[name]` —
   // wrap in `$derived` so a dynamic `name` prop re-resolves the promise

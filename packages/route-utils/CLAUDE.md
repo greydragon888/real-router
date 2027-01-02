@@ -13,6 +13,7 @@ Cached read-only query API for route tree structure. **Published** to npm — co
 | `includesSegment(route, segment?)` | function | Tests if route name includes segment anywhere; supports currying and `State` objects |
 | `areRoutesRelated(a, b)` | function | Checks if two routes are same, parent-child, or child-parent |
 | `SegmentTestFunction` | type | Overloaded signature for segment testers (direct, curried, null) |
+| `RouteTreeNode`       | type | What `RouteUtils` and `getRouteUtils` read of a tree: `fullName`, `children`, `nonAbsoluteChildren` |
 
 ## Module Structure
 

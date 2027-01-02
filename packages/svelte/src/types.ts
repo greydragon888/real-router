@@ -1,8 +1,10 @@
+import type { HttpStatusSink } from "./utils/createHttpStatusSink.js";
 import type {
   NavigationOptions,
   NavigationTarget,
   Navigator,
   Params,
+  RouterError,
   SearchParams,
   State,
 } from "@real-router/core";
@@ -63,4 +65,52 @@ export interface LinkProps<P extends Params = Params> {
   readonly target?: string;
   readonly children?: Snippet;
   readonly onclick?: (evt: MouseEvent) => void;
+}
+
+export interface RouterErrorBoundaryProps {
+  readonly children: Snippet;
+  readonly fallback: Snippet<[RouterError | Error, () => void]>;
+  readonly onError?: (
+    error: RouterError | Error,
+    toRoute: State | null,
+    fromRoute: State | null,
+  ) => void;
+}
+
+export interface ClientOnlyProps {
+  readonly children: Snippet;
+  readonly fallback?: Snippet;
+}
+
+export interface ServerOnlyProps {
+  readonly children: Snippet;
+  readonly fallback?: Snippet;
+}
+
+export interface AwaitProps<T> {
+  /** Deferred key declared in the loader's `defer({ deferred: { <name>: ... } })`. */
+  readonly name: string;
+  /** Render snippet for the resolved value. */
+  readonly children: Snippet<[T]>;
+  /** Snippet shown while the promise is pending. */
+  readonly fallback?: Snippet;
+}
+
+export interface StreamedProps<T> {
+  /** Promise to await — typically `useDeferred(key)`. */
+  readonly pending: Promise<T>;
+  /** Render snippet for the resolved value. */
+  readonly children: Snippet<[T]>;
+  /** Snippet shown while the promise is pending. */
+  readonly fallback?: Snippet;
+}
+
+export interface HttpStatusCodeProps {
+  /** HTTP status to apply to the response. Common values: 404, 410, 451, 503. */
+  readonly code: number;
+}
+
+export interface HttpStatusProviderProps {
+  readonly sink: HttpStatusSink;
+  readonly children: Snippet;
 }

@@ -51,10 +51,6 @@ export default tsEslint.config(
   //    cannot carry an internal into a functional test. A branch no public
   //    path reaches is a dead-code finding, not a reason for a direct test.
   //    The other tiers (`integration`, `property`, `stress`) are out of scope.
-  //    ⚠ One exception: the three option types of `RouterProvider`'s props,
-  //    which no entry exports, from `src/dom-utils`. `ComponentProps<typeof
-  //    RouterProvider>` would name them, but the typed rules read a `.svelte`
-  //    component imported into a `.svelte` file as `any`.
   //    ⚠ The rule reads static imports and re-exports only: a path inside
   //    `import()` or `vi.mock(…)` passes it.
   {
@@ -69,19 +65,9 @@ export default tsEslint.config(
         {
           patterns: [
             {
-              regex: "(^|/)src(?!/dom-utils$)(/.*)?$",
+              regex: "(^|/)src(/.*)?$",
               message:
                 "White-box: functional tests import @real-router/svelte (or its /ssr entry), as a consumer does, not a src path. A branch unreachable through it is a dead-code finding; a genuine exception is a documented entry in packages/svelte/eslint.config.mjs.",
-            },
-            {
-              regex: "(^|/)src/dom-utils$",
-              allowImportNames: [
-                "RouteAnnouncerOptions",
-                "ScrollRestorationOptions",
-                "ScrollSpyOptions",
-              ],
-              message:
-                "White-box: from src/dom-utils a test takes only the option types of RouterProvider's props, which no entry of @real-router/svelte exports.",
             },
           ],
         },

@@ -15,18 +15,9 @@
   end-to-end story.
 -->
 <script lang="ts" generics="T">
-  import type { Snippet } from "svelte";
+  import type { StreamedProps } from "../types.js";
 
-  interface Props {
-    /** Promise to await — typically `useDeferred(key)`. */
-    pending: Promise<T>;
-    /** Render snippet for the resolved value. */
-    children: Snippet<[T]>;
-    /** Snippet shown while the promise is pending. */
-    fallback?: Snippet;
-  }
-
-  let { pending, children, fallback }: Props = $props();
+  let { pending, children, fallback }: StreamedProps<T> = $props();
 </script>
 
 {#await pending}

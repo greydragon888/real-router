@@ -43,7 +43,12 @@ export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary"
 
 export type { LinkDirectiveValue } from "./directives/vLink";
 
-export type { DirectionTracker } from "./dom-utils";
+export type {
+  DirectionTracker,
+  RouteAnnouncerOptions,
+  ScrollRestorationOptions,
+  ScrollSpyOptions,
+} from "./dom-utils";
 
 export type {
   RouteViewProps,
@@ -65,5 +70,7 @@ export type {
 } from "./composables/useRouteEnter";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";
 
 export type { RouterTransitionSnapshot } from "@real-router/sources";

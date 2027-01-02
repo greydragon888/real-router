@@ -36,11 +36,18 @@ export { createDirectionTracker } from "./dom-utils";
 
 export type { LinkProps, RouteState } from "./types";
 
+export type { RouterProviderProps } from "./RouterProvider";
+
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 
 export type { LinkDirectiveOptions } from "./directives/link";
 
-export type { DirectionTracker } from "./dom-utils";
+export type {
+  DirectionTracker,
+  RouteAnnouncerOptions,
+  ScrollRestorationOptions,
+  ScrollSpyOptions,
+} from "./dom-utils";
 
 export type {
   RouteViewProps,
@@ -62,5 +69,7 @@ export type {
 } from "./hooks/useRouteEnter";
 
 export type { Navigator } from "@real-router/core";
+
+export type { RouteUtils } from "@real-router/route-utils";
 
 export type { RouterTransitionSnapshot } from "@real-router/sources";
