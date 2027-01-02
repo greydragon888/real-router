@@ -39,7 +39,7 @@ describe('a route named "" is refused at registration (#1804)', () => {
 
     expect(() => {
       getRoutesApi(r).add({ name: "", path: "/a" });
-    }).toThrow(MESSAGE);
+    }).toThrow("[router.addRoute] Route name cannot be empty");
 
     r.dispose();
   });
@@ -49,7 +49,7 @@ describe('a route named "" is refused at registration (#1804)', () => {
 
     expect(() => {
       getRoutesApi(r).replace([{ name: "", path: "/a" }]);
-    }).toThrow(MESSAGE);
+    }).toThrow("[router.addRoute] Route name cannot be empty");
 
     r.dispose();
   });
@@ -77,8 +77,8 @@ describe('a route named "" is refused at registration (#1804)', () => {
       ]);
     }).toThrow(MESSAGE);
 
-    // The whole batch is refused before any build, so the child is not in the
-    // tree under ANY name — the shape the accepting version produced.
+    // The whole batch is refused before a definition is made, so the child is
+    // not in the tree under ANY name — the shape the accepting version produced.
     expect(getRoutesApi(r).has("kid")).toBe(false);
     expect(getRoutesApi(r).has("")).toBe(false);
 

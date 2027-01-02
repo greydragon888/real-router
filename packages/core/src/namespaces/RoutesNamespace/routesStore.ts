@@ -687,15 +687,16 @@ function registerAllRouteHandlers<Dependencies extends DefaultDependencies>(
 // only swap it into the store once every core-level error has surfaced from the
 // build itself (async/circular forwardTo throw in registerAllRouteHandlers /
 // refreshForwardMap; invalid path constraint throws in rebuildTree; a forwardTo
-// whose target the new table lacks throws in buildArtifacts). The store is
-// mutated only by `adoptRouteArtifacts`, which compiles every prepared guard
-// factory BEFORE the swap (#956): a factory that throws on compile (or returns a
-// non-function) aborts there, with the store still untouched. So all error
-// classes — core-level build errors AND malformed guard factories — surface
-// before any mutation, leaving the existing routes intact (full atomicity). The
+// whose target the new table lacks or cannot open, and a default in the wrong
+// channel, throw in buildArtifacts). The store is mutated only by
+// `adoptRouteArtifacts`, which compiles every prepared guard factory BEFORE the
+// swap (#956): a factory that throws on compile (or returns a non-function)
+// aborts there, with the store still untouched. So all error classes —
+// core-level build errors AND malformed guard factories — surface before any
+// mutation, leaving the existing routes intact (full atomicity). The
 // silent-corruption cases route-tree never throws on (duplicate name vs an
 // existing route, a name duplicated within the batch, missing parent) are caught
-// up front by `assertAddable`.
+// by `defineBatch`, where the build begins.
 // =============================================================================
 
 /**
@@ -743,7 +744,8 @@ function cloneConfig(config: RouteConfig): RouteConfig {
  * input. For a top-level add the existing definitions are shallow-copied and
  * `added` appended. For a parented add the spine down to the parent is cloned
  * (siblings/other branches are shared by reference) and `added` appended to the
- * parent's children. Caller guarantees the parent path exists (see assertAddable).
+ * parent's children. Caller guarantees the parent path exists (see
+ * assertJoinsTable).
  */
 function insertAddedDefinitions(
   definitions: readonly RouteDefinition[],
@@ -796,23 +798,16 @@ function walkRouteNames<Dependencies extends DefaultDependencies>(
  * the same depth-first dotted names, but tracks them in a local Set: a name seen
  * twice in one array means the caller's second route would silently shadow the
  * first (`matchPath` for the first route's path becomes unreachable). Core alone
- * asks it, with validation-plugin installed or without it. `methodName` is
- * "addRoute" at every door: `add`, `replace` and the constructor.
+ * asks it, with validation-plugin installed or without it.
  */
-export function assertNoDuplicateNamesInBatch<
+function assertNoDuplicateNamesInBatch<
   Dependencies extends DefaultDependencies,
->(
-  routes: readonly Route<Dependencies>[],
-  parentName: string,
-  methodName: string,
-): void {
+>(routes: readonly Route<Dependencies>[], parentName: string): void {
   const seen = new Set<string>();
 
   walkRouteNames(routes, parentName, (fullName) => {
     if (seen.has(fullName)) {
-      const at = raiser("router", methodName);
-
-      throw at.plain`Duplicate route "${fullName}" in batch`;
+      throw atAddRoute.plain`Duplicate route "${fullName}" in batch`;
     }
 
     seen.add(fullName);
@@ -868,17 +863,16 @@ export function assertNoInternalRouteName(
 /**
  * Batch counterpart to {@link assertNoInternalRouteName}: rejects any route in
  * the batch (recursing children) whose BARE leaf name uses the reserved "@@"
- * prefix (the prefix is on the leaf, not the dotted fullName). Used by `add`
- * (#954) and `replace` (#1047).
+ * prefix (the prefix is on the leaf, not the dotted fullName).
  */
-export function assertNoInternalNamesInBatch<
-  Dependencies extends DefaultDependencies,
->(routes: readonly Route<Dependencies>[], methodName: string): void {
+function assertNoInternalNamesInBatch<Dependencies extends DefaultDependencies>(
+  routes: readonly Route<Dependencies>[],
+): void {
   for (const route of routes) {
-    assertNoInternalRouteName(route.name, methodName);
+    assertNoInternalRouteName(route.name, "addRoute");
 
     if (route.children) {
-      assertNoInternalNamesInBatch(route.children, methodName);
+      assertNoInternalNamesInBatch(route.children);
     }
   }
 }
@@ -891,9 +885,7 @@ export function assertNoInternalNamesInBatch<
  * re-parents the children to the root, where they answer to a name the author
  * never wrote (#1804).
  */
-export function assertNonEmptyNamesInBatch<
-  Dependencies extends DefaultDependencies,
->(
+function assertNonEmptyNamesInBatch<Dependencies extends DefaultDependencies>(
   routes: readonly Route<Dependencies>[],
   methodName: string | undefined,
 ): void {
@@ -924,9 +916,7 @@ export function assertNonEmptyNamesInBatch<
  * construction — including `route-utils`'s exported `areRoutesRelated`, which
  * takes names only and has no tree to consult.
  */
-export function assertNoDottedNamesInBatch<
-  Dependencies extends DefaultDependencies,
->(
+function assertNoDottedNamesInBatch<Dependencies extends DefaultDependencies>(
   routes: readonly Route<Dependencies>[],
   methodName: string | undefined,
 ): void {
@@ -940,44 +930,64 @@ export function assertNoDottedNamesInBatch<
 }
 
 /**
- * Up-front guard for `add` against the corruptions route-tree stays silent on: a
- * missing `parent`, a name that collides with an EXISTING route, a name
- * duplicated WITHIN the batch, and a reserved "@@"-prefixed name (which would
- * shadow an internal/system route name). Throws before any build. Two routes at
- * one URL are the matcher's to refuse, while it is built.
+ * What `add` alone asks: the table its batch joins holds the `{ parent }` and
+ * none of the names.
  */
-export function assertAddable<Dependencies extends DefaultDependencies>(
-  store: RoutesStore<Dependencies>,
+function assertJoinsTable<Dependencies extends DefaultDependencies>(
+  table: Matcher,
   routes: readonly Route<Dependencies>[],
   parentName: string | undefined,
 ): void {
-  assertNoInternalNamesInBatch(routes, "addRoute");
-  assertNonEmptyNamesInBatch(routes, "addRoute");
-  assertNoDottedNamesInBatch(routes, "addRoute");
-
-  if (parentName !== undefined && !store.matcher.hasRoute(parentName)) {
+  if (parentName !== undefined && !table.hasRoute(parentName)) {
     throw atAddRoute.plain`Parent route "${parentName}" does not exist`;
   }
 
   walkRouteNames(routes, parentName ?? "", (fullName) => {
-    if (store.matcher.hasRoute(fullName)) {
+    if (table.hasRoute(fullName)) {
       throw atAddRoute.plain`Route "${fullName}" already exists`;
     }
   });
+}
 
-  assertNoDuplicateNamesInBatch(routes, parentName ?? "", "addRoute");
+/**
+ * Makes the definitions of a batch once its names have met every rule on them.
+ * No definition is made elsewhere, so a rule on this list holds at each door that
+ * takes a batch. Two routes at one URL are the matcher's to refuse, while it is
+ * built.
+ *
+ * `methodName` is the door named by the refusal of an empty or a dotted name.
+ * `joins` is the table that `add` extends; `replace` and the constructor bring a
+ * whole one.
+ *
+ * ⚠ The order is part of it: the first rule makes sure that each name is a
+ * string, and the full names are read once the parent they begin with is known.
+ */
+function defineBatch<Dependencies extends DefaultDependencies>(
+  routes: readonly Route<Dependencies>[],
+  methodName: string | undefined,
+  joins?: { readonly table: Matcher; readonly parentName: string | undefined },
+): RouteDefinition[] {
+  assertNoInternalNamesInBatch(routes);
+  assertNonEmptyNamesInBatch(routes, methodName);
+  assertNoDottedNamesInBatch(routes, methodName);
+
+  if (joins) {
+    assertJoinsTable(joins.table, routes, joins.parentName);
+  }
+
+  assertNoDuplicateNamesInBatch(routes, joins?.parentName ?? "");
+
+  return routes.map((route) => sanitizeRoute(route));
 }
 
 /**
  * Builds RouteArtifacts from a final definitions array and the routes whose
  * handlers (config + guards) populate `config`/`routeCustomFields`. Guards are
  * collected into the returned pending maps (depsStore is intentionally omitted
- * so nothing compiles or touches the lifecycle here). THROWS on a forwardTo that
- * is async, circular or names no route, and on an invalid path constraint —
- * before the caller mutates the store.
- *
- * Takes a single args object: seven named fields read better at the two call
- * sites than a positional list.
+ * so nothing compiles or touches the lifecycle here). THROWS, before the caller
+ * mutates the store, on an invalid path constraint, on a forwardTo that is
+ * async, circular, names no route or cannot open its target, and on a default in
+ * the wrong channel.
  */
 function buildArtifacts<Dependencies extends DefaultDependencies>({
   definitions,
@@ -987,6 +997,7 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
   handlerParentName,
   rootPath,
   matcherOptions,
+  isActive,
 }: {
   definitions: readonly RouteDefinition[];
   routesForHandlers: readonly Route<Dependencies>[];
@@ -995,10 +1006,14 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
   handlerParentName: string;
   rootPath: string;
   matcherOptions: CreateMatcherOptions | undefined;
+  isActive: boolean;
 }): RouteArtifacts<Dependencies> {
   const pendingCanActivate = new Map<string, GuardFnFactory<Dependencies>>();
   const pendingCanDeactivate = new Map<string, GuardFnFactory<Dependencies>>();
   const forwardWarnings: string[] = [];
+  // The forwards that stood were judged when they came, and a batch moves
+  // neither their ends nor their params.
+  const stood = new Set(objectKeys(config.forwardMap));
 
   registerAllRouteHandlers(
     routesForHandlers,
@@ -1017,6 +1032,14 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
     assertForwardTargetExists(source, config.forwardMap[source], matcher);
   }
 
+  assertRouteDefaultChannelsFor(matcher, config, "addRoute");
+  assertForwardsFollowable(
+    matcher,
+    config,
+    { method: "addRoute", isActive },
+    objectKeys(config.forwardMap).filter((source) => !stood.has(source)),
+  );
+
   return {
     config,
     routeCustomFields,
@@ -1034,15 +1057,19 @@ export function buildAddArtifacts<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
   routes: readonly Route<Dependencies>[],
   parentName: string | undefined,
+  isActive: boolean,
 ): RouteArtifacts<Dependencies> {
-  const definitions = insertAddedDefinitions(
-    store.definitions,
-    routes.map((route) => sanitizeRoute(route)),
-    parentName === undefined ? [] : parentName.split("."),
-  );
+  const added = defineBatch(routes, "addRoute", {
+    table: store.matcher,
+    parentName,
+  });
 
   return buildArtifacts({
-    definitions,
+    definitions: insertAddedDefinitions(
+      store.definitions,
+      added,
+      parentName === undefined ? [] : parentName.split("."),
+    ),
     routesForHandlers: routes,
     config: cloneConfig(store.config),
     routeCustomFields: Object.assign(
@@ -1052,17 +1079,29 @@ export function buildAddArtifacts<Dependencies extends DefaultDependencies>(
     handlerParentName: parentName ?? "",
     rootPath: store.rootPath,
     matcherOptions: store.matcherOptions,
+    isActive,
   });
 }
 
-/** Builds the fresh artifacts for a full `replace` (standalone new set). */
-export function buildReplaceArtifacts<Dependencies extends DefaultDependencies>(
-  routes: readonly Route<Dependencies>[],
-  rootPath: string,
-  matcherOptions: CreateMatcherOptions | undefined,
-): RouteArtifacts<Dependencies> {
+/**
+ * Builds the artifacts of a table that is the batch alone: `replace` and the
+ * constructor bring a whole one.
+ */
+function buildWholeTableArtifacts<Dependencies extends DefaultDependencies>({
+  routes,
+  methodName,
+  rootPath,
+  matcherOptions,
+  isActive,
+}: {
+  routes: readonly Route<Dependencies>[];
+  methodName: string | undefined;
+  rootPath: string;
+  matcherOptions: CreateMatcherOptions | undefined;
+  isActive: boolean;
+}): RouteArtifacts<Dependencies> {
   return buildArtifacts({
-    definitions: routes.map((route) => sanitizeRoute(route)),
+    definitions: defineBatch(routes, methodName),
     routesForHandlers: routes,
     config: createEmptyConfig(),
     routeCustomFields: objectCreate(null) as Record<
@@ -1072,6 +1111,22 @@ export function buildReplaceArtifacts<Dependencies extends DefaultDependencies>(
     handlerParentName: "",
     rootPath,
     matcherOptions,
+    isActive,
+  });
+}
+
+/** Builds the fresh artifacts for a full `replace` (standalone new set). */
+export function buildReplaceArtifacts<Dependencies extends DefaultDependencies>(
+  store: RoutesStore<Dependencies>,
+  routes: readonly Route<Dependencies>[],
+  isActive: boolean,
+): RouteArtifacts<Dependencies> {
+  return buildWholeTableArtifacts({
+    routes,
+    methodName: "addRoute",
+    rootPath: store.rootPath,
+    matcherOptions: store.matcherOptions,
+    isActive,
   });
 }
 
@@ -1146,16 +1201,11 @@ export function compileArtifactGuards<Dependencies extends DefaultDependencies>(
  * once, at the pre-compile above). `depsStore` is always set on a wired router,
  * which is the only path that reaches `add`/`replace`.
  *
- * ⚠ **The config-time channel check (`assertRouteDefaultChannels`) is the
- * CALLER's PREPARE step, not this function's.** Run HERE, one line before the
- * swap, it is early enough for `add` and too late for `replace`: `replace`
- * erases the old definition guards BEFORE calling this, so a batch the check
- * refuses leaves the tree intact and the guards gone — a previously guarded
- * route freely activatable. That is the #1193 fail-open shape verbatim, which is
- * why the guard COMPILE sits in the callers; the channel check sits beside it,
- * for the same reason. Keeping this function
- * throw-free is what makes its "atomic swap" contract true rather than nearly
- * true.
+ * ⚠ **A rule on a batch belongs to the build, not here.** One line before the
+ * swap is early enough for `add` and too late for `replace`, which erases the
+ * old definition guards BEFORE calling this: a batch refused here would leave
+ * the tree intact and the guards gone — a previously guarded route freely
+ * activatable (#1193).
  */
 export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
@@ -1723,33 +1773,25 @@ export function createRoutesStore<
   treeChanged: TreeChangedChannel,
 ): RoutesStore<Dependencies> {
   // Initial routes are a standalone set at rootPath "" — same build the
-  // prepare-then-commit `replace` path uses. Guards land in the pending maps,
-  // flushed by `flushPendingGuards()` at the end of the Router constructor
-  // (#1331); `setDependencies` itself only installs the bag.
+  // prepare-then-commit `replace` path uses, with the same rules on the batch
+  // (#1351). Guards land in the pending maps, flushed by `flushPendingGuards()`
+  // at the end of the Router constructor (#1331); `setDependencies` itself only
+  // installs the bag.
   //
-  // Reject the silent-corruption cases BEFORE building, giving the constructor
-  // parity with `add()` / `replace()` — the third and last route-population
-  // entry point (#1351): within-batch duplicate names (#953/#968) and reserved
-  // "@@" names (#954). Without these the constructor silently last-wins a
-  // duplicate-name sibling (the first route is dropped → its deep-link 404s)
-  // while add/replace throw. `methodName` is "addRoute" so all three entry
-  // points surface the identical bare-core error. (Two routes at one URL are the
-  // matcher's to refuse, while it is built.)
   // ⚑ `routes` IS core's snapshot: the constructor door guards and copies in one
   // walk (`guardRouteStructure`, #2139) and hands the result down, so there is
   // no second walk of the caller's array here and nothing below reads a
   // definition the guard did not judge. Taking another snapshot at this line
   // would re-open exactly the window that walk closed.
-  const batch = routes;
-
-  assertNoInternalNamesInBatch(batch, "addRoute");
-  // The door that brings a batch here IS the constructor — `createRouter`;
-  // `cloneRouter` constructs without routes — so the refusal names none.
-  assertNonEmptyNamesInBatch(batch, undefined);
-  assertNoDottedNamesInBatch(batch, undefined);
-  assertNoDuplicateNamesInBatch(batch, "", "addRoute");
-
-  const artifacts = buildReplaceArtifacts(batch, "", matcherOptions);
+  const artifacts = buildWholeTableArtifacts({
+    routes,
+    // The door that brings a batch here IS the constructor — `createRouter`;
+    // `cloneRouter` constructs without routes — so the refusal names none.
+    methodName: undefined,
+    rootPath: "",
+    matcherOptions,
+    isActive: false,
+  });
 
   const store: RoutesStore<Dependencies> = {
     // Deferred access: the getter runs only after `store` is initialized.
@@ -1775,14 +1817,6 @@ export function createRoutesStore<
     pendingCanDeactivate: artifacts.pendingCanDeactivate,
   };
 
-  // Same config-time channel check the add/replace path runs, so the
-  // constructor is not the one population entry point that accepts a config
-  // whose own state the router would then reject on `start()`.
-  assertRouteDefaultChannelsFor(store.matcher, store.config, "addRoute");
-  assertForwardsFollowable(store.matcher, store.config, {
-    method: "addRoute",
-    isActive: false,
-  });
   logForwardWarnings(artifacts.forwardWarnings, logger);
 
   // ⚑ The SLOT, not only what it holds. `matcherOptions` is a frozen snapshot,
