@@ -49,9 +49,21 @@ const hasHistory = () =>
 
 const NO_HISTORY = "shallow checkout: no commit history to read";
 
-/** Commits whose diff is what `changeset version` writes. */
+/**
+ * Commits whose diff is what `changeset version` writes. The pathspec leaves out
+ * a commit that changes nothing: a second release PR with the same changes lands
+ * as one.
+ */
 const releaseCommits = () =>
-  git("log", "--format=%H %s", "-n", "400", "--grep=^release: version packages")
+  git(
+    "log",
+    "--format=%H %s",
+    "-n",
+    "400",
+    "--grep=^release: version packages",
+    "--",
+    ".",
+  )
     .split("\n")
     .filter(Boolean)
     .slice(0, 12);
